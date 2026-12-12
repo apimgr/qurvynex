@@ -205,8 +205,8 @@ config files win over built-in defaults.
 | `LISTEN` | bind address (default `[::]`, dual-stack; `0.0.0.0` is IPv4-only) |
 | `PORT` | bind port (same as `--port`) |
 | `DOMAIN` | public FQDN used for URL and certificate resolution |
-| `MODE` | `production` (default), `development`, or `debug` (defaults debug output on) |
-| `DEBUG` | truthy value enables debug output (wins over `MODE=debug`) |
+| `MODE` | `production` (default), `development`, or `debug` (`debug` defaults diagnostics on) |
+| `DEBUG` | any non-empty truthy or falsey value explicitly enables or disables diagnostics and wins over the `debug` mode default; empty is unset |
 | `TZ` | timezone used for user-facing timestamps |
 | `NO_COLOR` | any non-empty value disables ANSI color output |
 | `TERM` | `dumb` disables ANSI output and animated spinners |
@@ -244,6 +244,11 @@ The server also provides interactive [OpenAPI](/server/docs/swagger),
 documentation. API specifications are generated from the route contracts.
 
 Issues and feature requests: [GitHub Issues](https://github.com/apimgr/shortner/issues).
+
+### Troubleshooting
+
+- Check container logs: `docker logs shortner-app`.
+- Check service health: `curl -q -LSsf https://YOUR_SERVER/server/healthz`.
 
 ## Development
 

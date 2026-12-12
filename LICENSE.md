@@ -53,8 +53,8 @@ files have no third-party source or separate license:
 ## Third-Party Licenses
 
 This software includes third-party libraries. The following table lists the
-runtime and test dependencies resolved by `go-licenses csv ./...` and the
-optional GUI build (`GOFLAGS=-tags=gui go-licenses csv ./...`), their
+dependencies used by shipped packages resolved by `go-licenses csv ./src/...`
+and the optional GUI build (`GOFLAGS=-tags=gui go-licenses csv ./src/...`), their
 versions, SPDX license identifiers, and license texts.
 
 | Module | Version | License | License text |
@@ -112,18 +112,71 @@ versions, SPDX license identifiers, and license texts.
 | `github.com/tklauser/numcpus` | v0.6.1 | Apache-2.0 | [LICENSE](https://github.com/tklauser/numcpus/blob/v0.6.1/LICENSE) |
 | `github.com/xo/terminfo` | v0.0.0-20220910002029-abceb7e1c41e | MIT | [LICENSE](https://github.com/xo/terminfo/blob/abceb7e1c41e/LICENSE) |
 | `github.com/yuin/goldmark/v2` | v2.1.16 | MIT | [LICENSE](https://github.com/yuin/goldmark/blob/v2.1.16/LICENSE) |
-| `golang.org/x/crypto` | v0.58.0 | BSD-3-Clause | [LICENSE](https://cs.opensource.google/go/x/crypto/+/v0.58.0:LICENSE) |
+| `golang.org/x/crypto` | v0.60.0 | BSD-3-Clause | [LICENSE](https://cs.opensource.google/go/x/crypto/+/v0.60.0:LICENSE) |
 | `golang.org/x/image` | v0.45.0 | BSD-3-Clause | [LICENSE](https://cs.opensource.google/go/x/image/+/v0.45.0:LICENSE) |
-| `golang.org/x/net` | v0.62.0 | BSD-3-Clause | [LICENSE](https://cs.opensource.google/go/x/net/+/v0.62.0:LICENSE) |
-| `golang.org/x/sys` | v0.49.0 | BSD-3-Clause | [LICENSE](https://cs.opensource.google/go/x/sys/+/v0.49.0:LICENSE) |
-| `golang.org/x/term` | v0.47.0 | BSD-3-Clause | [LICENSE](https://cs.opensource.google/go/x/term/+/v0.47.0:LICENSE) |
-| `golang.org/x/text` | v0.43.0 | BSD-3-Clause | [LICENSE](https://cs.opensource.google/go/x/text/+/v0.43.0:LICENSE) |
+| `golang.org/x/net` | v0.64.0 | BSD-3-Clause | [LICENSE](https://cs.opensource.google/go/x/net/+/v0.64.0:LICENSE) |
+| `golang.org/x/sys` | v0.50.0 | BSD-3-Clause | [LICENSE](https://cs.opensource.google/go/x/sys/+/v0.50.0:LICENSE) |
+| `golang.org/x/sync` | v0.25.0 | BSD-3-Clause | [LICENSE](https://cs.opensource.google/go/x/sync/+/v0.25.0:LICENSE) |
+| `golang.org/x/term` | v0.48.0 | BSD-3-Clause | [LICENSE](https://cs.opensource.google/go/x/term/+/v0.48.0:LICENSE) |
+| `golang.org/x/text` | v0.44.0 | BSD-3-Clause | [LICENSE](https://cs.opensource.google/go/x/text/+/v0.44.0:LICENSE) |
 | `google.golang.org/protobuf` | v1.36.12 | BSD-3-Clause | [LICENSE](https://github.com/protocolbuffers/protobuf-go/blob/v1.36.12/LICENSE) |
 | `gopkg.in/yaml.v3` | v3.0.1 | MIT | [LICENSE](https://github.com/go-yaml/yaml/blob/v3.0.1/LICENSE) |
 | `modernc.org/libc` | v1.74.4 | MIT | [LICENSE](https://gitlab.com/cznic/libc/-/blob/v1.74.4/LICENSE-3RD-PARTY.md) |
 | `modernc.org/mathutil` | v1.7.1 | BSD-3-Clause | [LICENSE](https://gitlab.com/cznic/mathutil/-/blob/1dc74626/LICENSE) |
 | `modernc.org/memory` | v1.11.0 | BSD-3-Clause | [LICENSE](https://gitlab.com/cznic/memory/-/blob/v1.11.0/LICENSE-GO) |
 | `modernc.org/sqlite` | v1.56.0 | BSD-3-Clause | [LICENSE](https://gitlab.com/cznic/sqlite/-/blob/v1.56.0/LICENSE) |
+
+BSD-3-Clause: neither the names of the copyright holders nor the names of
+their contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+### Apache 2.0 NOTICE Files
+
+#### github.com/prometheus/client_golang v1.24.1
+
+Prometheus instrumentation library for Go applications
+Copyright 2012-2015 The Prometheus Authors
+
+This product includes software developed at
+SoundCloud Ltd. (http://soundcloud.com/).
+
+The following components are included in this product:
+
+perks - a fork of https://github.com/bmizerany/perks
+https://github.com/beorn7/perks
+Copyright 2013-2015 Blake Mizerany, Björn Rabenstein
+See https://github.com/beorn7/perks/blob/master/README.md for license details.
+
+Go support for Protocol Buffers - Google's data interchange format
+http://github.com/golang/protobuf/
+Copyright 2010 The Go Authors
+See source code for license details.
+
+#### github.com/prometheus/client_model v0.6.2
+
+Data model artifacts for Prometheus.
+Copyright 2012-2015 The Prometheus Authors
+
+This product includes software developed at
+SoundCloud Ltd. (http://soundcloud.com/).
+
+#### github.com/prometheus/common v0.70.1
+
+Common libraries shared by Prometheus Go components.
+Copyright 2015 The Prometheus Authors
+
+This product includes software developed at
+SoundCloud Ltd. (http://soundcloud.com/).
+
+#### github.com/prometheus/procfs v0.21.1
+
+procfs provides functions to retrieve system, kernel and process
+metrics from the pseudo-filesystem proc.
+
+Copyright 2014-2015 The Prometheus Authors
+
+This product includes software developed at
+SoundCloud Ltd. (http://soundcloud.com/).
 
 ### github.com/graphql-go/graphql v0.8.1 (MIT)
 

@@ -10,6 +10,7 @@
 
 ## CRITICAL - ALWAYS DO
 - Keep health/version output and its exceptional schema exactly aligned with PART 13.
+- Use a valid incoming request ID from `X-Request-ID`, then `X-Correlation-ID`, then `X-Trace-ID`; otherwise generate a UUID. Return it only in the `X-Request-ID` response header and request log entries, never as a JSON error-envelope field.
 - Register every public route in the route contract, OpenAPI, tests, and docs; exclude internal routes.
 - Validate requests and return the exact error/status formats required by PART 14.
 - Treat an empty or missing User-Agent as the browser/API default; only recognized non-interactive HTTP tools default to formatted text.

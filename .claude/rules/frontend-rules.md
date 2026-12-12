@@ -21,6 +21,7 @@
 - Keep touch targets at least 44x44px and provide keyboard-visible focus.
 - Render the PWA install control and iOS install instructions only in the page body's install section, never in the header or footer.
 - Source about/help content from IDEA.md and render accurate privacy, terms, contact, and status pages.
+- Visible text must not look like a missing translation key or placeholder; literal values such as hostnames, filenames, protocol names, config keys, and URLs are allowed only inside `<code>` or an element marked `translate="no"`.
 - Ensure all core forms and routes work without JavaScript.
 - Protect mutating browser forms with the signed double-submit CSRF token bound to the current owner-cookie context; validate canonical encoding, size, cookie equality, and MAC in constant time.
 - Cache only identical public navigation pages when the server marks them `X-Offline-Cache: public`; preserve `Vary: Cookie, Accept-Language` for HTTP caches and use the validated theme/language/consent variant in synthetic Cache API keys, remove every stale variant when a response is ineligible, and synthesize the offline response on a variant miss.

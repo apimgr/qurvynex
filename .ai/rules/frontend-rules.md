@@ -7,10 +7,13 @@
 - Never put business logic in JavaScript or inline CSS/JavaScript.
 - Never use placeholder, stub, or “coming soon” server pages.
 - Never let long tokens, hashes, or addresses break mobile layouts.
+- Keep project CSS in the declared cascade layers; shared components belong in `components.css`, and `public.css` contains page placement only.
+- Shared component selectors style their own component classes only; do not target a descendant component.
 
 ## CRITICAL - ALWAYS DO
 - Render pages with Go templates and progressively enhance forms and interactions.
 - Use mobile-first responsive CSS and WCAG 2.1 AA accessible markup.
+- Give the shared `<main id="main-content">` the `site-main` class and apply flex layout through `.site-main`, never through its ID.
 - Use the documented mobile-first breakpoints at 640px, 768px, 1024px, and 1280px.
 - Format visible dates with the locale catalog and request-aware timezone helper; Tor pages use UTC.
 - Keep touch targets at least 44x44px and provide keyboard-visible focus.
@@ -18,9 +21,12 @@
 - Source about/help content from IDEA.md and render accurate privacy, terms, contact, and status pages.
 - Ensure all core forms and routes work without JavaScript.
 - Protect mutating browser forms with the signed double-submit CSRF token bound to the current owner-cookie context; validate canonical encoding, size, cookie equality, and MAC in constant time.
+- Visible text must not look like a missing translation key or placeholder; literal values such as hostnames, filenames, protocol names, config keys, and URLs are allowed only inside `<code>` or an element marked `translate="no"`.
 - Cache only identical public navigation pages when the server marks them `X-Offline-Cache: public`; preserve and honor `Vary: Cookie, Accept-Language`, never ignore Vary, remove stale URL entries when a response is ineligible, and synthesize the offline response on a variant miss.
 - Keep owner and operator credentials out of JavaScript-readable storage; token reveal is an explicit one-use POST flow, and HEAD must not issue, reveal, refresh, or rotate credentials.
-- Keep generated runtime CSS limited to valid accent variables and non-default toast settings, and never use inline styles to inject branding values.
+- Always generate and link `runtime.css`; it always carries toast-duration tokens and includes accent variables only for a valid configured accent. Never use inline styles to inject branding values.
+- Render toast duration labels on `#toast-container`; toast JavaScript reads that region and never reads duration settings from `<body>`.
+- The only runtime style write is CSSOM property `--btn-hold-width` for submit-button width stability; no script writes other inline styles.
 
 ## PAGE CONTENT SOURCING
 | Page | Source |

@@ -169,7 +169,7 @@ task — an explicit `--update` ignores it.
 ## Scheduler
 
 ```
-shortner --scheduler {verb} [task_id]
+shortner --maintenance scheduler {verb} [task_id]
 ```
 
 | Verb | Effect |

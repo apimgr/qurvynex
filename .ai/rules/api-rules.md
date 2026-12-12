@@ -10,9 +10,10 @@
 
 ## CRITICAL - ALWAYS DO
 - Keep health/version output and its exceptional schema exactly aligned with PART 13.
+- Use a valid incoming request ID from `X-Request-ID`, then `X-Correlation-ID`, then `X-Trace-ID`; otherwise generate a UUID. Return it only in the `X-Request-ID` response header and request log entries, never as a JSON error-envelope field.
 - Register every public route in the route contract, OpenAPI, tests, and docs; exclude internal routes.
 - Validate requests and return the exact error/status formats required by PART 14.
-- Keep reporting API media types specific: `csp` accepts `application/csp-report`; `nel` and `default` accept `application/reports+json`; expose the parameterized route and its enum in OpenAPI.
+- Keep reporting API media types specific: `csp` accepts `application/csp-report` and `application/reports+json`; `error` accepts `application/json`; `nel`, `default`, `deprecation`, `intervention`, and `crash` accept `application/reports+json`. Expose the parameterized route and all seven names in OpenAPI.
 - Keep REST, GraphQL, Swagger UI/spec, and documented API surfaces synchronized.
 - Every GET route also accepts HEAD with the same resolution, authentication, redirect, status, and representation headers, but no body or product-state/cookie/build-purge side effects. Include HEAD in Allow and CORS method lists.
 - Report each enabled GeoIP database independently, including city IPv4 and IPv6, and report `cve_nvd` plus optional `trivy_db`. Missing GeoIP and other fail-open enrichment data is `degraded`; CVE data with no valid copy is `error`. Stale last-good data or update failures are `degraded`.

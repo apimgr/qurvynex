@@ -11,6 +11,8 @@
 ## CRITICAL - ALWAYS DO
 - Use canonical `server.*` keys and the exact config paths defined in AI.md.
 - Validate config values and environment/flag overrides before use.
+- Normalize each `DOMAIN` entry once before validation: accept only an optional `http://` or `https://` prefix, remove path/query/fragment, port and trailing dot, lowercase it, and collapse normalized duplicates. Never derive protocol from the entry's scheme.
+- Ignore an invalid value only in the layer where it appears, warn once with its source location, and let the next lower configuration layer apply; use the built-in default only when no valid lower layer supplies a value. During reload, keep the last good copy of an unparseable file.
 - Preserve precedence: command-line flags, environment variables, config files, embedded defaults.
 - Store the owner-cookie legacy-name migration window once in persistent `server_state`; restart or later config changes must not reset its expiry.
 - Keep the `server.update.branch` channel distinct from the client's server-following release behavior.

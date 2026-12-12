@@ -23,7 +23,6 @@ app_name:        Shortner
 official_site:   https://csj.lol
 maintainer_name: casjay
 maintainer_email: casjay@yahoo.com
-owner_token: shortner_owner_token_zgnygola
 ## Business logic
 
 ### Product scope & non-goals
@@ -225,7 +224,7 @@ template pages. Page routes are separate from the API inventory above.
 
 | Name | Block and elements | Variants | States |
 |------|--------------------|----------|--------|
-| Short link creation | Existing shared `.section-card`, `.form-group`, `.input`, and `.btn` components; no project-specific visual block. | Form and success result | Default, validation error, successful result, one-time token reveal |
+| Short link creation | Shared `.form-group`, `.input`, `.btn`, and `.stack` components; the form and result render directly without a card. | Form and success result | Default, validation error, successful result, one-time token reveal |
 
 ### Frontend design reference
 
