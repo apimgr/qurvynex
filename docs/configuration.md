@@ -53,11 +53,11 @@ overrides shadow file values, so shadowed invalid file values are not checked.
 
 ## Missing, Empty and Invalid Values
 
-Invalid individual values are logged as warnings and replaced with their
-defaults. A drop-in or secrets file that cannot be parsed is ignored and its
-last valid configuration remains active; when no prior valid version exists,
-the built-in defaults apply. Validation warnings identify the setting, winning
-source file, and line number. Configuration errors never prevent startup.
+Invalid individual values are logged once and ignored at their source layer,
+so the next lower layer supplies the value. A file that cannot be parsed
+contributes nothing; during hot reload, its last valid configuration remains
+active. Warnings identify the setting, source file, and line number. Invalid
+values do not prevent startup.
 
 A second class of warning is informational: the value is kept, but you are
 told it may not do what you expect. For example, an HSTS `max_age_seconds`
@@ -281,7 +281,7 @@ IPv4-only; it is never widened to all interfaces or another address.
 
 `api_version` must not contain `/`, `?`, or `#`; an invalid value falls
 back to `v1`. It determines the API path prefix,
-`https://csj.lol/api/v1` by default.
+`/api/v1` by default.
 
 ### Owner tokens
 
@@ -1103,7 +1103,7 @@ replacing the binary. User-mode servers and Windows services notify operators
 with a manual update command instead. OpenRC and SysV installations apply a
 staged update on the next start or explicit service restart.
 `cli_min_version` is returned by
-`https://csj.lol/api/autodiscover` and is empty by default, so no minimum CLI
+`/api/autodiscover` and is empty by default, so no minimum CLI
 version is enforced.
 
 Client binary publishing options live in `server.yml` or a `server.d/` drop-in:
@@ -1348,10 +1348,13 @@ paths return `404`; entries have no enable/disable settings. See
 
 ### Invalid-value fallback examples
 
-A representative selection of the validation rules:
+A representative selection of the validation rules. An invalid value is
+ignored at its source; the value below is used only when no lower layer
+provides a valid value. For invalid collection entries, only the bad entry is
+removed.
 
-| Setting | Replaced with |
-|---------|---------------|
+| Setting | Built-in default when no lower layer provides a value |
+|---------|--------------------------------------------------------|
 | `server.port` | TCP port on which the HTTP server listens. |
 | `server.limits.*` | The documented default duration or size |
 | `server.compression.level` outside 1–9 | `5` |

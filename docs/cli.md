@@ -545,7 +545,7 @@ without UTF-8 get an ASCII symbol set automatically.
     `display.mode: tui` in `cli.yml` to avoid the GUI; there is no UI-mode
     flag.
 
-The server publishes `https://csj.lol/api/autodiscover` and serves
+The server publishes `/api/autodiscover` and serves
 operator-provisioned client binaries from `{data_dir}/cli/` by default. Set
 `cli.binary_download.dir` in `server.yml` or a `server.d/` drop-in to use another
 directory, or `cli.binary_download.require_auth: true` to require the

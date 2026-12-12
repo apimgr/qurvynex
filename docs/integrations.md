@@ -2,8 +2,8 @@
 
 This page covers the external systems `shortner` talks to, the discovery
 and protocol surfaces it exposes, and the ones it deliberately does not.
-Full URL examples use the official service at `https://csj.lol`; replace that
-origin with your deployment URL when self-hosting.
+Routes are shown relative to the deployment origin. Replace `YOUR_SERVER`
+with the server's public host in deployment-specific examples.
 
 ## Summary
 
@@ -22,7 +22,7 @@ origin with your deployment URL when self-hosting.
 | Browser reporting (CSP, NEL) | Available |
 | Role-based webhooks | Available for operator events and contact/security reports |
 | Federation, OAuth/OIDC provider, machine identity | **None. Not implemented.** |
-| Swagger / OpenAPI / GraphQL | Available at `https://csj.lol/server/docs/swagger`, `https://csj.lol/server/docs/graphql`, `https://csj.lol/api/swagger`, and `https://csj.lol/api/graphql` |
+| Swagger / OpenAPI / GraphQL | Available at `/server/docs/swagger`, `/server/docs/graphql`, `/api/swagger`, and `/api/graphql` |
 | Tor v3 hidden service | Available when a Tor binary is detected |
 | I2P eepsite | On by default in containers; opt-in on bare metal and virtual machines; needs i2pd or a SAM provider |
 | PGP key management | Available through the maintenance CLI |
@@ -32,14 +32,14 @@ origin with your deployment URL when self-hosting.
 Prometheus-format metrics and a Grafana-oriented JSON view are served from:
 
 ```
-https://csj.lol/server/metrics
-https://csj.lol/server/metrics/prometheus
-https://csj.lol/server/metrics/grafana
+/server/metrics
+/server/metrics/prometheus
+/server/metrics/grafana
 ```
 
-with identical handlers mirrored at `https://csj.lol/api/metrics[/{service}]`,
-`https://csj.lol/api/v1/server/metrics[/{service}]`, and — when
-`server.metrics.root.enabled` is on — `https://csj.lol/metrics`. None of the
+with identical handlers mirrored at `/api/metrics[/{service}]`,
+`/api/{api_version}/server/metrics[/{service}]`, and — when
+`server.metrics.root.enabled` is on — `/metrics`. None of the
 aliases is a redirect.
 
 The importable Grafana dashboard includes HTTP, database, cache, system,
@@ -113,7 +113,7 @@ scrape_configs:
     authorization:
       credentials: "your-prometheus-token"
     static_configs:
-      - targets: ["csj.lol:8090"]
+      - targets: ["your-server.example:8090"]
 ```
 
 ### What is exported
@@ -339,7 +339,7 @@ recognized as HTTPS.
 ### Caddy
 
 ```
-csj.lol {
+your-server.example {
   reverse_proxy shortner.internal:8090
 }
 ```
@@ -349,7 +349,7 @@ csj.lol {
 Modern browsers post structured reports to:
 
 ```
-POST https://csj.lol/api/v1/server/reports/{name}
+POST /api/{api_version}/server/reports/{name}
 ```
 
 The accepted `{name}` values are `csp`, `nel`, and `default`; reporting
@@ -483,7 +483,7 @@ operations require the server to be running; vanity searches run as
 background jobs in the server and can be cancelled or inspected through the
 CLI.
 
-Publishing either overlay address through `https://csj.lol/api/autodiscover` is disabled
+Publishing either overlay address through `/api/autodiscover` is disabled
 by default. Set `server.tor.expose: true` or `server.i2p.expose: true` to
 advertise the corresponding address; enabling the overlay alone does not
 publish it.
