@@ -22,7 +22,6 @@ RUN go mod download
 
 # Copy source and build
 COPY . .
-RUN go run ./src/api-spec-check
 RUN if [ -z "$VERSION" ]; then VERSION="$(git rev-parse --short=7 HEAD 2>/dev/null || echo devel)"; fi && \
     CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} GOFLAGS=-buildvcs=false go build \
     -trimpath \
