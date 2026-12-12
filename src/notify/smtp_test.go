@@ -1,10 +1,73 @@
 package notify
 
 import (
+	"bufio"
+	"net"
+	"net/smtp"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/apimgr/shortner/src/config"
 )
+
+func TestAuthenticateRefusesCredentialsWithoutTLS(t *testing.T) {
+	clientConn, serverConn := net.Pipe()
+	defer func() { _ = clientConn.Close() }()
+	defer func() { _ = serverConn.Close() }()
+	commands := make(chan string, 2)
+	go func() {
+		defer close(commands)
+		_, _ = serverConn.Write([]byte("220 smtp.example.test ESMTP\r\n"))
+		reader := bufio.NewReader(serverConn)
+		for {
+			line, err := reader.ReadString('\n')
+			if err != nil {
+				return
+			}
+			commands <- strings.TrimSpace(line)
+			switch {
+			case strings.HasPrefix(line, "EHLO "):
+				_, _ = serverConn.Write([]byte("250-smtp.example.test\r\n250-AUTH CRAM-MD5 PLAIN\r\n250 OK\r\n"))
+			case strings.HasPrefix(line, "QUIT"):
+				_, _ = serverConn.Write([]byte("221 bye\r\n"))
+				return
+			}
+		}
+	}()
+	client, err := smtp.NewClient(clientConn, "smtp.example.test")
+	if err != nil {
+		t.Fatalf("smtp.NewClient() error = %v", err)
+	}
+	err = authenticate(client, config.SMTP{Username: "operator", Password: "secret"}, "smtp.example.test")
+	if err == nil || !strings.Contains(err.Error(), "TLS was not established") {
+		t.Fatalf("authenticate() error = %v, want clear TLS requirement", err)
+	}
+	if err := client.Quit(); err != nil {
+		t.Fatalf("smtp QUIT: %v", err)
+	}
+	for command := range commands {
+		if strings.HasPrefix(command, "AUTH ") {
+			t.Fatalf("SMTP AUTH sent over an unencrypted connection: %q", command)
+		}
+	}
+}
+
+func TestSMTPTLSVerificationPolicy(t *testing.T) {
+	for _, host := range []string{
+		"10.0.0.1", "172.16.0.1", "192.168.0.1", "100.64.0.1",
+		"127.0.0.1", "169.254.0.1", "::1", "fc00::1", "fe80::1",
+	} {
+		if !smtpTLSConfig(host).InsecureSkipVerify {
+			t.Errorf("smtpTLSConfig(%q) should skip verification for a private IP literal", host)
+		}
+	}
+	for _, host := range []string{"8.8.8.8", "2001:4860:4860::8888", "mail.example.test", "private.example.test"} {
+		if smtpTLSConfig(host).InsecureSkipVerify {
+			t.Errorf("smtpTLSConfig(%q) must verify certificates", host)
+		}
+	}
+}
 
 func TestBuildMessage(t *testing.T) {
 	now := time.Date(2026, 8, 20, 12, 0, 0, 0, time.UTC)

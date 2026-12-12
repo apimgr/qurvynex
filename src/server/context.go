@@ -5,6 +5,9 @@ package server
 import (
 	"context"
 	"net/http"
+	"sync/atomic"
+
+	"github.com/apimgr/shortner/src/apperr"
 )
 
 // ctxKey is an unexported type for context values set by this package's
@@ -18,7 +21,37 @@ const (
 	ctxKeyGPCOptOut
 	ctxKeyLang
 	ctxKeyOriginalPath
+	ctxKeyErrorLogger
+	ctxKeyErrorLogState
 )
+
+type requestErrorLogger func(*http.Request, *apperr.AppError)
+
+type requestErrorLogState struct {
+	logged atomic.Bool
+}
+
+func withRequestErrorLogger(ctx context.Context, logger requestErrorLogger) context.Context {
+	return context.WithValue(ctx, ctxKeyErrorLogger, logger)
+}
+
+func logRequestError(r *http.Request, err *apperr.AppError) {
+	if r == nil || err == nil {
+		return
+	}
+	logger, _ := r.Context().Value(ctxKeyErrorLogger).(requestErrorLogger)
+	if logger != nil {
+		logger(r, err)
+	}
+}
+
+func requestErrorWasLogged(r *http.Request) bool {
+	if r == nil {
+		return false
+	}
+	state, _ := r.Context().Value(ctxKeyErrorLogState).(*requestErrorLogState)
+	return state != nil && state.logged.Load()
+}
 
 func originalRequestPath(r *http.Request) string {
 	if p, ok := r.Context().Value(ctxKeyOriginalPath).(string); ok {

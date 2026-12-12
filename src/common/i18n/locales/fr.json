@@ -952,8 +952,8 @@
       "branch_set": "Branche de mise à jour définie sur {branch} ({path})."
     },
     "scheduler": {
-      "help": "Utilisation : {binary_name} --scheduler COMMAND [ID]\n\nGérer le planificateur de tâches intégré.\n\nCommandes :\n  list             Lister les tâches et leur état\n  show <id>        Afficher les détails et l’historique\n  run <id>         Exécuter une tâche maintenant\n  enable <id>      Activer une tâche\n  disable <id>     Désactiver une tâche\n  history <id>     Afficher l’historique d’exécution\n  --help           Afficher cette aide",
-      "unknown": "{binary_name} : commande --scheduler inconnue « {command} »",
+      "help": "Utilisation : {binary_name} --maintenance scheduler COMMAND [ID]\n\nGérer le planificateur de tâches intégré.\n\nCommandes :\n  list             Lister les tâches et leur état\n  show <id>        Afficher les détails et l’historique\n  run <id>         Exécuter une tâche maintenant\n  enable <id>      Activer une tâche\n  disable <id>     Désactiver une tâche\n  history <id>     Afficher l’historique d’exécution\n  --help           Afficher cette aide",
+      "unknown": "{binary_name} : commande --maintenance scheduler inconnue « {command} »",
       "unknown_task": "{binary_name} : tâche inconnue « {task_id} »",
       "enabled": "(activé)",
       "disabled": "(désactivé)",
@@ -970,7 +970,7 @@
       "run_count": "Exécutions : {success} réussies, {failed} échouées",
       "last_error": "Dernière erreur : {error}",
       "recent_history": "Historique récent",
-      "id_required": "{binary_name} : --scheduler {command} exige un ID de tâche",
+      "id_required": "{binary_name} : --maintenance scheduler {command} exige un ID de tâche",
       "run_failed": "{binary_name} : échec de la tâche : {error}",
       "run_done": "{binary_name} : tâche « {task_id} » terminée",
       "enabled_task": "{binary_name} : tâche « {task_id} » activée",

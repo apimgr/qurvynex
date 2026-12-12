@@ -8,6 +8,21 @@ import (
 	"testing"
 )
 
+func TestSafeDirPath(t *testing.T) {
+	if got, err := SafeDirPath("/var/lib/shortner/data"); err != nil || got != "/var/lib/shortner/data" {
+		t.Fatalf("SafeDirPath() = %q, %v; want absolute path unchanged", got, err)
+	}
+	got, err := SafeDirPath(filepath.Join("relative", "data"))
+	if err != nil || !filepath.IsAbs(got) || !strings.HasSuffix(got, filepath.Join("relative", "data")) {
+		t.Fatalf("SafeDirPath() = %q, %v; want an absolute resolved path", got, err)
+	}
+	for _, input := range []string{"", "relative/../escape", "bad\x00path", "bad\npath"} {
+		if got, err := SafeDirPath(input); err == nil {
+			t.Errorf("SafeDirPath(%q) = %q, nil; want error", input, got)
+		}
+	}
+}
+
 func TestResolveContainer(t *testing.T) {
 	p := Resolve(true)
 	want := dockerPaths()
@@ -73,10 +88,26 @@ func TestDarwinPathsBothBranches(t *testing.T) {
 		if p.Config != wantBase {
 			t.Errorf("privileged darwin Config = %q, want %q", p.Config, wantBase)
 		}
+		wantDB := filepath.Join(wantBase, "data", "db")
+		if p.DB != wantDB {
+			t.Errorf("privileged darwin DB = %q, want %q", p.DB, wantDB)
+		}
+		wantSecurity := filepath.Join(wantBase, "data", "security")
+		if p.Security != wantSecurity {
+			t.Errorf("privileged darwin Security = %q, want %q", p.Security, wantSecurity)
+		}
 	} else {
 		wantBase := filepath.Join(home, "Library/Application Support", internalOrg, internalName)
 		if p.Config != wantBase {
 			t.Errorf("unprivileged darwin Config = %q, want %q", p.Config, wantBase)
+		}
+		wantDB := filepath.Join(wantBase, "db")
+		if p.DB != wantDB {
+			t.Errorf("unprivileged darwin DB = %q, want %q", p.DB, wantDB)
+		}
+		wantSecurity := filepath.Join(wantBase, "security")
+		if p.Security != wantSecurity {
+			t.Errorf("unprivileged darwin Security = %q, want %q", p.Security, wantSecurity)
 		}
 		if p.Binary != filepath.Join(home, "bin", projectName) {
 			t.Errorf("unprivileged darwin Binary = %q", p.Binary)

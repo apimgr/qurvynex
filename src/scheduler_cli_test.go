@@ -73,7 +73,7 @@ func testSchedulerLogger(t *testing.T) *applog.Logger {
 }
 
 // testScheduler builds a Scheduler with one registered, started task ("t1")
-// for exercising the --scheduler CLI dispatch.
+// for exercising the --maintenance scheduler CLI dispatch.
 func testScheduler(t *testing.T) *scheduler.Scheduler {
 	t.Helper()
 	sqlDB := testSchedulerDB(t)
@@ -119,7 +119,7 @@ func TestRunSchedulerCLIUnknownCommand(t *testing.T) {
 	if code != 1 {
 		t.Errorf("code = %d, want 1", code)
 	}
-	if !strings.Contains(stderr, `unknown --scheduler command "bogus"`) {
+	if !strings.Contains(stderr, `unknown --maintenance scheduler command "bogus"`) {
 		t.Errorf("stderr = %q, want unknown-command message", stderr)
 	}
 }

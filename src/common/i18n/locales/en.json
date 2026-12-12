@@ -952,8 +952,8 @@
       "branch_set": "Update branch set to {branch} ({path})."
     },
     "scheduler": {
-      "help": "Usage: {binary_name} --scheduler COMMAND [ID]\n\nManage the built-in background task scheduler.\n\nCommands:\n  list             List all tasks and their status\n  show <id>        Show task detail and recent history\n  run <id>         Run a task immediately\n  enable <id>      Enable a task\n  disable <id>     Disable a task\n  history <id>     Show a task's execution history\n  --help           Show this help",
-      "unknown": "{binary_name}: unknown --scheduler command \"{command}\" (run --scheduler --help)",
+      "help": "Usage: {binary_name} --maintenance scheduler COMMAND [ID]\n\nManage the built-in background task scheduler.\n\nCommands:\n  list             List all tasks and their status\n  show <id>        Show task detail and recent history\n  run <id>         Run a task immediately\n  enable <id>      Enable a task\n  disable <id>     Disable a task\n  history <id>     Show a task's execution history\n  --help           Show this help",
+      "unknown": "{binary_name}: unknown --maintenance scheduler command \"{command}\" (run --maintenance scheduler --help)",
       "unknown_task": "{binary_name}: unknown task \"{task_id}\"",
       "enabled": "(enabled)",
       "disabled": "(disabled)",
@@ -970,7 +970,7 @@
       "run_count": "Run Count: {success} successful, {failed} failed",
       "last_error": "Last Error: {error}",
       "recent_history": "Recent History",
-      "id_required": "{binary_name}: --scheduler {command} requires a task ID",
+      "id_required": "{binary_name}: --maintenance scheduler {command} requires a task ID",
       "run_failed": "{binary_name}: task failed: {error}",
       "run_done": "{binary_name}: task \"{task_id}\" completed successfully",
       "enabled_task": "{binary_name}: task \"{task_id}\" enabled",

@@ -952,8 +952,8 @@
       "branch_set": "Canal de actualización establecido en {branch} ({path})."
     },
     "scheduler": {
-      "help": "Uso: {binary_name} --scheduler COMMAND [ID]\n\nAdministrar el programador de tareas en segundo plano.\n\nComandos:\n  list             Listar tareas y estado\n  show <id>        Mostrar detalles e historial\n  run <id>         Ejecutar una tarea ahora\n  enable <id>      Habilitar una tarea\n  disable <id>     Deshabilitar una tarea\n  history <id>     Mostrar historial de ejecución\n  --help           Mostrar esta ayuda",
-      "unknown": "{binary_name}: comando --scheduler desconocido \"{command}\" (ejecute --scheduler --help)",
+      "help": "Uso: {binary_name} --maintenance scheduler COMMAND [ID]\n\nAdministrar el programador de tareas en segundo plano.\n\nComandos:\n  list             Listar tareas y estado\n  show <id>        Mostrar detalles e historial\n  run <id>         Ejecutar una tarea ahora\n  enable <id>      Habilitar una tarea\n  disable <id>     Deshabilitar una tarea\n  history <id>     Mostrar historial de ejecución\n  --help           Mostrar esta ayuda",
+      "unknown": "{binary_name}: comando --maintenance scheduler desconocido \"{command}\" (ejecute --maintenance scheduler --help)",
       "unknown_task": "{binary_name}: tarea desconocida \"{task_id}\"",
       "enabled": "(habilitada)",
       "disabled": "(deshabilitada)",
@@ -970,7 +970,7 @@
       "run_count": "Ejecuciones: {success} correctas, {failed} fallidas",
       "last_error": "Último error: {error}",
       "recent_history": "Historial reciente",
-      "id_required": "{binary_name}: --scheduler {command} requiere un ID de tarea",
+      "id_required": "{binary_name}: --maintenance scheduler {command} requiere un ID de tarea",
       "run_failed": "{binary_name}: tarea fallida: {error}",
       "run_done": "{binary_name}: tarea \"{task_id}\" completada correctamente",
       "enabled_task": "{binary_name}: tarea \"{task_id}\" habilitada",

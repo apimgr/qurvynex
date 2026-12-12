@@ -15,6 +15,7 @@
 - Preserve project variables in IDEA.md; resolve template values from that file.
 - Use the platform-specific paths and permissions defined by the OS path rules.
 - Keep runtime state out of the source tree; persistent non-secret state belongs in its specified database table, not configuration or schema-version metadata.
+- ReadTheDocs dependencies live in `docs/requirements.txt`; never add a root-level `requirements.txt` for MkDocs.
 
 ## KEY DECISIONS (pre-answered)
 | Question | Answer | Spec Reference |

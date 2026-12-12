@@ -1,4 +1,4 @@
-// --scheduler command handling. See AI.md PART 18 "CLI Commands": list,
+// --maintenance scheduler command handling. See AI.md PART 18 "CLI Commands": list,
 // show <id>, run <id>, enable <id>, disable <id>, history <id>. This
 // reuses the existing PART 8 flag-based subcommand pattern (see
 // --maintenance/--service/--update) — no new bare CLI subcommand is added.
@@ -13,7 +13,7 @@ import (
 	"github.com/apimgr/shortner/src/scheduler"
 )
 
-// runSchedulerCLI dispatches --scheduler COMMAND [ID] against sched and
+// runSchedulerCLI dispatches --maintenance scheduler COMMAND [ID] against sched and
 // returns the process exit code.
 func runSchedulerCLI(binaryName string, sched *scheduler.Scheduler, command, arg string) int {
 	switch command {

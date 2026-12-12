@@ -79,15 +79,24 @@ func sortedKeys(m map[string]string) []string {
 // AccessLogEntry captures one HTTP request for access.log, per AI.md
 // PART 11 "Access Log Formats".
 type AccessLogEntry struct {
-	IP        string
-	Time      time.Time
-	Method    string
-	Path      string
-	Protocol  string
-	Status    int
-	Size      int64
-	Referer   string
-	UserAgent string
+	IP         string
+	Time       time.Time
+	Method     string
+	Path       string
+	Protocol   string
+	Status     int
+	Size       int64
+	Query      string
+	Latency    string
+	LatencyMS  string
+	Referer    string
+	UserAgent  string
+	FQDN       string
+	RequestID  string
+	Custom     string
+	TLSVersion string
+	Country    string
+	ASN        string
 }
 
 // FormatApache renders e in Apache Combined Log Format (access.log
@@ -105,10 +114,14 @@ func FormatApache(e AccessLogEntry) string {
 	if proto == "" {
 		proto = "HTTP/1.1"
 	}
-	return fmt.Sprintf("%s - - [%s] \"%s %s %s\" %d %d \"%s\" \"%s\"\n",
+	requestID := ""
+	if e.RequestID != "" {
+		requestID = " request_id=" + sanitizeLine(e.RequestID)
+	}
+	return fmt.Sprintf("%s - - [%s] \"%s %s %s\" %d %d \"%s\" \"%s\"%s\n",
 		sanitizeLine(e.IP), e.Time.Format("02/Jan/2006:15:04:05 -0700"),
 		sanitizeLine(e.Method), sanitizeLine(e.Path), sanitizeLine(proto),
-		e.Status, e.Size, sanitizeLine(referer), sanitizeLine(ua))
+		e.Status, e.Size, sanitizeLine(referer), sanitizeLine(ua), requestID)
 }
 
 // FormatNginx renders e in Nginx Common Log Format, per AI.md PART 11
@@ -118,19 +131,61 @@ func FormatNginx(e AccessLogEntry) string {
 	if proto == "" {
 		proto = "HTTP/1.1"
 	}
-	return fmt.Sprintf("%s - - [%s] \"%s %s %s\" %d %d\n",
+	requestID := ""
+	if e.RequestID != "" {
+		requestID = " request_id=" + sanitizeLine(e.RequestID)
+	}
+	return fmt.Sprintf("%s - - [%s] \"%s %s %s\" %d %d%s\n",
 		sanitizeLine(e.IP), e.Time.Format("02/Jan/2006:15:04:05 -0700"),
 		sanitizeLine(e.Method), sanitizeLine(e.Path), sanitizeLine(proto),
-		e.Status, e.Size)
+		e.Status, e.Size, requestID)
 }
 
 // FormatAccessJSON renders e as structured JSON, per AI.md PART 11
 // "Access Log Formats" -> `json`.
 func FormatAccessJSON(e AccessLogEntry) string {
 	return fmt.Sprintf(
-		`{"ip":%s,"time":%s,"method":%s,"path":%s,"status":%d,"size":%d,"ua":%s}`+"\n",
+		`{"ip":%s,"time":%s,"method":%s,"path":%s,"status":%d,"size":%d,"ua":%s,"request_id":%s}`+"\n",
 		jsonString(e.IP), jsonString(e.Time.UTC().Format(time.RFC3339)),
-		jsonString(e.Method), jsonString(e.Path), e.Status, e.Size, jsonString(e.UserAgent))
+		jsonString(e.Method), jsonString(e.Path), e.Status, e.Size, jsonString(e.UserAgent), jsonString(e.RequestID))
+}
+
+// FormatAccessCustom renders the configured custom access format, per AI.md
+// PART 11 "Custom Format Variables". A request ID is appended when the
+// operator's format does not include its placeholder.
+func FormatAccessCustom(e AccessLogEntry) string {
+	if e.Custom == "" {
+		return FormatApache(e)
+	}
+	values := map[string]string{
+		"{remote_ip}":   e.IP,
+		"{method}":      e.Method,
+		"{path}":        e.Path,
+		"{query}":       e.Query,
+		"{status}":      strconv.Itoa(e.Status),
+		"{bytes}":       strconv.FormatInt(e.Size, 10),
+		"{latency}":     e.Latency,
+		"{latency_ms}":  e.LatencyMS,
+		"{user_agent}":  e.UserAgent,
+		"{referer}":     e.Referer,
+		"{fqdn}":        e.FQDN,
+		"{request_id}":  e.RequestID,
+		"{protocol}":    e.Protocol,
+		"{time}":        e.Time.Format("15:04:05"),
+		"{date}":        e.Time.Format("2006-01-02"),
+		"{datetime}":    e.Time.Format(time.RFC3339),
+		"{tls_version}": e.TLSVersion,
+		"{country}":     e.Country,
+		"{asn}":         e.ASN,
+	}
+	result := e.Custom
+	for key, value := range values {
+		result = strings.ReplaceAll(result, key, sanitizeLine(value))
+	}
+	if e.RequestID != "" && !strings.Contains(e.Custom, "{request_id}") {
+		result += " request_id=" + sanitizeLine(e.RequestID)
+	}
+	return sanitizeLine(result) + "\n"
 }
 
 // jsonString returns v as a double-quoted, escaped JSON string literal.

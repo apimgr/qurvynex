@@ -5,7 +5,7 @@
 // "Tor Monitoring", PART 31.2 "I2P Monitoring"), so these tasks are the
 // slower, independent backstop the spec asks the scheduler to own: they
 // catch the case where the monitor goroutine itself is gone, and they make
-// the overlay's state visible in `--scheduler list` alongside every other
+// the overlay's state visible in `--maintenance scheduler list` alongside every other
 // required task.
 package scheduler
 

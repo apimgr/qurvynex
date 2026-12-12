@@ -958,8 +958,8 @@
       "branch_set": "Ramo aggiornamenti impostato su {branch} ({path})."
     },
     "scheduler": {
-      "help": "Uso: {binary_name} --scheduler COMMAND [ID]\n\nGestisce lo scheduler integrato.\n\nComandi:\n  list             Elenca attività e stato\n  show <id>        Mostra dettagli e cronologia\n  run <id>         Esegue subito un’attività\n  enable <id>      Abilita un’attività\n  disable <id>     Disabilita un’attività\n  history <id>     Mostra la cronologia\n  --help           Mostra questo aiuto",
-      "unknown": "{binary_name}: comando --scheduler sconosciuto \"{command}\"",
+      "help": "Uso: {binary_name} --maintenance scheduler COMMAND [ID]\n\nGestisce lo scheduler integrato.\n\nComandi:\n  list             Elenca attività e stato\n  show <id>        Mostra dettagli e cronologia\n  run <id>         Esegue subito un’attività\n  enable <id>      Abilita un’attività\n  disable <id>     Disabilita un’attività\n  history <id>     Mostra la cronologia\n  --help           Mostra questo aiuto",
+      "unknown": "{binary_name}: comando --maintenance scheduler sconosciuto \"{command}\"",
       "unknown_task": "{binary_name}: attività sconosciuta \"{task_id}\"",
       "enabled": "(abilitata)",
       "disabled": "(disabilitata)",
@@ -976,7 +976,7 @@
       "run_count": "Esecuzioni: {success} riuscite, {failed} non riuscite",
       "last_error": "Ultimo errore: {error}",
       "recent_history": "Cronologia recente",
-      "id_required": "{binary_name}: --scheduler {command} richiede un ID attività",
+      "id_required": "{binary_name}: --maintenance scheduler {command} richiede un ID attività",
       "run_failed": "{binary_name}: attività non riuscita: {error}",
       "run_done": "{binary_name}: attività \"{task_id}\" completata",
       "enabled_task": "{binary_name}: attività \"{task_id}\" abilitata",

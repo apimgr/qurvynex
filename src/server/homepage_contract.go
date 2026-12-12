@@ -72,14 +72,14 @@ func validateHomepageResponse(response homepageResponse) error {
 			return fmt.Errorf("homepage section id %q is duplicated", section.ID)
 		}
 		sectionIDs[section.ID] = struct{}{}
-		if strings.TrimSpace(section.Title) == "" {
-			return fmt.Errorf("homepage section %q has no title", section.ID)
-		}
 		if section.Component != "" {
-			if section.Component != "Short link creation" || section.Items != nil {
+			if section.Component != "Short link creation" || section.Items != nil || section.Title != "" || section.Description != "" {
 				return fmt.Errorf("homepage section %q has an invalid functional component", section.ID)
 			}
 			continue
+		}
+		if strings.TrimSpace(section.Title) == "" {
+			return fmt.Errorf("homepage section %q has no title", section.ID)
 		}
 		if section.Items == nil {
 			return fmt.Errorf("homepage section %q must declare items or a component", section.ID)

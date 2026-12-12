@@ -6,8 +6,6 @@
 (function () {
   "use strict";
 
-  var recoveryKey = "shortner_recovered";
-
   function labelOf(button) {
     return button.tagName === "INPUT" ? button.value : button.textContent;
   }
@@ -81,103 +79,6 @@
   }
 
   cacheOfflineStrings();
-
-  function showBootFailure() {
-    var main = document.createElement("main");
-    var title = document.createElement("h1");
-    var message = document.createElement("p");
-    main.className = "container";
-    title.textContent = "This page could not finish loading";
-    message.textContent = "Reload the page or check your connection and try again.";
-    main.append(title, message);
-    document.body.replaceChildren(main);
-  }
-
-  function recoverStuckPage() {
-    var alreadyRecovered = false;
-    try {
-      alreadyRecovered = window.sessionStorage.getItem(recoveryKey) === "1";
-      if (!alreadyRecovered) window.sessionStorage.setItem(recoveryKey, "1");
-    } catch (_) {
-      alreadyRecovered = true;
-    }
-    if (alreadyRecovered) {
-      showBootFailure();
-      return;
-    }
-
-    var cleanup = [];
-    if (navigator.serviceWorker) {
-      cleanup.push(navigator.serviceWorker.getRegistrations().then(function (items) {
-        return Promise.all(items.map(function (registration) { return registration.unregister(); }));
-      }));
-    }
-    if (window.caches) {
-      cleanup.push(window.caches.keys().then(function (keys) {
-        return Promise.all(keys.map(function (key) { return window.caches.delete(key); }));
-      }));
-    }
-    var timeout = new Promise(function (resolve) { window.setTimeout(resolve, 3000); });
-    Promise.race([Promise.all(cleanup), timeout]).then(function () {
-      window.location.reload();
-    }, function () {
-      window.location.reload();
-    });
-  }
-
-  var bootTimer = window.setTimeout(recoverStuckPage, 10000);
-  function finishInitialRender() { window.clearTimeout(bootTimer); }
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", finishInitialRender, { once: true });
-  } else {
-    finishInitialRender();
-  }
-
-  // Translations for the handful of strings this file creates at runtime.
-  // The page is already fully rendered in the active language by the
-  // server; this catalog only covers text that does not exist in the
-  // markup. It is fetched from /locales/{lang}.json (AI.md PART 30) and
-  // every lookup carries the English fallback baked in below, so the UI
-  // stays correct before the fetch resolves and if it never does.
-  var strings = {};
-
-  function t(key, fallback) {
-    var value = strings[key];
-    return typeof value === "string" && value !== "" ? value : fallback;
-  }
-
-  function flattenLocale(tree, prefix, out) {
-    Object.keys(tree).forEach(function (key) {
-      var value = tree[key];
-      var path = prefix ? prefix + "." + key : key;
-      if (value && typeof value === "object") {
-        flattenLocale(value, path, out);
-      } else if (typeof value === "string") {
-        out[path] = value;
-      }
-    });
-  }
-
-  function loadLocale() {
-    var lang = document.documentElement.getAttribute("lang");
-    if (!lang || !window.fetch) {
-      return;
-    }
-    window
-      .fetch("/locales/" + encodeURIComponent(lang) + ".json", { credentials: "same-origin" })
-      .then(function (response) {
-        return response.ok ? response.json() : null;
-      })
-      .then(function (tree) {
-        if (tree) {
-          flattenLocale(tree, "", strings);
-        }
-      })
-      .catch(function () {
-        /* the English fallbacks already in the code stay in effect */
-        return null;
-      });
-  }
 
   function registerServiceWorker() {
     var installButton = document.querySelector("[data-install-action]");
@@ -304,26 +205,6 @@
     });
   }
 
-  function enhanceAnnouncementDismissal() {
-    document.querySelectorAll(".site-banner-dismiss").forEach(function (form) {
-      form.addEventListener("submit", function (event) {
-        event.preventDefault();
-        var id = new FormData(form).get("id");
-        if (!id) return;
-        var cookie = document.cookie.match(/(?:^|;\s*)dismissed_announcements=([^;]*)/);
-        var ids = cookie ? decodeURIComponent(cookie[1]).split(",").filter(Boolean) : [];
-        if (ids.indexOf(id) === -1) ids.push(id);
-        var secure = window.location.protocol === "https:" ? "; Secure" : "";
-        document.cookie = "dismissed_announcements=" + encodeURIComponent(ids.join(",")) +
-          "; path=/; max-age=31536000; samesite=lax" + secure;
-        var banner = form.closest(".site-banner");
-        var item = form.closest("[data-announcement-id]");
-        if (item) item.remove();
-        if (banner && !banner.querySelector(".site-banner-text")) banner.remove();
-      });
-    });
-  }
-
   // Announces a message to assistive technology through the polite live
   // region rendered by every page layout. Screen readers read the new
   // text without moving focus; sighted users are unaffected.
@@ -342,6 +223,11 @@
   var toastQueue = [];
   var activeToasts = new Map();
   var maxVisibleToasts = 5;
+
+  function containerLabel(element, name) {
+    var container = document.getElementById("toast-container");
+    return (container && container.getAttribute(name)) || element.getAttribute(name) || "";
+  }
 
   function toastDuration(kind) {
     if (kind === "error") return 0;
@@ -369,7 +255,7 @@
     var close = document.createElement("button");
     close.className = "toast-close";
     close.type = "button";
-    close.setAttribute("aria-label", container.getAttribute("data-dismiss-label") || t("a11y.dismiss", "Dismiss"));
+    close.setAttribute("aria-label", container.getAttribute("data-dismiss-label") || "");
     close.textContent = "×";
     toast.appendChild(icon);
     toast.appendChild(text);
@@ -392,12 +278,12 @@
       window.clearTimeout(item.timer);
       item.timer = null;
       item.remaining = Math.max(0, item.remaining - (Date.now() - item.startedAt));
-      progress.style.animationPlayState = "paused";
+      toast.classList.add("is-paused");
     });
     toast.addEventListener("mouseleave", function () {
       if (item.duration <= 0 || item.timer) return;
       item.startedAt = Date.now();
-      progress.style.animationPlayState = "running";
+      toast.classList.remove("is-paused");
       item.timer = window.setTimeout(function () { dismissToast(item.id); }, item.remaining);
     });
     toast.addEventListener("click", function (event) {
@@ -458,8 +344,7 @@
     var input = document.createElement("textarea");
     input.value = text;
     input.setAttribute("readonly", "");
-    input.style.position = "absolute";
-    input.style.left = "-9999px";
+    input.className = "visually-hidden";
     document.body.appendChild(input);
     input.select();
     try {
@@ -478,70 +363,34 @@
     });
   }
 
-  var THEME_ICONS = { dark: "☽", light: "☀", auto: "🔄" };
-
-  function currentThemeClass(root) {
-    if (root.classList.contains("theme-light")) {
-      return "light";
-    }
-    if (root.classList.contains("theme-auto")) {
-      return "auto";
-    }
-    return "dark";
-  }
-
-  function applyTheme(theme) {
-    var root = document.documentElement;
-    root.classList.remove("theme-dark", "theme-light", "theme-auto");
-    root.classList.add("theme-" + theme);
-
-    updateThemeToggle(theme);
-  }
+  // Enhances the server-rendered theme form while preserving its POST fallback.
+  var themes = ["dark", "light", "auto"];
 
   function nextTheme(theme) {
-    var order = ["dark", "light", "auto"];
-    return order[(order.indexOf(theme) + 1) % order.length];
-  }
-
-  function updateThemeToggle(theme) {
-    var form = document.querySelector(".theme-toggle-form");
-    if (!form) return;
-    var target = nextTheme(theme);
-    var input = form.querySelector('input[name="theme"]');
-    var button = form.querySelector(".theme-button");
-    var label = form.getAttribute("data-theme-label-" + target) || target;
-    if (input) input.value = target;
-    if (button) {
-      button.setAttribute("data-theme", theme);
-      button.setAttribute("aria-label", label);
-      button.setAttribute("title", label);
-      var text = button.querySelector(".visually-hidden");
-      if (text) text.textContent = label;
-      var icon = button.querySelector("[data-theme-icon]");
-      if (icon) icon.textContent = THEME_ICONS[theme] || THEME_ICONS.dark;
-    }
+    return themes[(themes.indexOf(theme) + 1) % themes.length];
   }
 
   document.querySelectorAll(".theme-toggle-form").forEach(function (form) {
-    form.addEventListener("submit", function (event) {
+    form.addEventListener("submit", async function (event) {
       event.preventDefault();
-      var target = nextTheme(currentThemeClass(document.documentElement));
-      var data = new FormData(form);
-      data.set("theme", target);
-      fetch(form.action, {
-        method: form.method || "POST",
-        body: data,
-        credentials: "same-origin"
-      }).then(function (response) {
-        if (!response.ok) throw new Error("Theme update failed");
-        applyTheme(target);
-      }).catch(function () {
-        HTMLFormElement.prototype.submit.call(form);
-      }).finally(function () {
-        setFormBusy(form, false);
-      });
+      var live = (document.documentElement.className.match(/\btheme-(dark|light|auto)\b/) || [])[1] || "dark";
+      var next = nextTheme(live);
+      form.elements.theme.value = next;
+      try {
+        var response = await fetch(form.action, {
+          method: "POST",
+          body: new FormData(form),
+          credentials: "same-origin",
+          redirect: "manual"
+        });
+        if (!response.ok && response.status !== 303 && response.type !== "opaqueredirect") throw new Error(String(response.status));
+        themes.forEach(function (theme) { document.documentElement.classList.remove("theme-" + theme); });
+        document.documentElement.classList.add("theme-" + next);
+        form.elements.theme.value = nextTheme(next);
+      } catch (_) {
+        form.submit();
+      }
     });
-    updateThemeToggle(currentThemeClass(document.documentElement));
   });
 
   function openDialog(id) {
@@ -558,11 +407,8 @@
   }
 
   function enhanceNavigation() {
-    var toggle = document.getElementById("nav-toggle");
-    var panel = document.getElementById("nav-panel");
     var nav = document.getElementById("navigation");
-    if (!toggle || !panel) return;
-    panel.inert = !toggle.checked;
+    if (!nav) return;
     function updateCollapsedState() {
       if (!nav) return;
       var wide = window.matchMedia("(min-width: 768px)").matches;
@@ -573,20 +419,6 @@
     if (window.ResizeObserver && nav) {
       new ResizeObserver(updateCollapsedState).observe(nav);
     }
-    toggle.addEventListener("change", function () {
-      panel.inert = !toggle.checked;
-      if (toggle.checked) {
-        var firstLink = panel.querySelector("a");
-        if (firstLink) firstLink.focus();
-      }
-    });
-    document.addEventListener("keydown", function (event) {
-      if (event.key !== "Escape" || !toggle.checked) return;
-      toggle.checked = false;
-      panel.inert = true;
-      toggle.focus();
-      toggle.dispatchEvent(new Event("change", { bubbles: true }));
-    });
   }
 
   enhanceNavigation();
@@ -601,15 +433,13 @@
   });
 
   document.addEventListener("click", function (event) {
-    var el = event.target.closest("[data-js-action]");
+    var el = event.target.closest("[data-js-action], [data-js-copy], [data-js-copy-visible-token]");
     if (!el) {
       return;
     }
-    var action = el.getAttribute("data-js-action");
+    var action = el.getAttribute("data-js-action") || "";
 
     switch (action) {
-      // The checkbox and labels keep navigation usable without JavaScript;
-      // enhanceNavigation adds keyboard focus and inert behavior when present.
       case "close-dialog":
         closeDialog(el.closest("dialog"));
         break;
@@ -622,7 +452,7 @@
       var tokenCode = visibleToken ? el.parentElement.querySelector(".copy-value") : null;
       var value = visibleToken && tokenCode ? tokenCode.textContent.trim() : el.getAttribute("data-copy");
       copyToClipboard(value).then(function () {
-        var copied = t("a11y.copied_to_clipboard", "Copied to clipboard");
+        var copied = containerLabel(el, "data-copied-label");
         var copyText = el.querySelector(".copy-text");
         var originalText = copyText ? copyText.textContent : "";
         el.classList.add("is-copied");
@@ -634,31 +464,15 @@
         showToast(copied, "success");
         announce(copied);
       }, function () {
-        var failed = t("a11y.copy_failed", "Could not copy — please copy manually");
+        var failed = containerLabel(el, "data-copy-failed-label");
         showToast(failed, "error");
         announce(failed);
       });
     }
   });
 
-  enhanceAnnouncementDismissal();
-
-  // The cookie-consent banner is rendered server-side only when the request
-  // carries no cookie_consent cookie (AI.md PART 16 "Server-side behavior":
-  // no display:none, no reveal script), so there is nothing for JS to show
-  // or hide here — its forms POST to /server/consent and work without JS.
   document.addEventListener("DOMContentLoaded", function () {
-    loadLocale();
     registerServiceWorker();
     enhanceVisibleTokenCopy();
-
-    // After a successful link creation (server-rendered success card),
-    // offer a one-click copy of the new short URL.
-    var successTitle = document.getElementById("home-success-title");
-    var successCopy = successTitle ? successTitle.closest(".section-card").querySelector("[data-js-copy]") : null;
-    if (successCopy) {
-      successCopy.focus({ preventScroll: true });
-    }
-
   });
 })();

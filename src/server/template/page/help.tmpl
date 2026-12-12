@@ -4,7 +4,7 @@
 <section class="section-card" id="getting-started" aria-labelledby="help-start-title">
 <h2 class="section-card-title" id="help-start-title">{{t $lang "help.getting_started"}}</h2>
 <p>{{t $lang "help.getting_started_intro"}}</p>
-<pre class="code-block" tabindex="0"><code>curl -X POST {{.APIBaseURL}}/links \
+<pre class="code-block" tabindex="0"><code>curl -q -LSsf -X POST {{.APIBaseURL}}/links \
   -H "Content-Type: application/json" \
   -d '{"url":"https://example.com/very/long/path"}'</code></pre>
 <p>{{t $lang "help.response"}}</p>
@@ -22,7 +22,7 @@
 
 <h3 class="section-card-title">{{t $lang "help.custom_slugs"}}</h3>
 <p>{{t $lang "help.custom_slugs_intro"}}</p>
-<pre class="code-block" tabindex="0"><code>curl -X POST {{.APIBaseURL}}/links \
+<pre class="code-block" tabindex="0"><code>curl -q -LSsf -X POST {{.APIBaseURL}}/links \
   -H "Content-Type: application/json" \
   -d '{"url":"https://example.com","slug":"my-link"}'</code></pre>
 <p>{{t $lang "help.slug_rules"}}</p>
@@ -31,29 +31,29 @@
 <p>{{t $lang "help.managing_intro"}}</p>
 <pre class="code-block" tabindex="0"><code>read -r -s -p "Owner token: " OWNER_TOKEN
 printf '\n'
-curl -X PATCH {{.APIBaseURL}}/links/my-link \
+curl -q -LSsf -X PATCH {{.APIBaseURL}}/links/my-link \
   -H "Authorization: Bearer $OWNER_TOKEN" \
   -d '{"destination_url":"https://example.com/new-path"}'
 
-curl -X PATCH {{.APIBaseURL}}/links/my-link \
+curl -q -LSsf -X PATCH {{.APIBaseURL}}/links/my-link \
   -H "Authorization: Bearer $OWNER_TOKEN" \
   -d '{"expires_at":"2030-01-01T00:00:00Z"}'
 
-curl -X PATCH {{.APIBaseURL}}/links/my-link \
+curl -q -LSsf -X PATCH {{.APIBaseURL}}/links/my-link \
   -H "Authorization: Bearer $OWNER_TOKEN" \
   -d '{"expires_at":null}'
 
-curl -X DELETE {{.APIBaseURL}}/links/my-link \
+curl -q -LSsf -X DELETE {{.APIBaseURL}}/links/my-link \
   -H "Authorization: Bearer $OWNER_TOKEN"</code></pre>
 <p>{{t $lang "about.feature_management_desc"}}</p>
 
 <h3 class="section-card-title">{{t $lang "help.click_analytics"}}</h3>
 <p>{{t $lang "help.analytics_intro"}}</p>
-<pre class="code-block" tabindex="0"><code>curl {{.SiteOrigin}}/my-link/stats -H "Accept: application/json"</code></pre>
+<pre class="code-block" tabindex="0"><code>curl -q -LSsf -H "Accept: application/json" {{.SiteOrigin}}/my-link/stats</code></pre>
 <p>{{t $lang "help.analytics_note"}}</p>
 </section>
 
-<section class="section-card install-section" id="install" aria-labelledby="install-heading">
+<section class="section-card install-card" id="install" aria-labelledby="install-heading">
 <h2 class="section-card-title" id="install-heading">{{t $lang "pwa.install_title"}}</h2>
 <p>{{t $lang "pwa.install_description"}}</p>
 <h3 class="section-card-title">{{t $lang "pwa.install_how"}}</h3>

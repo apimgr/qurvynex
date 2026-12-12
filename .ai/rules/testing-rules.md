@@ -6,6 +6,7 @@
 - Never run Go builds, tests, or binaries on the host; never place runtime/test output in the project tree.
 - Never use production/development Compose for AI testing or silently fall back from Docker tests to Incus.
 - Never accept less than 60% Go coverage or incomplete endpoint coverage.
+- Test SQLite rollback after callback and commit failures, and verify file URLs and absolute paths open the same database.
 - Never omit a localization key or ship untranslated visible UI strings.
 - Never claim accessibility or documentation checks that were not performed.
 
@@ -18,6 +19,8 @@
 - Maintain locale parity and WCAG 2.1 AA behavior, including keyboard and screen-reader support.
 - Format request-aware dates in UTC for Tor requests and in the configured server timezone for other requests; requestless code must pass an explicit IANA zone and never use the host's implicit local timezone.
 - Keep shared Go caches in `$PROJECT_TMP_DIR/go/mod/` and `$PROJECT_TMP_DIR/go/build/`; keep test runtime data under `$PROJECT_TMP_DIR/runs/{run-id}/`, remove each run on exit, and check for active processes before pruning stale runs.
+- Keep the 24-hour soak and 500,000-connection capacity checks as separate, explicitly started performance runs; never include them in `make test` or routine CI gates.
+- Cover updated CSS ownership/selector rules, submit input/button state behavior, WebSocket `HEAD`, MCP notification errors, independent own-origin checks, no-origin absolute URL handling, and streamed archive-import limits in the relevant unit or browser suites.
 
 ## KEY DECISIONS (pre-answered)
 | Question | Answer | Spec Reference |

@@ -952,8 +952,8 @@
       "branch_set": "Update-Zweig auf {branch} gesetzt ({path})."
     },
     "scheduler": {
-      "help": "Verwendung: {binary_name} --scheduler COMMAND [ID]\n\nIntegrierten Aufgabenplaner verwalten.\n\nBefehle:\n  list             Alle Aufgaben und Status auflisten\n  show <id>        Details und Verlauf anzeigen\n  run <id>         Aufgabe sofort ausführen\n  enable <id>      Aufgabe aktivieren\n  disable <id>     Aufgabe deaktivieren\n  history <id>     Ausführungsverlauf anzeigen\n  --help           Diese Hilfe anzeigen",
-      "unknown": "{binary_name}: unbekannter --scheduler-Befehl \"{command}\"",
+      "help": "Verwendung: {binary_name} --maintenance scheduler COMMAND [ID]\n\nIntegrierten Aufgabenplaner verwalten.\n\nBefehle:\n  list             Alle Aufgaben und Status auflisten\n  show <id>        Details und Verlauf anzeigen\n  run <id>         Aufgabe sofort ausführen\n  enable <id>      Aufgabe aktivieren\n  disable <id>     Aufgabe deaktivieren\n  history <id>     Ausführungsverlauf anzeigen\n  --help           Diese Hilfe anzeigen",
+      "unknown": "{binary_name}: unbekannter --maintenance scheduler-Befehl \"{command}\"",
       "unknown_task": "{binary_name}: unbekannte Aufgabe \"{task_id}\"",
       "enabled": "(aktiviert)",
       "disabled": "(deaktiviert)",
@@ -970,7 +970,7 @@
       "run_count": "Läufe: {success} erfolgreich, {failed} fehlgeschlagen",
       "last_error": "Letzter Fehler: {error}",
       "recent_history": "Letzter Verlauf",
-      "id_required": "{binary_name}: --scheduler {command} erfordert eine Aufgaben-ID",
+      "id_required": "{binary_name}: --maintenance scheduler {command} erfordert eine Aufgaben-ID",
       "run_failed": "{binary_name}: Aufgabe fehlgeschlagen: {error}",
       "run_done": "{binary_name}: Aufgabe \"{task_id}\" erfolgreich abgeschlossen",
       "enabled_task": "{binary_name}: Aufgabe \"{task_id}\" aktiviert",

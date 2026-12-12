@@ -111,6 +111,7 @@ type Options struct {
 	CacheDir    string
 	AccessLog   *applog.Logger
 	ServerLog   *applog.Logger
+	ErrorLog    *applog.Logger
 	RemoteLogs  *remotelog.RemoteLogs
 	Version     string
 	CommitID    string
@@ -215,8 +216,11 @@ func New(opts Options) *Server {
 		stats:           stats,
 		access:          opts.AccessLog,
 		serverLog:       opts.ServerLog,
+		errorLog:        opts.ErrorLog,
 		remoteLogs:      opts.RemoteLogs,
 		accessLogFormat: cfg.Server.Logs.Access.Format,
+		errorLogFormat:  cfg.Server.Logs.Error.Format,
+		errorLogSecrets: remotelog.ConfiguredSecrets(cfg),
 		operatorTok:     operatorToken,
 		secretKeys:      secretKeys,
 		cors:            cfg.Server.CORS,

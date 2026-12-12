@@ -15,13 +15,16 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"hash"
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"path"
 	"regexp"
 	"runtime"
@@ -56,8 +59,11 @@ type deps struct {
 	stats           *Stats
 	access          *applog.Logger
 	serverLog       *applog.Logger
+	errorLog        *applog.Logger
 	remoteLogs      *remotelog.RemoteLogs
 	accessLogFormat string
+	errorLogFormat  string
+	errorLogSecrets []string
 	operatorTok     string
 	operatorTokenMu sync.RWMutex
 	tokenKey        []byte
@@ -167,10 +173,140 @@ func (d *deps) setupMiddleware(handler http.Handler) http.Handler {
 	// 3. Validate paths and block traversal.
 	handler = pathSecurityMiddleware(handler)
 	// 2. Attach the request ID before request logging.
+	handler = d.recoveryMiddleware(handler)
 	handler = requestIDMiddleware(handler)
 	// 1. Normalize every URL before routing or other middleware processes it.
 	handler = urlNormalizeMiddleware(handler)
+	handler = d.requestErrorLoggingMiddleware(handler)
 	return handler
+}
+
+func (d *deps) recoveryMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				err := apperr.Wrap(apperr.CodeServerError, fmt.Errorf("panic recovered: %v", recovered))
+				if responseStarted(w) {
+					logRequestError(r, err)
+					return
+				}
+				sendError(w, r, err)
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+func responseStarted(w http.ResponseWriter) bool {
+	for w != nil {
+		if recorder, ok := w.(*statusRecorder); ok {
+			return recorder.wrote
+		}
+		unwrapper, ok := w.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			return false
+		}
+		w = unwrapper.Unwrap()
+	}
+	return false
+}
+
+func (d *deps) requestErrorLoggingMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := context.WithValue(r.Context(), ctxKeyErrorLogState, &requestErrorLogState{})
+		ctx = withRequestErrorLogger(ctx, d.logRequestError)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+type errorLogRecord struct {
+	Time       string `json:"time"`
+	Level      string `json:"level"`
+	Message    string `json:"msg"`
+	Error      string `json:"error"`
+	RequestID  string `json:"request_id"`
+	HTTPStatus int    `json:"http_status"`
+	Internal   string `json:"internal,omitempty"`
+	Path       string `json:"path"`
+	Method     string `json:"method"`
+	IP         string `json:"ip"`
+}
+
+func (d *deps) logRequestError(r *http.Request, err *apperr.AppError) {
+	if d == nil || d.errorLog == nil || r == nil || err == nil {
+		return
+	}
+	if state, ok := r.Context().Value(ctxKeyErrorLogState).(*requestErrorLogState); ok {
+		state.logged.Store(true)
+	}
+	status := err.HTTPStatus
+	if status == 0 {
+		status = apperr.MapCodeToHTTPStatus(err.Code)
+	}
+	requestID := RequestIDFromContext(r.Context())
+	if requestID == "" {
+		requestID = err.RequestID
+	}
+	if requestID == "" {
+		requestID = r.Header.Get("X-Request-ID")
+	}
+	internal := ""
+	message := err.Message
+	if err.Internal != nil {
+		internal = err.Internal.Error()
+	}
+	cfg := d.currentConfig()
+	secrets := append(append([]string(nil), d.errorLogSecrets...), remotelog.ConfiguredSecrets(cfg)...)
+	for _, secret := range secrets {
+		if secret != "" {
+			internal = strings.ReplaceAll(internal, secret, "[REDACTED]")
+			message = strings.ReplaceAll(message, secret, "[REDACTED]")
+		}
+	}
+	if token := ExtractToken(r); token != "" {
+		internal = strings.ReplaceAll(internal, token, "[REDACTED]")
+		message = strings.ReplaceAll(message, token, "[REDACTED]")
+	}
+	if token := d.operatorToken(); token != "" {
+		internal = strings.ReplaceAll(internal, token, "[REDACTED]")
+		message = strings.ReplaceAll(message, token, "[REDACTED]")
+	}
+	ip := ""
+	if d.resolver != nil {
+		ip = d.resolver.ResolveClientIP(r)
+	}
+	level := applog.LevelWarn
+	levelName := "WARN"
+	if status >= http.StatusInternalServerError {
+		level, levelName = applog.LevelError, "ERROR"
+	} else if status < http.StatusBadRequest {
+		return
+	}
+	record := errorLogRecord{
+		Time: time.Now().UTC().Format(time.RFC3339), Level: levelName,
+		Message: message, Error: string(err.Code), RequestID: requestID,
+		HTTPStatus: status, Internal: internal, Path: r.URL.Path,
+		Method: r.Method, IP: ip,
+	}
+	line := ""
+	if strings.EqualFold(d.errorLogFormat, "json") {
+		encoded, encodeErr := json.Marshal(record)
+		if encodeErr != nil {
+			return
+		}
+		line = string(encoded) + "\n"
+	} else {
+		message := record.Message +
+			" error=" + strconv.QuoteToASCII(record.Error) +
+			" request_id=" + strconv.QuoteToASCII(record.RequestID) +
+			" http_status=" + strconv.Itoa(record.HTTPStatus) +
+			" internal=" + strconv.QuoteToASCII(record.Internal) +
+			" path=" + strconv.QuoteToASCII(record.Path) +
+			" method=" + strconv.QuoteToASCII(record.Method) +
+			" ip=" + strconv.QuoteToASCII(record.IP)
+		line = applog.FormatText(time.Now().UTC(), levelName, message)
+	}
+	_ = d.errorLog.WriteLine(level, line)
 }
 
 func databaseMaintenanceMiddleware(store *db.Store) func(http.Handler) http.Handler {
@@ -188,7 +324,7 @@ func databaseMaintenanceMiddleware(store *db.Store) func(http.Handler) http.Hand
 				w.Header().Set("X-Maintenance-Reason", "database_sync")
 				if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/api" {
 					w.Header().Set("Content-Type", "application/json")
-					apperr.SendError(w, apperr.New(apperr.CodeMaintenance).WithDetails(map[string]any{"reason": "database_sync"}))
+					sendError(w, r, apperr.New(apperr.CodeMaintenance).WithDetails(map[string]any{"reason": "database_sync"}))
 					return
 				}
 				w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -211,7 +347,7 @@ func databaseMaintenanceMiddleware(store *db.Store) func(http.Handler) http.Hand
 			w.Header().Set("X-Maintenance-Reason", reason)
 			if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/api" {
 				w.Header().Set("Content-Type", "application/json")
-				apperr.SendError(w, apperr.New(apperr.CodeMaintenance).WithDetails(map[string]any{
+				sendError(w, r, apperr.New(apperr.CodeMaintenance).WithDetails(map[string]any{
 					"reason": reason, "self_healing": !schemaFailed,
 				}))
 				return
@@ -939,14 +1075,17 @@ type statusRecorder struct {
 	http.ResponseWriter
 	status int
 	size   int64
+	wrote  bool
 }
 
 func (s *statusRecorder) WriteHeader(status int) {
+	s.wrote = true
 	s.status = status
 	s.ResponseWriter.WriteHeader(status)
 }
 
 func (s *statusRecorder) Write(b []byte) (int, error) {
+	s.wrote = true
 	if s.status == 0 {
 		s.status = http.StatusOK
 	}
@@ -997,6 +1136,9 @@ func (d *deps) loggingMiddleware(next http.Handler) http.Handler {
 
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(rec, r)
+		if rec.status >= http.StatusBadRequest && !requestErrorWasLogged(r) {
+			d.logRequestError(r, errorForHTTPStatus(rec.status))
+		}
 
 		if !isHealthProbe(r) && !isMetricsScrape(r) {
 			d.stats.RecordRequest()
@@ -1015,23 +1157,148 @@ func (d *deps) loggingMiddleware(next http.Handler) http.Handler {
 
 		if d.access != nil && (!isHealthProbe(r) || rec.status < 200 || rec.status >= 300) {
 			format := d.accessLogFormat
+			custom := ""
+			entryIP := ""
 			if cfg := d.currentConfig(); cfg != nil {
 				format = cfg.Server.Logs.Access.Format
+				custom = cfg.Server.Logs.Access.Custom
 			}
+			if d.resolver != nil {
+				entryIP = d.resolver.ResolveClientIP(r)
+			}
+			latency := time.Since(start)
 			entry := applog.AccessLogEntry{
-				IP:        d.resolver.ResolveClientIP(r),
-				Time:      start,
-				Method:    r.Method,
-				Path:      r.URL.Path,
-				Protocol:  r.Proto,
-				Status:    rec.status,
-				Size:      rec.size,
-				Referer:   r.Header.Get("Referer"),
-				UserAgent: r.Header.Get("User-Agent"),
+				IP:         entryIP,
+				Time:       start,
+				Method:     r.Method,
+				Path:       d.redactAccessValue(r.URL.Path, r),
+				Query:      d.redactAccessValue(redactLogQuery(r.URL.RawQuery), r),
+				Protocol:   r.Proto,
+				Status:     rec.status,
+				Size:       rec.size,
+				Latency:    formatAccessLatency(latency),
+				LatencyMS:  strconv.FormatFloat(float64(latency)/float64(time.Millisecond), 'f', 3, 64),
+				Referer:    d.redactAccessValue(redactLogURL(r.Header.Get("Referer")), r),
+				UserAgent:  d.redactAccessValue(r.Header.Get("User-Agent"), r),
+				FQDN:       d.redactAccessValue(r.Host, r),
+				TLSVersion: requestTLSVersion(r),
+				Country:    "-",
+				ASN:        "-",
+				RequestID:  RequestIDFromContext(r.Context()),
+				Custom:     custom,
+			}
+			if format == "custom" && (strings.Contains(custom, "{country}") || strings.Contains(custom, "{asn}")) {
+				if parsedIP := net.ParseIP(entryIP); parsedIP != nil && d.geo != nil {
+					geo := d.geo.Lookup(parsedIP)
+					if geo.CountryCode != "" {
+						entry.Country = geo.CountryCode
+					}
+					if geo.ASN != 0 {
+						entry.ASN = strconv.FormatUint(uint64(geo.ASN), 10)
+					}
+				}
 			}
 			_ = d.access.WriteLine(applog.LevelInfo, formatAccessLog(format, entry))
 		}
 	})
+}
+
+func errorForHTTPStatus(status int) *apperr.AppError {
+	var code apperr.Code
+	switch status {
+	case http.StatusBadRequest:
+		code = apperr.CodeBadRequest
+	case http.StatusUnauthorized:
+		code = apperr.CodeUnauthorized
+	case http.StatusForbidden:
+		code = apperr.CodeForbidden
+	case http.StatusNotFound:
+		code = apperr.CodeNotFound
+	case http.StatusMethodNotAllowed:
+		code = apperr.CodeMethodNotAllowed
+	case http.StatusRequestEntityTooLarge:
+		code = apperr.CodeContentTooLarge
+	case http.StatusUnsupportedMediaType:
+		code = apperr.CodeUnsupportedMediaType
+	case http.StatusConflict:
+		code = apperr.CodeConflict
+	case http.StatusTooManyRequests:
+		code = apperr.CodeRateLimited
+	case http.StatusServiceUnavailable:
+		code = apperr.CodeMaintenance
+	default:
+		code = apperr.CodeServerError
+	}
+	return &apperr.AppError{Code: code, Message: http.StatusText(status), HTTPStatus: status}
+}
+
+func requestTLSVersion(r *http.Request) string {
+	if r == nil || r.TLS == nil {
+		return "-"
+	}
+	return tls.VersionName(r.TLS.Version)
+}
+
+func (d *deps) redactAccessValue(value string, r *http.Request) string {
+	secrets := append(append([]string(nil), d.errorLogSecrets...), remotelog.ConfiguredSecrets(d.currentConfig())...)
+	if token := ExtractToken(r); token != "" {
+		secrets = append(secrets, token)
+	}
+	if token := d.operatorToken(); token != "" {
+		secrets = append(secrets, token)
+	}
+	for _, secret := range secrets {
+		if secret != "" {
+			value = strings.ReplaceAll(value, secret, "[REDACTED]")
+		}
+	}
+	return value
+}
+
+func formatAccessLatency(latency time.Duration) string {
+	switch {
+	case latency >= time.Second:
+		return strconv.FormatFloat(float64(latency)/float64(time.Second), 'f', 3, 64) + "s"
+	case latency >= time.Millisecond:
+		return strconv.FormatFloat(float64(latency)/float64(time.Millisecond), 'f', 3, 64) + "ms"
+	default:
+		return strconv.FormatInt(latency.Microseconds(), 10) + "us"
+	}
+}
+
+func redactLogQuery(raw string) string {
+	if raw == "" {
+		return "-"
+	}
+	values, err := url.ParseQuery(raw)
+	if err != nil {
+		return "[invalid]"
+	}
+	for key := range values {
+		switch strings.ToLower(key) {
+		case "token", "session", "code", "key", "password", "secret", "auth", "pwd", "api_key", "apikey", "access_token", "refresh_token":
+			values[key] = []string{"[REDACTED]"}
+		}
+	}
+	return values.Encode()
+}
+
+func redactLogURL(raw string) string {
+	if raw == "" {
+		return "-"
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return "[invalid]"
+	}
+	if parsed.User != nil {
+		parsed.User = url.User("[REDACTED]")
+	}
+	parsed.RawQuery = redactLogQuery(parsed.RawQuery)
+	if parsed.RawQuery == "-" {
+		parsed.RawQuery = ""
+	}
+	return parsed.String()
 }
 
 func isMetricsScrape(r *http.Request) bool {
@@ -1044,6 +1311,8 @@ func formatAccessLog(format string, entry applog.AccessLogEntry) string {
 		return applog.FormatNginx(entry)
 	case "json":
 		return applog.FormatAccessJSON(entry)
+	case "custom":
+		return applog.FormatAccessCustom(entry)
 	default:
 		return applog.FormatApache(entry)
 	}

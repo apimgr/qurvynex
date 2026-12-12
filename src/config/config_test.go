@@ -564,7 +564,7 @@ func TestLoadMergesDropInsInFilenameOrder(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, "yaml.d"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	write("yaml.d/10-first.yml", "server:\n  limits:\n    max_body_size: 200\n    read_timeout: 300\n")
+	write("yaml.d/10-first.yml", "server:\n  limits:\n    max_body_size: 200\n    read_timeout: 300s\n")
 	write("yaml.d/20-last.yaml", "server:\n  port: '9000'\n  limits:\n    max_body_size: 400\n")
 	write("yaml.d/30-ignore.bak", "not: [valid")
 	if err := os.Mkdir(filepath.Join(dir, "yaml.d", "40-directory.yml"), 0o700); err != nil {
@@ -574,8 +574,31 @@ func TestLoadMergesDropInsInFilenameOrder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if cfg.Server.Listen != "127.0.0.1" || cfg.Server.Port != "9000" || cfg.Server.Limits.MaxBodySize != "400" || cfg.Server.Limits.ReadTimeout != "300" {
+	if cfg.Server.Listen != "127.0.0.1" || cfg.Server.Port != "9000" || cfg.Server.Limits.MaxBodySize != "400" || cfg.Server.Limits.ReadTimeout != "300s" {
 		t.Fatalf("merged config = address %q port %q limits %+v", cfg.Server.Listen, cfg.Server.Port, cfg.Server.Limits)
+	}
+}
+
+func TestLoadFallsBackToLowerLayerForInvalidDropInValues(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "server.yml")
+	if err := os.WriteFile(path, []byte("server:\n  port: '9000'\n  ssl:\n    enabled: true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dropDir := filepath.Join(dir, "server.d")
+	if err := os.Mkdir(dropDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	invalid := "server:\n  port: 'not-a-port'\n  ssl:\n    enabled: invalid\n"
+	if err := os.WriteFile(filepath.Join(dropDir, "10-invalid.yml"), []byte(invalid), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path, "/db")
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.Server.Port != "9000" || !cfg.Server.TLS.Enabled {
+		t.Fatalf("configuration after invalid drop-in = port %q, TLS enabled %t; want lower-layer values", cfg.Server.Port, cfg.Server.TLS.Enabled)
 	}
 }
 

@@ -13,7 +13,7 @@ type SettingLocation struct {
 	Line int
 }
 
-var warningSettingPattern = regexp.MustCompile(`\b(server|web|data|cli)(?:\.[A-Za-z0-9_-]+)+\b`)
+var warningSettingPattern = regexp.MustCompile(`\b(server|web|data|cli|output)(?:\.[A-Za-z0-9_-]+|\[[0-9]+\])+`)
 
 // WarningLocation returns the source location for a configuration warning.
 func WarningLocation(cfg *Config, warning string) (SettingLocation, bool) {

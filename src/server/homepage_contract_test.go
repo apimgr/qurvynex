@@ -10,7 +10,7 @@ func TestValidateHomepageResponse(t *testing.T) {
 		Actions:     []homepageAction{{ID: "docs", Label: "Documentation", URL: "/server/help", Primary: true}},
 		Sections: []homepageSection{
 			{ID: "links", Title: "Links", Items: &items},
-			{ID: "create-link", Title: "Create a link", Component: "Short link creation"},
+			{ID: "create-link", Component: "Short link creation"},
 		},
 	}
 	if err := validateHomepageResponse(valid); err != nil {

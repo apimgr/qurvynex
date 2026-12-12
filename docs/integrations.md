@@ -492,7 +492,8 @@ I2P support is off by default on bare metal and VMs, and on by default in
 containers. The binary computes that default; the Docker image does not set
 `I2P_ENABLED`. On first run, `I2P_ENABLED` seeds `server.i2p.enabled` only
 when no explicit value is configured. It is ignored on later starts; change
-the saved setting instead. At runtime, `--i2p` overrides the saved setting.
+the saved `server.i2p.enabled` setting instead; there is no `--i2p` runtime
+flag.
 The server can use a managed `i2pd` process or an external SAMv3 bridge. Its
 `.b32.i2p` address is served over HTTP.
 

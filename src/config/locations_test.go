@@ -3,14 +3,13 @@ package config
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
 func TestWarningLocationUsesLastMergedSettingSource(t *testing.T) {
 	configDir := t.TempDir()
 	basePath := filepath.Join(configDir, "server.yml")
-	base := "server:\n  port: \"70000\"\n"
+	base := "server:\n  port: \"7000\"\n"
 	if err := os.WriteFile(basePath, []byte(base), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -28,21 +27,11 @@ func TestWarningLocationUsesLastMergedSettingSource(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	var warning string
-	for _, candidate := range Validate(cfg) {
-		if strings.Contains(candidate, "server.port") {
-			warning = candidate
-			break
-		}
+	if cfg.Server.Port != "7000" {
+		t.Fatalf("server.port = %q, want the valid lower-layer value", cfg.Server.Port)
 	}
-	if warning == "" {
-		t.Fatal("Validate() did not report invalid server.port")
-	}
-	location, ok := WarningLocation(cfg, warning)
-	if !ok {
-		t.Fatal("WarningLocation() did not find the winning source")
-	}
-	if location.File != dropPath || location.Line != 2 {
-		t.Fatalf("WarningLocation() = %+v, want %s:2", location, dropPath)
+	location, ok := cfg.warningLocations["server.port"]
+	if !ok || location.File != basePath || location.Line != 2 {
+		t.Fatalf("server.port source = %+v, want %s:2", location, basePath)
 	}
 }

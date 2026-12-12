@@ -10,6 +10,8 @@
 
 ## CRITICAL - ALWAYS DO
 - Keep notifications, scheduler jobs, GeoIP, metrics, backups, and updates complete and configurable as specified.
+- Keep metrics limited to the Prometheus and Grafana services; remote Loki is an optional log-delivery sink, not a metrics endpoint.
+- Back up referenced remote syslog TLS files and restore them to the same config SSL paths, preserving private client-key mode `0600`.
 - Use the built-in scheduler for periodic tasks and make task execution safe to retry.
 - Run log rotation on its fixed UTC schedule regardless of `server.scheduler.timezone`.
 - Encrypt backups using the specified password-based protection and verify before restore.
@@ -18,6 +20,9 @@
 - `server.update.branch` controls the server's update channel and the CLI release channel advertised by autodiscover; the client itself follows its configured server.
 - Release checksum manifests cover every other staged asset, excluding both checksum manifests, and are generated from one captured asset list.
 - Keep feature settings, localized UI, docs, and tests synchronized.
+- Render notification event values from server-side event records; translate the enumerated `channel`, `stage`, `cause`, and `status` values before display, preserve unknown values, and keep update/recovery template variables aligned in every locale.
+- `public_ip_refresh` queries `ifcfg.us`, then `ifconfig.co`, `ifconfig.me`, `api.ipify.org`, `icanhazip.com`, and `checkip.amazonaws.com` over each address family. Accept only HTTP 200 responses containing a bare public IP; fall through on errors and use a local global-unicast IPv6 address only when external IPv6 lookup fails.
+- Every backup manifest records `source_driver`; an older archive without it counts as SQLite only when its contents list `server.db`.
 
 ## KEY DECISIONS (pre-answered)
 | Question | Answer | Spec Reference |

@@ -946,8 +946,8 @@
       "branch_set": "更新ブランチを {branch} に設定しました（{path}）。"
     },
     "scheduler": {
-      "help": "使い方: {binary_name} --scheduler COMMAND [ID]\n\n組み込みタスクスケジューラーを管理します。\n\nコマンド:\n  list             タスクと状態を一覧表示\n  show <id>        詳細と履歴を表示\n  run <id>         タスクをすぐに実行\n  enable <id>      タスクを有効化\n  disable <id>     タスクを無効化\n  history <id>     実行履歴を表示\n  --help           このヘルプを表示",
-      "unknown": "{binary_name}: 不明な --scheduler コマンド「{command}」",
+      "help": "使い方: {binary_name} --maintenance scheduler COMMAND [ID]\n\n組み込みタスクスケジューラーを管理します。\n\nコマンド:\n  list             タスクと状態を一覧表示\n  show <id>        詳細と履歴を表示\n  run <id>         タスクをすぐに実行\n  enable <id>      タスクを有効化\n  disable <id>     タスクを無効化\n  history <id>     実行履歴を表示\n  --help           このヘルプを表示",
+      "unknown": "{binary_name}: 不明な --maintenance scheduler コマンド「{command}」",
       "unknown_task": "{binary_name}: 不明なタスク「{task_id}」",
       "enabled": "（有効）",
       "disabled": "（無効）",
@@ -964,7 +964,7 @@
       "run_count": "実行回数: 成功 {success}、失敗 {failed}",
       "last_error": "前回のエラー: {error}",
       "recent_history": "最近の履歴",
-      "id_required": "{binary_name}: --scheduler {command} にはタスク ID が必要です",
+      "id_required": "{binary_name}: --maintenance scheduler {command} にはタスク ID が必要です",
       "run_failed": "{binary_name}: タスク失敗: {error}",
       "run_done": "{binary_name}: タスク「{task_id}」が正常に完了しました",
       "enabled_task": "{binary_name}: タスク「{task_id}」を有効にしました",

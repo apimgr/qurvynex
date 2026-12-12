@@ -1,12 +1,16 @@
 package server
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/apimgr/shortner/src/apperr"
 	"github.com/apimgr/shortner/src/applog"
 	"github.com/apimgr/shortner/src/config"
 	"github.com/apimgr/shortner/src/security"
@@ -27,6 +31,154 @@ func TestIsHealthProbe(t *testing.T) {
 		r := httptest.NewRequest(tc.method, tc.path, nil)
 		if got := isHealthProbe(r); got != tc.want {
 			t.Errorf("isHealthProbe(%s %s) = %v, want %v", tc.method, tc.path, got, tc.want)
+		}
+	}
+}
+
+func TestLoggingMiddlewareIncludesRequestID(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "access.log")
+	logger, err := applog.Open(logPath, applog.LevelInfo)
+	if err != nil {
+		t.Fatalf("applog.Open() error = %v", err)
+	}
+	requestID := "6ba7b810-9dad-41d1-80b4-00c04fd430c8"
+	request := httptest.NewRequest(http.MethodGet, "/links", nil)
+	request = request.WithContext(context.WithValue(request.Context(), ctxKeyRequestID, requestID))
+	d := &deps{access: logger, accessLogFormat: "json", stats: NewStats(), resolver: NewProxyResolver(nil)}
+	d.loggingMiddleware(okHandler()).ServeHTTP(httptest.NewRecorder(), request)
+	if err := logger.Close(); err != nil {
+		t.Fatalf("logger.Close() error = %v", err)
+	}
+	contents, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("os.ReadFile() error = %v", err)
+	}
+	if !strings.Contains(string(contents), requestID) {
+		t.Errorf("access log %q omitted request ID %q", contents, requestID)
+	}
+}
+
+func TestRedactLogQueryRemovesSensitiveValues(t *testing.T) {
+	got := redactLogQuery("q=shortener&access_token=private&API_KEY=key&Session=secret")
+	for _, want := range []string{"q=shortener", "access_token=%5BREDACTED%5D", "API_KEY=%5BREDACTED%5D", "Session=%5BREDACTED%5D"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("redactLogQuery() = %q; missing %q", got, want)
+		}
+	}
+	for _, secret := range []string{"private", "key", "secret"} {
+		if strings.Contains(got, secret) {
+			t.Errorf("redactLogQuery() = %q; leaked %q", got, secret)
+		}
+	}
+}
+
+func TestRedactLogURLRemovesCredentialsAndSensitiveQueryValues(t *testing.T) {
+	got := redactLogURL("https://user:password@example.test/path?search=term&token=private")
+	for _, want := range []string{"https://%5BREDACTED%5D@example.test/path", "search=term", "token=%5BREDACTED%5D"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("redactLogURL() = %q; missing %q", got, want)
+		}
+	}
+	for _, secret := range []string{"user", "password", "private"} {
+		if strings.Contains(got, secret) {
+			t.Errorf("redactLogURL() = %q; leaked %q", got, secret)
+		}
+	}
+}
+
+func TestRedactAccessValueRemovesRequestCredentials(t *testing.T) {
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	request.Header.Set("Authorization", "Bearer sensitive-token")
+	d := &deps{operatorTok: "operator-secret"}
+	got := d.redactAccessValue("sensitive-token operator-secret", request)
+	if strings.Contains(got, "sensitive-token") || strings.Contains(got, "operator-secret") {
+		t.Errorf("redactAccessValue() = %q; raw credential leaked", got)
+	}
+	if !strings.Contains(got, "[REDACTED]") {
+		t.Errorf("redactAccessValue() = %q; want redaction marker", got)
+	}
+}
+
+func TestRequestErrorLogCorrelatesAndRedactsTokens(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "error.log")
+	logger, err := applog.Open(logPath, applog.LevelWarn)
+	if err != nil {
+		t.Fatalf("applog.Open() error = %v", err)
+	}
+	request := httptest.NewRequest(http.MethodGet, "/private", nil)
+	request.Header.Set("X-Request-ID", "6ba7b810-9dad-41d1-80b4-00c04fd430c8")
+	request.Header.Set("Authorization", "Bearer sensitive-token")
+	request = request.WithContext(context.WithValue(request.Context(), ctxKeyRequestID, request.Header.Get("X-Request-ID")))
+	d := &deps{errorLog: logger, errorLogFormat: "json", resolver: NewProxyResolver(nil)}
+	d.logRequestError(request, apperr.Wrap(apperr.CodeServerError, errors.New("failed using sensitive-token")))
+	if err := logger.Close(); err != nil {
+		t.Fatalf("logger.Close() error = %v", err)
+	}
+	contents, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("os.ReadFile() error = %v", err)
+	}
+	line := string(contents)
+	for _, expected := range []string{"SERVER_ERROR", "6ba7b810-9dad-41d1-80b4-00c04fd430c8", "\"http_status\":500", "\"path\":\"/private\"", "\"method\":\"GET\"", "\"ip\":\"192.0.2.1\"", "[REDACTED]"} {
+		if !strings.Contains(line, expected) {
+			t.Errorf("error log missing %q: %s", expected, line)
+		}
+	}
+	if strings.Contains(line, "sensitive-token") {
+		t.Errorf("error log contains raw token: %s", line)
+	}
+}
+
+func TestRequestErrorTextLogUsesConfiguredTextFormat(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "error.log")
+	logger, err := applog.Open(logPath, applog.LevelWarn)
+	if err != nil {
+		t.Fatalf("applog.Open() error = %v", err)
+	}
+	request := httptest.NewRequest(http.MethodGet, "/private", nil)
+	request = request.WithContext(context.WithValue(request.Context(), ctxKeyRequestID, "550e8400-e29b-41d4-a716-446655440000"))
+	d := &deps{errorLog: logger, errorLogFormat: "text", resolver: NewProxyResolver(nil)}
+	d.logRequestError(request, apperr.Wrap(apperr.CodeServerError, errors.New("connection refused")))
+	if err := logger.Close(); err != nil {
+		t.Fatalf("logger.Close() error = %v", err)
+	}
+	contents, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("os.ReadFile() error = %v", err)
+	}
+	line := string(contents)
+	for _, want := range []string{"[ERROR]", `SERVER_ERROR`, `request_id="550e8400-e29b-41d4-a716-446655440000"`, `http_status=500`, `internal="connection refused"`, `path="/private"`, `method="GET"`} {
+		if !strings.Contains(line, want) {
+			t.Errorf("text error log missing %q: %s", want, line)
+		}
+	}
+}
+
+func TestLoggingMiddlewareLogsUnstructuredHTTPFailures(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "error.log")
+	logger, err := applog.Open(logPath, applog.LevelWarn)
+	if err != nil {
+		t.Fatalf("applog.Open() error = %v", err)
+	}
+	requestID := "550e8400-e29b-41d4-a716-446655440000"
+	request := httptest.NewRequest(http.MethodGet, "/missing", nil)
+	request = request.WithContext(context.WithValue(request.Context(), ctxKeyRequestID, requestID))
+	d := &deps{errorLog: logger, errorLogFormat: "json", stats: NewStats(), resolver: NewProxyResolver(nil)}
+	handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "not found", http.StatusNotFound)
+	})
+	d.loggingMiddleware(handler).ServeHTTP(httptest.NewRecorder(), request)
+	if err := logger.Close(); err != nil {
+		t.Fatalf("logger.Close() error = %v", err)
+	}
+	contents, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("os.ReadFile() error = %v", err)
+	}
+	line := string(contents)
+	for _, want := range []string{"NOT_FOUND", requestID, `"http_status":404`, `"path":"/missing"`, `"method":"GET"`} {
+		if !strings.Contains(line, want) {
+			t.Errorf("error log missing %q: %s", want, line)
 		}
 	}
 }

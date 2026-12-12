@@ -437,6 +437,7 @@ func assertPageConformance(t *testing.T, router chi.Router, root *html.Node, pat
 		}
 	}
 	pageHeaders, pageLeads := 0, 0
+	mainContent := findByID(all, "main-content")
 	for _, node := range all {
 		if node.Type != html.ElementNode {
 			continue
@@ -447,10 +448,10 @@ func assertPageConformance(t *testing.T, router chi.Router, root *html.Node, pat
 		if node.Data == "p" && nodeHasClass(node, "page-lead") {
 			pageLeads++
 		}
-		if node.Data == "h2" {
+		if node.Data == "h2" && isDescendantOf(node, mainContent) {
 			section := nearestElement(node.Parent, "section")
-			if section == nil || !nodeHasClass(section, "section-card") || attrValue(section, "aria-labelledby") != attrValue(node, "id") {
-				t.Errorf("%s h2 is not the accessible heading of a shared section card", path)
+			if section == nil || attrValue(section, "aria-labelledby") != attrValue(node, "id") || (path == "/" && nodeHasClass(section, "section-card")) || (path != "/" && !nodeHasClass(section, "section-card")) {
+				t.Errorf("%s h2 is not the accessible heading of the required section", path)
 			}
 		}
 	}
@@ -469,6 +470,25 @@ func assertPageConformance(t *testing.T, router chi.Router, root *html.Node, pat
 	}
 	if containerModifiers != 1 {
 		t.Errorf("%s has %d shared width modifiers, want exactly one", path, containerModifiers)
+	}
+	main := findByID(all, "main-content")
+	var firstMainElement *html.Node
+	if main != nil {
+		for child := main.FirstChild; child != nil; child = child.NextSibling {
+			if child.Type == html.ElementNode {
+				firstMainElement = child
+				break
+			}
+		}
+	}
+	if firstMainElement == nil || firstMainElement.Data != "div" || !nodeHasClass(firstMainElement, "container") {
+		t.Errorf("%s main content must begin with its single shared container", path)
+	} else {
+		for child := main.FirstChild; child != nil; child = child.NextSibling {
+			if child.Type == html.ElementNode && child != firstMainElement {
+				t.Errorf("%s has a direct main-content child outside its shared container", path)
+			}
+		}
 	}
 	for _, node := range all {
 		if node.Type == html.ElementNode && node.Data == "h1" && !nodeHasClass(node, "page-title") {

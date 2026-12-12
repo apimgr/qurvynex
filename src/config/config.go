@@ -1380,10 +1380,6 @@ func Load(path, dbPath string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, err = validatePrivacyBooleanValues(data, path, warningLocations)
-	if err != nil {
-		return nil, err
-	}
 	baseData, baseErr := os.ReadFile(path)
 	if baseErr != nil && !os.IsNotExist(baseErr) {
 		log.Printf("config: ignoring unreadable server.yml %s: %v", path, baseErr)
@@ -1428,6 +1424,7 @@ func Load(path, dbPath string) (*Config, error) {
 	}
 	secretToken, secretKey, secretCVEAPIKey := "", "", ""
 	if secretErr == nil {
+		secretData, secretLocations := validateConfigLayer(data, secretData, secretsPath)
 		var secretValues Config
 		if err := yaml.Unmarshal(secretData, &secretValues); err != nil {
 			log.Printf("ERROR: config: secrets file %s is invalid: %v", secretsPath, err)
@@ -1447,7 +1444,7 @@ func Load(path, dbPath string) (*Config, error) {
 					cfg = Default(dbPath)
 					cfg.secretsUnreadable = true
 				} else {
-					mergeSettingLocations(warningLocations, settingLocations(secretData, secretsPath))
+					mergeSettingLocations(warningLocations, secretLocations)
 					cfg.Web.CSP.ModeExplicit = cspModeIsExplicit(data)
 				}
 			}
@@ -1570,51 +1567,6 @@ func configDecodeErrorLine(message string) int {
 	return line
 }
 
-func validatePrivacyBooleanValues(data []byte, configPath string, locations map[string]SettingLocation) ([]byte, error) {
-	document, err := parseConfigDocument(data)
-	if err != nil {
-		return nil, err
-	}
-	defaults := map[string]bool{
-		"server.privacy.data.sold":                       false,
-		"server.privacy.data.stored_on_server":           true,
-		"server.privacy.retention.export_available":      true,
-		"server.privacy.retention.deletion_available":    true,
-		"server.privacy.consent.show_until_acknowledged": true,
-		"server.privacy.consent.show_preferences":        true,
-		"server.privacy.cookies.essential.enabled":       true,
-		"server.privacy.cookies.preferences.enabled":     true,
-		"server.privacy.cookies.analytics.enabled":       true,
-	}
-	changed := false
-	for key, defaultValue := range defaults {
-		value := yamlPathValue(document.Content[0], key)
-		if value == nil {
-			continue
-		}
-		isBoolean := value.Kind == yaml.ScalarNode && value.Tag == "!!bool" && (value.Value == "true" || value.Value == "false")
-		mustBeTrue := key == "server.privacy.cookies.essential.enabled" || key == "server.privacy.consent.show_until_acknowledged"
-		if isBoolean && (!mustBeTrue || value.Value == "true") {
-			continue
-		}
-		location := locations[key]
-		if location.File == "" {
-			location.File = configPath
-			location.Line = value.Line
-		}
-		log.Printf("config: invalid value in %s line %d key %s; using default %t", location.File, location.Line, key, defaultValue)
-		value.Kind = yaml.ScalarNode
-		value.Tag = "!!bool"
-		value.Style = 0
-		value.Value = strconv.FormatBool(defaultValue)
-		changed = true
-	}
-	if !changed {
-		return data, nil
-	}
-	return encodeYAML(document)
-}
-
 // readMergedConfig reads server.yml, ordered server.d drop-ins, then secrets.yml.
 // ReadMergedYAML returns the effective YAML from server.yml, server.d drop-ins,
 // and secrets.yml without applying environment overrides or migrations.
@@ -1627,6 +1579,8 @@ func ReadMergedYAML(path string) ([]byte, error) {
 	if err != nil {
 		return data, nil
 	}
+	secretPath := filepath.Join(filepath.Dir(path), "secrets.yml")
+	secretData, _ = validateConfigLayer(data, secretData, secretPath)
 	var secrets any
 	if yaml.Unmarshal(secretData, &secrets) != nil {
 		return data, nil
@@ -1651,7 +1605,7 @@ func readMergedConfigWithLocations(path string) ([]byte, map[string]SettingLocat
 		log.Printf("config: ignoring invalid server.yml %s: %v", path, err)
 		data = []byte("{}\n")
 	}
-	locations := settingLocations(data, path)
+	data, locations := validateConfigLayer([]byte("{}\n"), data, path)
 	configDir := filepath.Dir(path)
 	dropDir := filepath.Join(configDir, "server.d")
 	if _, err := os.Stat(dropDir); os.IsNotExist(err) {
@@ -1705,12 +1659,13 @@ func readMergedConfigWithLocations(path string) ([]byte, map[string]SettingLocat
 			log.Printf("config: ignoring invalid drop-in %s: %v", candidate, parseErr)
 			continue
 		}
+		part, partLocations := validateConfigLayer(merged, part, candidate)
 		merged, err = mergeYAML(merged, part)
 		if err != nil {
 			log.Printf("config: ignoring unmergeable drop-in %s: %v", candidate, err)
 			continue
 		}
-		mergeSettingLocations(locations, settingLocations(part, candidate))
+		mergeSettingLocations(locations, partLocations)
 	}
 	return merged, locations, nil
 }

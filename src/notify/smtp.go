@@ -13,6 +13,7 @@ import (
 	"mime/multipart"
 	"mime/quotedprintable"
 	"net"
+	"net/netip"
 	"net/smtp"
 	"net/textproto"
 	"path/filepath"
@@ -67,7 +68,7 @@ func dialSMTP(cfg config.SMTP) (*smtp.Client, error) {
 	}
 
 	if mode == config.SMTPTLSDirect || (mode == config.SMTPTLSAuto && cfg.Port == 465) {
-		conn, err := tls.DialWithDialer(&net.Dialer{Timeout: dialTimeout}, "tcp", addr, &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12})
+		conn, err := tls.DialWithDialer(&net.Dialer{Timeout: dialTimeout}, "tcp", addr, smtpTLSConfig(host))
 		if err != nil {
 			return nil, fmt.Errorf("notify: smtp connect %s: %w", addr, err)
 		}
@@ -97,26 +98,40 @@ func dialSMTP(cfg config.SMTP) (*smtp.Client, error) {
 		}
 		return client, nil
 	}
-	if err := client.StartTLS(&tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}); err != nil {
+	if err := client.StartTLS(smtpTLSConfig(host)); err != nil {
 		return nil, errors.Join(fmt.Errorf("notify: smtp starttls %s: %w", addr, err), client.Close())
 	}
 	return client, nil
 }
 
-// authenticate applies SMTP AUTH when a username is configured. CRAM-MD5
-// is preferred on an unencrypted link because net/smtp's PLAIN mechanism
-// (correctly) refuses to hand a password to a non-local cleartext server.
+func smtpTLSConfig(host string) *tls.Config {
+	config := &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
+	address, err := netip.ParseAddr(strings.Trim(host, "[]"))
+	if err != nil {
+		return config
+	}
+	address = address.Unmap()
+	cgnat, _ := netip.ParsePrefix("100.64.0.0/10")
+	if address.IsPrivate() || address.IsLoopback() || address.IsLinkLocalUnicast() || cgnat.Contains(address) {
+		// AI.md PART 17 explicitly permits skipping certificate verification
+		// only for a configured private IP literal; hostnames remain verified.
+		config.InsecureSkipVerify = true
+	}
+	return config
+}
+
+// authenticate applies SMTP AUTH only after the SMTP connection is encrypted.
 func authenticate(client *smtp.Client, cfg config.SMTP, host string) error {
 	if cfg.Username == "" {
 		return nil
 	}
-	ok, mechs := client.Extension("AUTH")
+	_, encrypted := client.TLSConnectionState()
+	if !encrypted {
+		return fmt.Errorf("notify: smtp %s: credentials configured but TLS was not established", host)
+	}
+	ok, _ := client.Extension("AUTH")
 	if !ok {
 		return fmt.Errorf("notify: smtp %s: credentials configured but server offers no AUTH", host)
-	}
-	_, encrypted := client.TLSConnectionState()
-	if !encrypted && strings.Contains(mechs, "CRAM-MD5") {
-		return client.Auth(smtp.CRAMMD5Auth(cfg.Username, cfg.Password))
 	}
 	return client.Auth(smtp.PlainAuth("", cfg.Username, cfg.Password, host))
 }

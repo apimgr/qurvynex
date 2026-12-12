@@ -215,6 +215,7 @@ func sendError(w http.ResponseWriter, r *http.Request, err *apperr.AppError) {
 	if err == nil {
 		err = apperr.New(apperr.CodeServerError)
 	}
+	logRequestError(r, err)
 	lang := langFromContext(r)
 	key := err.TranslationKey()
 	if i18n.Has(lang, key) {

@@ -25,7 +25,7 @@ tests/
 docs/
 reference/
 *.md
-!IDEA.md
+!README.md
 
 # Build files (not needed - build happens inside Docker)
 Makefile

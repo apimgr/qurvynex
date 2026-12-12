@@ -81,6 +81,34 @@ func TestManualCertificateDoesNotEnableTLSOnHTTPPort(t *testing.T) {
 	}
 }
 
+func TestFlagParseDiagnosticsUseStderr(t *testing.T) {
+	for _, argument := range []string{"--not-a-server-flag", "--i2p", "--scheduler", "--mode=staging"} {
+		stdout, stderr, code := captureOutput(t, func() int { return run([]string{argument}) })
+		if code != 2 {
+			t.Errorf("run(%q) exit code = %d, want usage code 2", argument, code)
+		}
+		if stdout != "" {
+			t.Errorf("run(%q) stdout = %q, want no parse diagnostics", argument, stdout)
+		}
+		if stderr == "" {
+			t.Errorf("run(%q) produced no stderr diagnostic", argument)
+		}
+	}
+}
+
+func TestValidAppMode(t *testing.T) {
+	for _, value := range []string{"production", "prod", "development", "dev", "devel", "debug"} {
+		if !validAppMode(value) {
+			t.Errorf("validAppMode(%q) = false", value)
+		}
+	}
+	for _, value := range []string{"staging", "", "invalid"} {
+		if validAppMode(value) {
+			t.Errorf("validAppMode(%q) = true", value)
+		}
+	}
+}
+
 func TestFirstRunAdminToken(t *testing.T) {
 	tests := []struct {
 		name      string

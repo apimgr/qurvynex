@@ -970,7 +970,7 @@
       "branch_set": "تم ضبط قناة التحديث على {branch} ({path})."
     },
     "scheduler": {
-      "help": "الاستخدام: {binary_name} --scheduler COMMAND [ID]\n\nإدارة مجدول المهام المدمج.\n\nالأوامر:\n  list             عرض المهام وحالتها\n  show <id>        عرض التفاصيل والسجل\n  run <id>         تشغيل مهمة فورًا\n  enable <id>      تفعيل مهمة\n  disable <id>     تعطيل مهمة\n  history <id>     عرض سجل التنفيذ\n  --help           عرض هذه المساعدة",
+      "help": "الاستخدام: {binary_name} --maintenance scheduler COMMAND [ID]\n\nإدارة مجدول المهام المدمج.\n\nالأوامر:\n  list             عرض المهام وحالتها\n  show <id>        عرض التفاصيل والسجل\n  run <id>         تشغيل مهمة فورًا\n  enable <id>      تفعيل مهمة\n  disable <id>     تعطيل مهمة\n  history <id>     عرض سجل التنفيذ\n  --help           عرض هذه المساعدة",
       "unknown": "{binary_name}: أمر scheduler غير معروف \"{command}\"",
       "unknown_task": "{binary_name}: مهمة غير معروفة \"{task_id}\"",
       "enabled": "(مفعّل)",
@@ -988,7 +988,7 @@
       "run_count": "مرات التشغيل: {success} ناجحة، {failed} فاشلة",
       "last_error": "آخر خطأ: {error}",
       "recent_history": "السجل الأخير",
-      "id_required": "{binary_name}: يتطلب --scheduler {command} معرّف مهمة",
+      "id_required": "{binary_name}: يتطلب --maintenance scheduler {command} معرّف مهمة",
       "run_failed": "{binary_name}: فشل تشغيل المهمة: {error}",
       "run_done": "{binary_name}: اكتمل تشغيل المهمة \"{task_id}\" بنجاح",
       "enabled_task": "{binary_name}: تم تفعيل المهمة \"{task_id}\"",

@@ -43,8 +43,10 @@ func TestThemeToggleHasNoJSSafetyAndInPlaceEnhancement(t *testing.T) {
 		".theme-toggle-form",
 		"credentials: \"same-origin\"",
 		"new FormData(form)",
-		"applyTheme(target)",
-		"HTMLFormElement.prototype.submit.call(form)",
+		"redirect: \"manual\"",
+		"response.status !== 303",
+		"document.documentElement.classList.add(\"theme-\" + next)",
+		"form.submit()",
 	} {
 		if !strings.Contains(string(js), required) {
 			t.Errorf("theme enhancement is missing %q", required)

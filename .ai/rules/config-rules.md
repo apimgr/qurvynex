@@ -12,13 +12,17 @@
 - Use canonical `server.*` keys and the exact config paths defined in AI.md.
 - Validate config values and environment/flag overrides before use.
 - Normalize each `DOMAIN` entry once before validation: accept only an optional `http://` or `https://` prefix, remove path/query/fragment, port and trailing dot, lowercase it, and collapse normalized duplicates. Never derive protocol from the entry's scheme.
+- Resolve SQLite file URLs to one absolute filesystem path before opening; reject SQLite URL query options and resolve relative paths under `DATABASE_DIR` (`{data_dir}/db` by default).
+- Treat database/cache connection environment variables as first-run seeds only; later changes are ignored with a warning.
 - Ignore an invalid value only in the layer where it appears, warn once with its source location, and let the next lower configuration layer apply; use the built-in default only when no valid lower layer supplies a value. During reload, keep the last good copy of an unparseable file.
 - Preserve precedence: command-line flags, environment variables, config files, embedded defaults.
 - Store the owner-cookie legacy-name migration window once in persistent `server_state`; restart or later config changes must not reset its expiry.
 - Keep the `server.update.branch` channel distinct from the client's server-following release behavior.
 - `server.metrics.auth.allow_unauthenticated` is the only metrics-auth exception; it must be explicitly enabled on a firewalled internal network and defaults to false.
+- Keep Loki and syslog remote credentials in `secrets.yml`; never persist them in `server.yml` or a push URL.
 - Keep server config, area files, secret files, help, and documentation synchronized.
 - Respect mode-specific behavior and server/operator allowlists.
+- Keep `AppMode` limited to `AppModeProduction`, `AppModeDevelopment`, and `AppModeDebug`; `MODE=debug` defaults the separate debug flag on, while an explicitly supplied `--debug` or non-empty `DEBUG` value (truthy or falsey) always wins. Report the configured mode as `production`, `development`, or `debug`, with ` [debugging]` only when the flag is enabled.
 
 ## KEY DECISIONS (pre-answered)
 | Question | Answer | Spec Reference |

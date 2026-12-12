@@ -10,28 +10,24 @@
 </header>
 {{range .Sections}}
 {{$section := .}}
-<section class="section-card stack" id="homepage-section-{{.ID}}" aria-labelledby="homepage-section-title-{{.ID}}">
-<h2 id="homepage-section-title-{{.ID}}">{{.Title}}</h2>
-<p class="text-muted">{{.Description}}</p>
-{{if eq .Component "Short link creation"}}
+{{if eq .Component "Short link creation"}}<div id="homepage-section-{{.ID}}">
 {{if $.Link}}
 {{if $.Link.OwnerToken}}
-<div class="stack" aria-labelledby="home-token-title">
-<h3 id="home-token-title">{{t $.Base.Lang "home.your_token"}}</h3>
+<div class="stack" role="group" aria-labelledby="home-token-title">
+<p class="form-group-label" id="home-token-title">{{t $.Base.Lang "home.your_token"}}</p>
 <div class="long-string monospace-data api-token"><code class="copy-value">{{$.Link.OwnerToken}}</code><button type="button" class="copy-btn" data-js-copy-visible-token hidden aria-label="{{t $.Base.Lang "home.copy_owner_token"}}">{{t $.Base.Lang "common.copy"}}</button></div>
 <p>{{t $.Base.Lang "home.token_shown_once"}}</p>
 <a href="{{path "/server/preferences/tokens"}}">{{t $.Base.Lang "header.manage_tokens"}}</a>
 </div>
 {{end}}
-<div class="stack" aria-labelledby="home-success-title">
-<h3 id="home-success-title">{{t $.Base.Lang "home.success"}}</h3>
+<div class="stack" role="group" aria-labelledby="home-success-title">
+<p class="form-group-label" id="home-success-title">{{t $.Base.Lang "home.success"}}</p>
 <p>{{t $.Base.Lang "home.your_short_url"}}</p>
 <div class="long-string monospace-data"><a href="{{$.Link.ShortURL}}">{{$.Link.ShortURL}}</a><button type="button" class="copy-btn" data-js-copy data-copy="{{$.Link.ShortURL}}" aria-label="{{t $.Base.Lang "home.copy_short_url"}}">{{t $.Base.Lang "common.copy"}}</button></div>
 <a href="{{path "/"}}" class="btn btn-secondary">{{t $.Base.Lang "home.create_another"}}</a>
 </div>
 {{else}}
 <form method="POST" action="{{path "/"}}">
-
 <input type="hidden" name="csrf_token" value="{{$.Base.CSRFToken}}">
 {{if $.Error}}<p class="form-group-error" role="alert">{{$.Error}}</p>{{end}}
 {{if $.OwnerTokenMasked}}
@@ -42,11 +38,17 @@
 <button type="submit" class="btn btn-primary">{{t $.Base.Lang "home.submit"}}</button>
 </form>
 {{end}}
-{{else if .Items}}
+</div>
+{{else}}
+<section class="stack" id="homepage-section-{{.ID}}" aria-labelledby="homepage-section-title-{{.ID}}">
+<h2 id="homepage-section-title-{{.ID}}">{{.Title}}</h2>
+<p class="text-muted">{{.Description}}</p>
+{{if .Items}}
 <ul class="hub-list grid">
 {{range .Items}}<li class="hub-item"><a class="hub-link" id="homepage-item-{{$section.ID}}-{{.ID}}" href="{{href .URL}}"><span class="hub-title">{{.Label}}</span><span class="hub-desc">{{.Description}}</span></a></li>{{end}}
 </ul>
 {{end}}
 </section>
+{{end}}
 {{end}}
 {{end}}

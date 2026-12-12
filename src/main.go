@@ -392,13 +392,12 @@ func run(args []string) int {
 	binaryName := filepath.Base(os.Args[0])
 
 	fs := flag.NewFlagSet(binaryName, flag.ContinueOnError)
-	fs.SetOutput(os.Stdout)
+	fs.SetOutput(os.Stderr)
 
 	showHelp := fs.Bool("help", false, "Show help")
 	showVersion := fs.Bool("version", false, "Show version")
-	modeFlag := fs.String("mode", "", "Application mode: production|development|dev|debug")
+	modeFlag := fs.String("mode", "", "Application mode: production|development|debug|prod|dev|devel")
 	debugFlag := fs.Bool("debug", false, "Enable debug diagnostics")
-	i2pFlag := fs.Bool("i2p", false, "Enable the I2P eepsite")
 	configDir := fs.String("config", "", "Config directory override")
 	dataDir := fs.String("data", "", "Data directory override")
 	cacheDir := fs.String("cache", "", "Cache directory override")
@@ -420,7 +419,6 @@ func run(args []string) int {
 	// directory are opt-in additions to every backup.
 	includeSSL := fs.Bool("include-ssl", false, "Include SSL certificates in --maintenance backup")
 	includeData := fs.Bool("include-data", false, "Include the data directory in --maintenance backup")
-	schedulerFlag := fs.String("scheduler", "", "Scheduler management: list, show <id>, run <id>, enable <id>, disable <id>, history <id>, --help")
 	fs.BoolVar(showHelp, "h", false, "Show help")
 	fs.BoolVar(showVersion, "v", false, "Show version")
 
@@ -433,6 +431,10 @@ func run(args []string) int {
 	args = injectDefaultUpdateValue(args)
 
 	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *modeFlag != "" && !validAppMode(*modeFlag) {
+		fmt.Fprintf(os.Stderr, "%s: invalid --mode value (use production, development, debug, prod, dev, or devel)\n", binaryName)
 		return 2
 	}
 
@@ -488,6 +490,24 @@ func run(args []string) int {
 	p.Backup = paths.GetBackupDir(*backupDir, p.Data)
 	p.PIDFile = paths.GetPIDFile(*pidFile, p.PIDFile)
 	p.DB = paths.GetDatabaseDir(p.Data, dockerPaths)
+	for _, directory := range []struct {
+		name  string
+		value *string
+	}{
+		{name: "config", value: &p.Config}, {name: "data", value: &p.Data},
+		{name: "cache", value: &p.Cache}, {name: "log", value: &p.Logs},
+		{name: "backup", value: &p.Backup}, {name: "database", value: &p.DB},
+	} {
+		safe, pathErr := paths.SafeDirPath(*directory.value)
+		if pathErr != nil {
+			fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{
+				"binary_name": binaryName, "error": "invalid " + directory.name + " directory: " + pathErr.Error(),
+			}))
+			return 2
+		}
+		*directory.value = safe
+	}
+	p.ConfigFile = filepath.Join(p.Config, "server.yml")
 	pidFileEnabled := shouldWritePIDFile(config.PeekServerPIDFile(p.ConfigFile), inContainer, runtime.GOOS)
 	setCLILanguageFromServerConfig(*langFlag, p.ConfigFile)
 
@@ -500,7 +520,8 @@ func run(args []string) int {
 	if flagWasSet(fs, "service") {
 		return runService(binaryName, p, *serviceFlag)
 	}
-	if flagWasSet(fs, "maintenance") {
+	maintenanceScheduler := flagWasSet(fs, "maintenance") && *maintenanceFlag == "scheduler"
+	if flagWasSet(fs, "maintenance") && !maintenanceScheduler {
 		if *maintenanceFlag != "" && *maintenanceFlag != "help" && *maintenanceFlag != "--help" && *maintenanceFlag != "-h" {
 			maintenanceUpdate := *maintenanceFlag == "update"
 			updateCommand := firstArg(fs.Args())
@@ -712,14 +733,14 @@ func run(args []string) int {
 			return 1
 		}
 	}
-	if shouldDaemonizeForManager(detectServiceManager(), false, *daemonFlag, configDaemonize) && !inContainer {
+	if shouldDaemonizeForManager(detectServiceManager(), false, *daemonFlag, configDaemonize) && !inContainer && !maintenanceScheduler {
 		if err := Daemonize(); err != nil {
 			fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 			return 1
 		}
 	}
 	var privilegedListeners map[string]net.Listener
-	if paths.IsPrivileged() && !flagWasSet(fs, "scheduler") {
+	if paths.IsPrivileged() && !maintenanceScheduler {
 		privilegedListeners, err = bindPrivilegedPorts(listenAddress, portSetting)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
@@ -736,7 +757,7 @@ func run(args []string) int {
 	// PART 8 "Server Startup Sequence" steps 11-12 place the PID check and
 	// write BEFORE the configuration load (step 13). A no-op inside
 	// containers, per "PID File Handling".
-	if pidFileEnabled {
+	if pidFileEnabled && !maintenanceScheduler {
 		if err := pidfile.WritePIDFile(p.PIDFile); err != nil {
 			fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 			return 1
@@ -785,7 +806,7 @@ func run(args []string) int {
 	if err := config.MigrateLegacyDNSCredentials(p.ConfigFile, cfg); err != nil {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 	}
-	if !cfg.Server.I2P.EnabledExplicit && !flagWasSet(fs, "i2p") {
+	if !cfg.Server.I2P.EnabledExplicit {
 		cfg.Server.I2P.Enabled = inContainer
 	}
 	for _, warning := range config.ApplyConnectionEnvironment(cfg) {
@@ -793,9 +814,6 @@ func run(args []string) int {
 	}
 	for _, warning := range config.ApplyI2PEnv(cfg) {
 		fmt.Fprintln(os.Stderr, cliI2PEnvironmentWarning(binaryName, warning))
-	}
-	if flagWasSet(fs, "i2p") {
-		cfg.Server.I2P.Enabled = *i2pFlag
 	}
 	securityDataDir := filepath.Join(p.Data, "security")
 	if earlyPortWarning != "" {
@@ -831,7 +849,11 @@ func run(args []string) int {
 	}
 	effectiveMode := cfg.Server.Mode
 	if envMode := os.Getenv("MODE"); envMode != "" {
-		effectiveMode = envMode
+		if validAppMode(envMode) {
+			effectiveMode = envMode
+		} else {
+			fmt.Fprintln(os.Stderr, cliWarning(binaryName, "invalid MODE value; using the configured mode"))
+		}
 	}
 	if *modeFlag != "" {
 		effectiveMode = *modeFlag
@@ -1034,6 +1056,17 @@ func run(args []string) int {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 		return 1
 	}
+	errorLog, err := applog.Open(filepath.Join(p.Logs, "error.log"), applog.LevelWarn)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
+		return 1
+	}
+	defer func() { reportCleanupError(binaryName, "close error log", errorLog.Close()) }()
+	errorPolicy, _ := cfg.Server.Logs.EffectiveLogKind("error")
+	if err := errorLog.SetRotationPolicy(errorPolicy.Rotate, errorPolicy.Keep, errorPolicy.Compress); err != nil {
+		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
+		return 1
+	}
 	remoteLogs, remoteLogErr := remotelog.New(cfg.Server.Logs.Remote, p.Config, paths.InternalName, remotelog.ConfiguredSecrets(cfg), func(sink string) {
 		if appMetrics != nil {
 			appMetrics.RemoteLogDroppedEvents.WithLabelValues(sink).Inc()
@@ -1046,6 +1079,7 @@ func run(args []string) int {
 	}
 	remoteLogs.Attach(accessLog, "access")
 	remoteLogs.Attach(schedulerLog, "server")
+	remoteLogs.Attach(errorLog, "error")
 
 	var appCache cache.Cache = cache.NewMemory()
 	var closeCache func()
@@ -1534,13 +1568,8 @@ func run(args []string) int {
 	sched.SetMetrics(appMetrics)
 	sched.SetNotifier(notifier)
 
-	// --scheduler is a PHASE 2-4-style subcommand (AI.md PART 18 "CLI
-	// Commands") that reuses server.db directly and never starts the HTTP
-	// server, but (unlike --service/--maintenance/--update) it genuinely
-	// needs the config-derived task schedules and an open database, so it
-	// is dispatched here rather than earlier alongside those flags.
-	if flagWasSet(fs, "scheduler") {
-		return runSchedulerCLI(binaryName, sched, *schedulerFlag, firstArg(fs.Args()))
+	if maintenanceScheduler {
+		return runSchedulerCLI(binaryName, sched, firstArg(fs.Args()), argAt(fs.Args(), 1))
 	}
 	srv := server.New(server.Options{
 		Config:     cfg,
@@ -1552,6 +1581,7 @@ func run(args []string) int {
 		CacheDir:   p.Cache,
 		AccessLog:  accessLog,
 		ServerLog:  schedulerLog,
+		ErrorLog:   errorLog,
 		RemoteLogs: remoteLogs,
 		Version:    version.Version,
 		CommitID:   version.CommitID,
@@ -1967,6 +1997,15 @@ func flagWasSet(fs *flag.FlagSet, name string) bool {
 		}
 	})
 	return set
+}
+
+func validAppMode(value string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "production", "prod", "development", "dev", "devel", "debug":
+		return true
+	default:
+		return false
+	}
 }
 
 // firstArg returns positional[0], or "" if there are no positional

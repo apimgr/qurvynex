@@ -21,7 +21,7 @@ behaves correctly if you rename it.
 | `--help`, `-h` | Show help and exit |
 | `--version`, `-v` | Show version, short commit, build date, Go version, and OS/architecture |
 | `--debug` | Enable debug diagnostics |
-| `--mode {value}` | `production`, `development`, `dev`, or `debug` |
+| `--mode {value}` | `production`, `development`, `debug`, or the `prod`, `dev`, and `devel` shortcuts |
 | `--color {value}` | `auto` (default), `on`, or `off`; shared truthy/falsey values are also accepted |
 | `--lang {code}` | Output language; `--lang` overrides `server.i18n.default_language`, then `LC_ALL`/`LANG`, then English |
 | `--status` | Query local health (and Windows service state); exits `0` for healthy or restart-required, `1` for degraded, unavailable, or unhealthy |

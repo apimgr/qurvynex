@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // internalOrg and internalName are frozen project identifiers — see IDEA.md.
@@ -152,7 +153,7 @@ func darwinPaths(home string) Paths {
 			PIDFile:    filepath.Join("/var/run", internalOrg, internalName, internalName+".pid"),
 			SSL:        filepath.Join(base, "ssl"),
 			Security:   filepath.Join(base, "data", "security"),
-			DB:         filepath.Join(base, "db"),
+			DB:         filepath.Join(base, "data", "db"),
 		}
 	}
 	base := filepath.Join(home, "Library/Application Support", internalOrg, internalName)
@@ -167,7 +168,7 @@ func darwinPaths(home string) Paths {
 		Backup:     filepath.Join(home, "Library/Backups", internalOrg, internalName),
 		PIDFile:    filepath.Join(base, internalName+".pid"),
 		SSL:        filepath.Join(base, "ssl"),
-		Security:   filepath.Join(base, "data", "security"),
+		Security:   filepath.Join(base, "security"),
 		DB:         filepath.Join(base, "db"),
 	}
 }
@@ -332,6 +333,31 @@ func firstNonEmpty(flagValue, envKey, defaultValue string) string {
 		return v
 	}
 	return defaultValue
+}
+
+// SafeDirPath validates a filesystem directory override while preserving
+// absolute paths and resolving relative paths against the current working
+// directory, per AI.md PART 5 "Path Normalization & Validation".
+func SafeDirPath(input string) (string, error) {
+	if input == "" {
+		return "", fmt.Errorf("empty path")
+	}
+	for _, r := range input {
+		if unicode.IsControl(r) {
+			return "", fmt.Errorf("invalid control character")
+		}
+	}
+	for _, segment := range strings.Split(filepath.ToSlash(input), "/") {
+		if segment == ".." {
+			return "", fmt.Errorf("path traversal")
+		}
+	}
+	cleaned := filepath.Clean(input)
+	absolute, err := filepath.Abs(cleaned)
+	if err != nil {
+		return "", fmt.Errorf("resolve directory path: %w", err)
+	}
+	return absolute, nil
 }
 
 // GetConfigDir returns the config directory from --config, CONFIG_DIR, or

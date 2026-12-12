@@ -236,7 +236,7 @@ func (fd *frontendDeps) homepageData(r *http.Request) homePageData {
 		HomeTitle:       tf(r, "homepage.title", map[string]string{"project_name": projectInfo.Name}),
 		HomeDescription: t(r, "homepage.description"),
 		Actions:         []homepageAction{},
-		Sections:        []homepageSection{{ID: "create-link", Title: t(r, "homepage.sections.create-link.title"), Description: t(r, "homepage.sections.create-link.description"), Component: "Short link creation"}},
+		Sections:        []homepageSection{{ID: "create-link", Component: "Short link creation"}},
 	}
 	if cookie, exists := ownerTokenCookie(r); exists {
 		if token, err := db.LookupTokenByRaw(r.Context(), fd.ld.sqlDB, cookie.Value, fd.ld.tokenKey); err == nil && token.Kind == "primary" {

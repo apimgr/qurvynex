@@ -107,16 +107,26 @@ func (n *Notifier) Startup(host string) StartupResult {
 		}
 		n.opts.Email.SMTP.Host = c.Host
 		n.opts.Email.SMTP.Port = c.Port
+		n.logPrivateSMTPVerification(c.Host, n.opts.Email.SMTP.TLS)
 		n.ready = true
 		return StartupResult{Enabled: true, Host: c.Host, Port: c.Port, Detected: true, Source: c.Source}
 	}
 
+	n.logPrivateSMTPVerification(smtpCfg.Host, smtpCfg.TLS)
 	if err := probe(smtpCfg); err != nil {
 		n.ready = false
 		return StartupResult{Host: smtpCfg.Host, Port: smtpCfg.Port, Err: err}
 	}
 	n.ready = true
 	return StartupResult{Enabled: true, Host: smtpCfg.Host, Port: smtpCfg.Port}
+}
+
+func (n *Notifier) logPrivateSMTPVerification(host, mode string) {
+	if n.opts.Log == nil || strings.EqualFold(mode, config.SMTPTLSNone) || !smtpTLSConfig(host).InsecureSkipVerify {
+		return
+	}
+	line := applog.FormatText(time.Now(), "INFO", "SMTP host "+host+" is a private address: TLS certificate verification skipped")
+	_ = n.opts.Log.WriteLine(applog.LevelInfo, line)
 }
 
 // ReloadSettings replaces the live email and contact settings, then performs

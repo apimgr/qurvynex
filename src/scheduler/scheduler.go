@@ -403,9 +403,6 @@ func (s *Scheduler) runTask(id string) {
 	if !schedulerDatabaseOffline(s.sqlDB) {
 		_ = db.ReleaseSchedulerTaskLock(context.Background(), s.sqlDB, id, s.nodeID)
 	}
-	if !schedulerDatabaseOffline(s.sqlDB) {
-		_ = db.ReleaseSchedulerTaskLock(context.Background(), s.sqlDB, id, s.nodeID)
-	}
 	if s.logger != nil {
 		switch status {
 		case "failed":

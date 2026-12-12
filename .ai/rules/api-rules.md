@@ -13,14 +13,23 @@
 - Use a valid incoming request ID from `X-Request-ID`, then `X-Correlation-ID`, then `X-Trace-ID`; otherwise generate a UUID. Return it only in the `X-Request-ID` response header and request log entries, never as a JSON error-envelope field.
 - Register every public route in the route contract, OpenAPI, tests, and docs; exclude internal routes.
 - Validate requests and return the exact error/status formats required by PART 14.
-- Keep reporting API media types specific: `csp` accepts `application/csp-report` and `application/reports+json`; `error` accepts `application/json`; `nel`, `default`, `deprecation`, `intervention`, and `crash` accept `application/reports+json`. Expose the parameterized route and all seven names in OpenAPI.
+- Treat an empty or missing User-Agent as the browser/API default; only recognized non-interactive HTTP tools default to formatted text.
+- Keep reporting media types specific: `csp` accepts `application/csp-report` and `application/reports+json`; `error` accepts `application/json`; `nel`, `default`, `deprecation`, `intervention`, and `crash` accept `application/reports+json`. Expose the parameterized route and all seven names in OpenAPI.
 - Keep REST, GraphQL, Swagger UI/spec, and documented API surfaces synchronized.
+- Derive one query-only GraphQL field per eligible public OpenAPI GET, excluding non-public, binary, cookie-writing, cookie-personalized, stateful, document, and redirect-only reads; all health aliases map to the single `health` field. Use lowerCamel operation IDs with read verbs removed unless that collides, typed lowerCamel arguments/results, no REST success envelope, and REST `code` plus HTTP `status` error extensions.
+- Represent dynamic-key maps as sorted `{ key, value }` entry lists with values typed from the OpenAPI map schema; do not use a JSON scalar. For unconstrained JSON values, use the recursively typed `JSONValue` object.
+- Keep every project-defined public read's GraphQL field (or its explicit exclusion reason) in IDEA.md's API route inventory; verify generated SDL against the OpenAPI read set.
 - Every GET route also accepts HEAD with the same resolution, authentication, redirect, status, and representation headers, but no body or product-state/cookie/build-purge side effects. Include HEAD in Allow and CORS method lists.
 - Report each enabled GeoIP database independently, including city IPv4 and IPv6, and report `cve_nvd` plus optional `trivy_db`. Missing GeoIP and other fail-open enrichment data is `degraded`; CVE data with no valid copy is `error`. Stale last-good data or update failures are `degraded`.
 - `features.geoip` is always the literal string `active`; dataset availability appears only in `checks.geoip_*`.
 - `/server/healthz` reads cached probe and dataset results. Refresh core probes every 30 seconds, dataset checks no more than once per 60 seconds, and refresh affected dataset statuses after a data update; requests never probe or parse datasets.
 - Bound each NVD page request, including response-body reads, to five minutes; the scheduler deadline bounds the complete update.
 - Apply SSL/TLS and certificate behavior from PART 15 without weakening overlay rules.
+- Build ordinary page links with `BuildURL`; consumers requiring absolute URLs use `BuildAbsoluteURL` and follow the specified no-origin behavior. Never emit an absolute URL with an empty host.
+- Validate MCP `Origin` against the independently resolved own-origin set, public origins, or explicit CORS entries; never trust the request `Host` echo or wildcard CORS. Reject JSON-RPC notifications with `400` / `-32600` before method/header validation.
+- `HEAD` mirrors `GET` except on WebSocket upgrade routes: those rows remain `GET` only and answer `HEAD` with `405` and `Allow: GET`.
+- Only projects whose IDEA.md declares user archive uploads/imports implement the archive-import upload exception to `server.limits.max_body_size`; that route uses `server.import.max_archive_size`, streams to a run-directory temporary file, and returns `413` above its own limit. Disaster-recovery restore uses its separate limits.
+- A dual-port listener `{http},{https}` always enables HTTPS on its second port and performs certificate lookup/issuance even when `server.ssl.enabled` is false.
 
 ## KEY DECISIONS (pre-answered)
 | Question | Answer | Spec Reference |

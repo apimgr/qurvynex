@@ -946,8 +946,8 @@
       "branch_set": "更新分支已设为 {branch}（{path}）。"
     },
     "scheduler": {
-      "help": "用法：{binary_name} --scheduler COMMAND [ID]\n\n管理内置后台任务调度器。\n\n命令：\n  list             列出任务及状态\n  show <id>        显示任务详情和最近历史\n  run <id>         立即运行任务\n  enable <id>      启用任务\n  disable <id>     禁用任务\n  history <id>     显示执行历史\n  --help           显示此帮助",
-      "unknown": "{binary_name}：未知的 --scheduler 命令“{command}”",
+      "help": "用法：{binary_name} --maintenance scheduler COMMAND [ID]\n\n管理内置后台任务调度器。\n\n命令：\n  list             列出任务及状态\n  show <id>        显示任务详情和最近历史\n  run <id>         立即运行任务\n  enable <id>      启用任务\n  disable <id>     禁用任务\n  history <id>     显示执行历史\n  --help           显示此帮助",
+      "unknown": "{binary_name}：未知的 --maintenance scheduler 命令“{command}”",
       "unknown_task": "{binary_name}：未知任务“{task_id}”",
       "enabled": "（已启用）",
       "disabled": "（已禁用）",
@@ -964,7 +964,7 @@
       "run_count": "运行次数：成功 {success}，失败 {failed}",
       "last_error": "上次错误：{error}",
       "recent_history": "最近历史",
-      "id_required": "{binary_name}：--scheduler {command} 需要任务 ID",
+      "id_required": "{binary_name}：--maintenance scheduler {command} 需要任务 ID",
       "run_failed": "{binary_name}：任务失败：{error}",
       "run_done": "{binary_name}：任务“{task_id}”已成功完成",
       "enabled_task": "{binary_name}：任务“{task_id}”已启用",
