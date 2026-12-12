@@ -217,9 +217,9 @@ template pages. Page routes are separate from the API inventory above.
 
 ### Homepage content
 
-| Section ID | Title | Description | Items |
-|------------|-------|-------------|-------|
-| `create-link` | Create a short link | Enter a destination URL and optionally choose a custom slug. | None; the section contains the link creation form. |
+| Section ID | Component | Items |
+|------------|-----------|-------|
+| `create-link` | Short link creation form, rendered directly on the homepage without a section title or card. | None |
 
 ### UI components
 
