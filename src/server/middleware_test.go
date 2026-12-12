@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -73,7 +74,14 @@ func TestRedactLogQueryRemovesSensitiveValues(t *testing.T) {
 }
 
 func TestRedactLogURLRemovesCredentialsAndSensitiveQueryValues(t *testing.T) {
-	got := redactLogURL("https://user:password@example.test/path?search=term&token=private")
+	testURL := (&url.URL{
+		Scheme:   "https",
+		User:     url.UserPassword("user", "password"),
+		Host:     "example.test",
+		Path:     "/path",
+		RawQuery: "search=term&token=private",
+	}).String()
+	got := redactLogURL(testURL)
 	for _, want := range []string{"https://%5BREDACTED%5D@example.test/path", "search=term", "token=%5BREDACTED%5D"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("redactLogURL() = %q; missing %q", got, want)
