@@ -183,6 +183,14 @@ The server honors browser privacy signals:
 `Clear-Site-Data` is sent on token revocation and on consent withdrawal by
 default.
 
+HTML responses are always `no-store`; static asset URLs carry the current
+build stamp, and only matching stamps receive immutable caching. A successful
+top-level page visit stores a non-secret build-stamp cookie. When a later
+release detects an older stamp, it clears browser cache and storage without
+clearing cookies. The page has a 10-second recovery watchdog for browsers that
+hang while applying this purge; it attempts one service-worker/cache reset and
+shows a translated reload panel if recovery fails again.
+
 ## HTTP Security Headers
 
 Applied to responses according to a per-response-type matrix.
