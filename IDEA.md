@@ -78,8 +78,9 @@ maintainer_email: casjay@yahoo.com
   Tor starts when its runtime is present; I2P defaults off on hosts and on in
   containers. Overlay addresses use HTTP within their networks.
 - No identity provider, no OAuth, or payment processor. Operator notifications and
-  report routing support configured outbound webhooks; these are server-to-operator
-  integrations, not user-facing callbacks.
+  report routing use customizable email over a successfully probed SMTP relay and
+  configured outbound webhooks; unavailable email is not queued or retried. These
+  are server-to-operator integrations, not user-facing callbacks.
 - Optional browser analytics use one configured provider only after visitor consent;
   tracking scripts and third-party tracking requests are omitted on Tor and I2P.
 - Optional remote log delivery sends redacted operational and security events to
@@ -176,7 +177,9 @@ maintainer_email: casjay@yahoo.com
 - Update destination URL, expiration (owner token or operator token required)
 - Delete link (owner token or operator token required)
 - List all created links, paginated (public, anonymous) — `/list` page and
-  `GET /api/{api_version}/links`
+  `GET /api/{api_version}/links`; search matches the short code or destination
+  URL, expiration filtering uses the existing expiration state, and sorting
+  uses creation time, click count, or short code.
 - The private report form accepts security, abuse, DMCA, and privacy reports.
   A server-side review and confirmation step precedes delivery, with configured
   recipient routing, CAPTCHA, single-use signed tokens, origin checks, and
@@ -192,7 +195,7 @@ responses use the standard `{ok, data}` / RFC 7807 error shapes; list returns
 
 | Method | Path | Auth | Purpose | Request / response summary | GraphQL field |
 |--------|------|------|---------|-----------------------------|---------------|
-| GET | `/api/{api_version}/links` | None | List links | Optional `page` and `limit`; returns paginated public link summaries | `links` |
+| GET | `/api/{api_version}/links` | None | List links | Optional `q`, `expiry`, `sort`, `page`, and `limit`; returns paginated public link summaries | `links` |
 | POST | `/api/{api_version}/links` | None | Create link | JSON `url`, optional `slug`, optional RFC3339 `expires_at`; returns link and one-time `owner_token` | - |
 | GET | `/api/{api_version}/links/{slug}` | None | Read link | Returns public link summary | `link` |
 | PATCH | `/api/{api_version}/links/{slug}` | Owner or operator Bearer token | Update link | JSON destination and/or expiration changes; returns updated link | - |

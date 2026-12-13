@@ -97,10 +97,13 @@ Target platforms are `linux`, `darwin`, `windows`, and `freebsd`, each on
 Build metadata is embedded via `-ldflags` into
 `src/common/version`: local Makefile builds use `$VERSION`, then a non-empty
 `release.txt`, then the seven-character commit ID (or `devel` outside git).
-CI never reads `release.txt` or `$VERSION`: devel builds use the seven-character
-commit ID, beta builds use a UTC timestamp plus `-beta`, and stable releases
-use the pushed tag with the leading `v` removed. `CommitID`, `BuildEpoch`, and
-`OfficialSite` (from `site.txt`) are also embedded.
+CI never reads `release.txt` or `$VERSION`: stable releases use SemVer from the
+pushed tag with its leading `v` removed, beta builds use
+`YYYYMMDDHHMMSS-beta`, and devel builds use the seven-character commit ID.
+`--version` prints `{project_name} {project_version} ({short_commit})` on its
+first line, followed by the build date, Go version, and OS/architecture.
+`CommitID`, `BuildEpoch`, and `OfficialSite` (from `site.txt`) are also
+embedded.
 The CLI checks the embedded `OfficialSite` with `/api/autodiscover` as its
 last server candidate and uses it only when the response identifies Shortner.
 

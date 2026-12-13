@@ -28,6 +28,10 @@ behaves correctly if you rename it.
 | `--daemon` | Run in the background (ignored inside containers) |
 | `--shell {value}` | Shell integration: `completions`, `init`, `help` |
 
+The first line of `shortner --version` is
+`shortner {project_version} ({short_commit})`; the remaining lines report the
+build date, Go version, and OS/architecture.
+
 ## Tor maintenance
 
 Tor operations use the authenticated maintenance namespace. Run
@@ -106,6 +110,21 @@ Task Scheduler logon task. On other platforms it prints the manual daemon
 start command and exits successfully. The uninstall prompt is unconditional
 and runs before anything else:
 
+On Unix, escalation detection checks configured `sudo`/`doas` access and,
+on Linux, an available PolicyKit prompt in a graphical session. It never
+prompts because `su` exists; after you accept an operation's elevation prompt,
+`su` may be tried last in an interactive terminal. Windows uses UAC only in
+an interactive desktop. Without a desktop, the command-line `runas` fallback
+is offered only in an interactive console after you choose it; Windows then
+asks for the target account and credentials. Shortner never captures or
+stores the password. If no eligible method is available, system-service
+management reports the privilege requirement without prompting.
+
+System startup creates a dedicated, no-login service account on Unix and
+drops privileges after privileged port binding. Windows services use a
+Virtual Service Account. User-level service installs do not create a system
+account.
+
 ```
 This will delete ALL data, configs, and the system user. Continue? [y/N]:
 ```
@@ -138,6 +157,18 @@ For `devel`, the candidate must be published more than one hour after the
 running release's publication time, or the embedded build epoch when the
 running release has no matching metadata. `defer_days` applies only to
 scheduled `stable` and `beta` checks.
+
+Stable releases must use strict `vMAJOR.MINOR.PATCH` tags and are ordered by
+SemVer. Beta releases use `YYYYMMDDHHMMSS-beta` tags and are ordered by their
+UTC timestamp. The beta channel compares the newest eligible stable and beta
+candidate by GitHub publication time, with stable winning a tie. The devel
+channel selects the newest eligible candidate by publication time.
+
+Successful manual and scheduled checks update the singleton
+`update_check_state` row in the configured database. `--status` reads this
+stored result without contacting GitHub; results older than 48 hours or for a
+different running version are reported as unknown. Failed checks leave the
+last successful result intact.
 
 `daily`, `rolling`, `dev`, and `development` are accepted aliases and are
 saved as `devel`.
@@ -214,12 +245,18 @@ Embedded subjects and bodies use the `email.{event}.subject` and
 Custom templates may use `{{t:key}}` to resolve a catalog entry, or literal
 text that is sent as written.
 
-The events are `startup`, `shutdown`, `backup_complete`,
+The template inventory includes `startup`, `shutdown`, `backup_complete`,
 `backup_failed`, `ssl_expiring`, `ssl_renewed`, `ssl_renewal_failed`,
-`security_alert`, `scheduler_error`, `update_available`,
-`update_installed`, `update_failed`, `update_staged`, `database_error`, and
+`security_alert`, `security_report_status`, `scheduler_error`, `disk_low`,
+`database_error`, `database_recovered`, `maintenance_recovered`,
+`update_available`, `update_installed`, `update_failed`, `update_staged`, and
 `test`. Database outage alert cadence is controlled by
 `notify.database_error`.
+
+Each delivery is a separate RFC 5322 message with one recipient, a generated
+Message-ID, and `Auto-Submitted: auto-generated`. Message bodies use
+multipart/alternative with plain text before HTML; configured header values
+containing CR, LF, or NUL are rejected.
 
 If no SMTP server is configured or auto-detected, email is off — nothing
 is queued and nothing is retried. See
@@ -232,13 +269,18 @@ shortner --maintenance backup [file]
 shortner --maintenance backup list
 shortner --maintenance backup test [file]
 shortner --maintenance backup delete {filename}
-shortner --maintenance restore {file}
+shortner --maintenance restore [file]
 shortner --maintenance security export TRACKING_ID [--output FILE]
 ```
 
 Security report export writes the encrypted report message to
 `{tracking_id}.asc` with mode `0600` by default. `--output -` writes the
 ciphertext to standard output; the report body is never printed in clear.
+
+When `file` is omitted, restore selects the newest full backup by its UTC
+date in the filename and requires typing `RESTORE {filename}` before it
+continues. Restore verifies the archive before staging changes and rolls back
+filesystem changes if applying a file fails.
 
 | Flag | Effect |
 |------|--------|

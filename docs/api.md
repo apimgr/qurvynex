@@ -320,8 +320,15 @@ Returns the same object without `owner_token`. No authentication.
 ### List all links
 
 ```
-GET /api/v1/links?page=1&limit=250
+GET /api/v1/links?q=article&expiry=active&sort=clicks&page=1&limit=50
 ```
+
+`q` searches case-insensitively within the short code and destination URL
+(maximum 256 characters). `expiry` accepts `active`, `expired`, or `never`;
+omitting it includes every link. `sort` accepts `newest` (the default),
+`oldest`, `clicks`, or `slug`. `page` defaults to 1 and `limit` defaults to
+250, with a maximum of 250. Invalid filter and sort values fall back to the
+unfiltered, newest-first defaults.
 
 ```json
 {
@@ -459,12 +466,15 @@ GET /api/v1/server/healthz
 GET /api/v1/server/healthz.txt
 ```
 
-All three are the same handler, never a redirect. When configuration causes
+The server-rendered `/server/healthz` route negotiates HTML for browsers,
+human-readable text for command-line clients, and JSON when explicitly
+requested. `/api/healthz` is the unversioned machine-readable alias. If
+`healthz.root.enabled` is on, `/healthz` mounts the same negotiated handler
+as `/server/healthz`; it never redirects. When configuration causes
 degraded health, `degraded_reasons` lists safe reason codes in JSON, appears
 as `degraded_reasons: a, b` in plain text, and is shown with human labels on
 the HTML page. Current configuration reasons are `server_token_invalid` and
-`secrets_unreadable`. A root `/healthz` alias
-exists only when `healthz.root.enabled` is on. The versioned
+`secrets_unreadable`. The versioned
 `/api/{api_version}/server/healthz.txt` route returns the same health data as
 flat `key: value` lines regardless of `Accept`.
 
@@ -486,11 +496,14 @@ Every field is safe for anyone to see. Response:
   },
   "uptime": "2d 5h 30m",
   "mode": "production",
+  "db_type": "sqlite",
+  "db_locality": "local",
   "timestamp": "2026-01-15T10:30:00Z",
   "features": {
     "tor": { "enabled": false, "running": false, "state": "no_provider", "status": "disabled", "hostname": "" },
     "i2p": { "enabled": false, "running": false, "state": "disabled", "status": "disabled", "hostname": "", "provider": "none" },
-    "geoip": "active"
+    "geoip": "active",
+    "cache": { "fallback": false }
   },
   "checks": {
     "database": "ok",
@@ -525,10 +538,16 @@ reports `error`. Stale or failed data with a usable last-good copy reports
 `degraded`. These noncritical dataset states keep the overall service
 `degraded` rather than preventing startup.
 
-The plain-text form flattens the same fields, one `key: value` per line,
-in a fixed order: `project.*`, `status`, optional restart and maintenance
-fields, version and build, uptime, mode, timestamp, `features.*`, `checks.*`,
-`stats.*`.
+The API plain-text form flattens machine values, one `key: value` per line,
+in a fixed order: project, status, optional restart and maintenance fields,
+version and build, runtime and database identity, timestamp, features,
+checks, and stats. Frontend-route text is a translated human-readable layout.
+`db_type` is `sqlite` or `libsql`; `db_locality` is `local` or `remote` and
+never contains a hostname or IP. `features.cache.fallback` is always present;
+`features.database.fallback` appears only when the remote database has a local
+mirror. `pending_restart` and `restart_reason` appear only when a restart is
+required. HTTP 503 is used for unhealthy, maintenance, and shutting-down
+states; healthy, degraded, and restart-required responses use HTTP 200.
 
 When a critical database connection is unavailable, health returns HTTP 503
 with `status: "maintenance"` and a public-safe `maintenance` object containing

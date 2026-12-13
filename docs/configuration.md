@@ -300,6 +300,11 @@ and its configured browser-cookie lifetime slides forward on valid owner-cookie
 use. The primary token itself never expires. `idle_purge_days: 0` disables
 idle purging; owners with links are never purged.
 
+The server caches owner-token lookup results under keys derived from the
+token's SHA-256 hash. Entries live for at most 30 seconds, are capped at the
+token's expiry, and are removed immediately when a token is rotated, revoked,
+or moved during an owner merge. Cache hits still reject expired tokens.
+
 When `seo.og_image` is empty, Shortner uses its embedded default social
 card. See [Artwork and Static Assets](assets.md) for the bundled asset
 inventory.
@@ -590,6 +595,14 @@ stores its certificates separately from production certificates; staging
 certificates are not publicly trusted and are never served in production mode.
 `challenge` accepts `http-01`, `tls-alpn-01`, or `dns-01`; the DNS challenge
 also requires `dns_provider` and its credentials.
+
+HTTP-01 challenges use the HTTP listener and TLS-ALPN-01 uses the HTTPS
+listener; the server does not open separate challenge sockets. For direct
+validation, forward public ports 80 and 443 to the matching listeners, or use
+DNS-01 when that routing is unavailable. App-managed certificates renew daily
+at the configured `scheduler.ssl_renewal.schedule` time when 30 days or fewer
+remain. Certificates under `/etc/letsencrypt/live/` are system-managed, and
+certificates under `ssl/local/` are not renewed by the server.
 
 Set `cert` and `key` together to use a manually managed certificate. Paths
 inside `config_dir/ssl/` are preserved by backup; paths outside it are backed
@@ -910,7 +923,7 @@ and the timezone is any IANA name. A task whose scheduled run was missed
 while the process was down is executed on startup if the miss falls inside
 `catch_up_window`.
 
-All sixteen core built-in tasks required by AI.md are registered; Tor and
+All seventeen core built-in tasks required by AI.md are registered; Tor and
 I2P health tasks are added when those networks are enabled:
 
 | Task | Default schedule | Status |
@@ -920,7 +933,8 @@ I2P health tasks are added when those networks are enabled:
 | `keyserver_retry` | every 15 minutes | Active — retries pending PGP keyserver publications |
 | `log_rotation` | daily at 00:00 UTC | Active; this task always uses UTC regardless of `scheduler.timezone` |
 | `healthcheck_self` | every 5 minutes | Active |
-| `health_refresh` | every 30 seconds | Active — refreshes the cached health probes and registered dataset checks |
+| `health_probe` | every 30 seconds | Active — refreshes the cached health probes and registered dataset checks |
+| `ip_block_cleanup` | every minute | Active — releases expired temporary IP blocks |
 | `disk_check` | every 5 minutes | Active |
 | `database_check` | every minute | Active — probes both database handles and triggers the database outage notification |
 | `ssl_renewal` | daily at 03:00 | Active — checks the renewal window and sends alerts |
@@ -933,6 +947,14 @@ I2P health tasks are added when those networks are enabled:
 | `cve_update` | daily at 05:00 | Active — downloads the NVD feed and optionally the Trivy OCI database |
 | `tor_health` | every 10 minutes | Active when Tor is installed |
 | `i2p_health` | every 10 minutes | Active when I2P is enabled |
+
+The scheduler CLI reads task status and history without a scheduler API.
+`--maintenance scheduler enable <id>` and `disable <id>` write the task's
+`enabled` value back to the configuration file or drop-in that supplied it;
+the running server applies schedule and enabled changes on configuration
+reload. Required tasks cannot be disabled.
+Each attempted run is stored in `scheduler_history` and emits a
+`scheduler.task_run` audit event, including manual runs and interrupted runs.
 
 If the process exits while a task is running, its stored state becomes
 `interrupted`; the next start retries it immediately without counting a
@@ -1089,6 +1111,13 @@ staged update on the next start or explicit service restart.
 `cli_min_version` is returned by
 `/api/autodiscover` and is empty by default, so no minimum CLI
 version is enforced.
+
+Successful manual and scheduled release checks upsert the `id = 'server'`
+row in `update_check_state` with the active channel, current and latest
+versions, availability, and UTC check time. Failed checks preserve the last
+successful row. `--status` reads this row locally and treats results older
+than 48 hours or for another running version as unknown; it does not call the
+release service.
 
 Client binary publishing options live in `server.yml` or a `server.d/` drop-in:
 

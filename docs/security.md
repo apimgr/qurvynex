@@ -271,7 +271,7 @@ Three mechanisms, evaluated in order:
 2. **Permanent blocks** — `security.blocked_ips`, configuration-file
    only, each with a CIDR and optional description.
 3. **Temporary blocks** — issued automatically by abuse detection and
-   released by the `ip_block_release` scheduler task, which sweeps every
+   released by the `ip_block_cleanup` scheduler task, which sweeps every
    minute.
 
 Automatic blocks are stored in the `ip_blocks` table in `server.db`, so they

@@ -42,10 +42,10 @@ with identical handlers mirrored at `/api/metrics[/{service}]`,
 `metrics.root.enabled` is on — `/metrics`. None of the
 aliases is a redirect.
 
-The importable Grafana dashboard includes HTTP, database, cache, system,
-scheduler run/duration/health, remote log delivery drops, and shortener
-business panels for total links, links created in 24 hours, and clicks in 24
-hours.
+The importable Grafana 12 dashboard uses schema version 42 and a Prometheus
+datasource template variable. It includes HTTP, database, cache, system,
+scheduler, remote log delivery, and shortener business panels for total links,
+links created in 24 hours, and clicks in 24 hours.
 
 ## Remote log delivery
 
@@ -92,6 +92,7 @@ metrics:
     tokens:
       prometheus: "..."
       grafana: "..."
+      loki: "..."
 ```
 
 The token must be in the `Authorization` header. The `?token=` query
@@ -132,8 +133,10 @@ Histogram buckets for durations and sizes are configurable via
 `metrics.duration_buckets` and `metrics.size_buckets`.
 
 Business gauges cover total links, links created and clicked in 24 hours,
-and active API tokens. Tor circuit and request gauges are collected when
-Tor is configured. Cache metrics cover rate-limit counter hits and misses,
+and active API tokens. The required `owner_tokens_active` gauge is always
+emitted for `primary` and `linked` token kinds, including zero values before
+an owner is issued. Tor circuit and request gauges are collected when Tor is
+configured. Cache metrics cover rate-limit counter hits and misses,
 evictions, item count, and bytes. Redis and Valkey report size only when a
 cache prefix scopes the keys; the in-process limiter reports its active
 counter state. I2P metrics are not defined by the current AI.md contract.
