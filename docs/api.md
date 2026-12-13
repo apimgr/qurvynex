@@ -181,6 +181,13 @@ and becomes masked again on the next ordinary visit. The owner token is never
 stored in JavaScript-readable browser storage. Primary revoke deletes the
 owner, its linked tokens, and its resources.
 
+The same restore form also accepts the operator credential from
+`secrets.yml`. It is validated against the configured secret and grants the
+operator's global web authority through the HttpOnly owner cookie; the raw
+operator credential is never inserted into `api_tokens`. The token page shows
+only a masked synthetic operator identity and permits linked-token management
+for that identity. It never reveals, rotates, or revokes `server.token`.
+
 The API mirrors primary-token issue and revoke at
 `POST /api/{api_version}/server/preferences/tokens/primary` and
 `DELETE /api/{api_version}/server/preferences/tokens/primary`. Issuing is

@@ -114,6 +114,12 @@ restore, reveal, rotation, and revocation use explicit POST actions. Raw owner
 tokens are not saved to localStorage, sessionStorage, IndexedDB, or other
 JavaScript-readable storage.
 
+The restore action also accepts the operator's `server.token`, validating it
+against the secret configuration and setting the HttpOnly browser cookie for
+global operator access. The credential is not stored in the owner-token table;
+the token page displays a masked operator identity and allows linked-token
+management without exposing or changing the operator credential.
+
 Bearer credentials use `adm_`, `own_`, or `mtr_` plus 32 base62 characters.
 Tokens are looked up by **SHA-256 hash** and owner-token encrypted copies
 support the explicit reveal action. Raw values never appear in logs or token-list

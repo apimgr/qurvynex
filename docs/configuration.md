@@ -765,7 +765,21 @@ page:
     content:
       default: ""
       es: ""
-    mcp: ""
+    mcp: |
+      ## Shortner tools
+
+      Use the MCP tools to create short links, find links owned by your token,
+      and inspect click statistics. Authenticated owner tokens can create,
+      update, and delete only links they own.
+
+      Example requests: "List my links", "Show the click statistics for this link", and "Update my link's destination".
+
+      The registry includes getLink, listLinks, createLink, updateLink, deleteLink, and getLinkStats where the caller's authorization permits them.
+
+      The available operations come from the live OpenAPI registry. Link
+      creation is hidden from anonymous MCP clients because it can issue an
+      owner credential; use an existing linked token created in Shortner's
+      token preferences.
   contact:
     enabled: true
     captcha: "simple"
@@ -1741,7 +1755,7 @@ The server configuration model exposes the following static YAML leaf keys. Dyna
 | `page.contact.captcha_site_key` | string | `` | No | Public site key rendered by the configured contact-form captcha provider. |
 | `page.contact.enabled` | boolean | true | No | Enables the public contact page and its submission handler. |
 | `page.contact.success_message` | string | `Thank you for your message. We'll respond soon.` | No | Confirmation text shown after a contact submission succeeds. |
-| `page.help.mcp` | string | configured | No | Help content describing the always-on MCP endpoint. |
+| `page.help.mcp` | string | embedded Shortner-specific Markdown | No | Project-specific MCP tool guidance appended to the base connection instructions. |
 
 #### Server Pidfile
 
