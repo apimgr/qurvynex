@@ -187,6 +187,29 @@ win.
 | `--pid` | `PID_FILE` | PID file path |
 | — | `DATABASE_DIR` | Database directory |
 
+### Tor and I2P
+
+```yaml
+server:
+  tor:
+    enabled: true
+    binary: ""
+    expose: false
+    use_network: false
+  i2p:
+    enabled: false
+    binary: ""
+    sam_address: 127.0.0.1:7656
+    expose: false
+```
+
+Tor is enabled by default and starts only when its executable is available;
+set `server.tor.enabled: false` to keep it stopped. I2P is disabled by
+default on hosts and VMs, and enabled by computed default in application
+containers. `I2P_ENABLED` only seeds the first-run value. Both overlays use
+HTTP on their cryptographic addresses. See [Tor and I2P](integrations.md#tor-and-i2p)
+for provider behavior, address publication, and CLI controls.
+
 ### Language
 
 Internationalization is always enabled. Only `default_language` and
@@ -1624,7 +1647,7 @@ The server configuration model exposes the following static YAML leaf keys. Dyna
 |-----|------|---------|---------|---------|
 | `i2p.binary` | string | `` | Subsystem | Binary is an explicit path to `i2pd` |
 | `i2p.bootstrap_timeout` | integer | 300 | Subsystem | BootstrapTimeout is how long to wait for the eepsite destination to become ready, in seconds (30-600). |
-| `i2p.enabled` | boolean | false | Subsystem | Enabled is the opt-in switch |
+| `i2p.enabled` | boolean | Computed: false on hosts and VMs; true in application containers | Subsystem | Enables the eepsite; `I2P_ENABLED` seeds this setting on first run only. |
 | `i2p.expose` | boolean | false | Subsystem | Publishes the I2P service address when the I2P router is available. |
 | `i2p.inbound_length` | integer | 3 | Subsystem | InboundLength is the inbound tunnel hop count (0-7). |
 | `i2p.inbound_quantity` | integer | 5 | Subsystem | InboundQuantity is the number of parallel inbound tunnels (1-16). |

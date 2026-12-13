@@ -196,11 +196,11 @@ under the deployment directory and publishes the container's port 80.
 
 The binary installs and manages its own service. It detects the init
 system, renders the correct unit or script, enables the service, and starts
-it. On the first normal server startup, the binary creates the dedicated
-account and runtime directories, sets ownership and private-path permissions,
-binds any privileged ports, then drops to the service account. The systemd
-unit creates its required writable directories before applying the
-`ProtectSystem=strict` sandbox.
+it. On system-service installation, the binary first creates or reuses the
+service account and prepares runtime directories; normal startup repeats the
+same idempotent account and directory routine, binds any privileged ports,
+then drops to the service account. The systemd unit creates its required
+writable directories before applying the `ProtectSystem=true` sandbox.
 
 ```bash
 sudo shortner --service --install
@@ -220,26 +220,33 @@ Supported system init integrations:
 | OpenRC | `/etc/init.d/shortner` |
 | SysVinit | `/etc/init.d/shortner` |
 | runit | `/etc/sv/shortner/run` and `/etc/sv/shortner/log/run` |
-| rc.d (BSD) | `/etc/rc.d/shortner` |
+| s6 | `/etc/s6/sv/shortner/run` and `/etc/s6/sv/shortner/log/run` |
+| rc.d (BSD) | `/usr/local/etc/rc.d/shortner` |
 | launchd (macOS) | `/Library/LaunchDaemons/` |
 | Windows SCM | Registered as a service under a Virtual Service Account |
 
-SysVinit is selected only when neither `systemctl` nor `openrc-run` is
-present.
+Linux detection follows the running host init: `/run/systemd/system`, then
+`/sbin/openrc-run` together with `/run/openrc`, then `/etc/runit` or `sv`,
+then `s6-svc` with a running `s6-svscan`, and finally SysVinit when
+`/etc/init.d` and a working `update-rc.d` or `chkconfig` are present. An
+installed but inactive `systemctl` does not count as running systemd.
 
 ### The service account
 
 A dedicated `shortner` user and group are created with a matching UID and
 GID, chosen by walking down from the top of the OS-safe range and skipping
 reserved IDs. The account gets a no-login shell and no password, and its
-home directory is the configuration directory. A `.service-account` marker
-records that this binary created the account, so uninstall only ever
-removes an account it created itself.
+home directory is the data directory. An existing same-name system account
+is reused without changing its IDs, shell, or home; an existing human
+account is rejected. A `.service-account` marker records that this binary
+created the account, so uninstall only removes an account it created.
 
-Directory and account creation happen during normal server startup, not
-during `--service --install`. Runtime config, database, backup, cache, log,
-and PID paths are included in the systemd unit's writable-path allowances;
-the systemd sandbox still requires those paths to exist before startup.
+Runtime config, database, backup, cache, log, PID, and binary-update paths
+are included in the systemd unit's writable-path allowances. The binary
+starts with the privilege needed for setup and drops to its service identity
+after privileged port binding. Windows services explicitly use
+`NT SERVICE\shortner`; their managed data paths grant access to that virtual
+service account.
 
 ### Managing the service
 

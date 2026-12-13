@@ -23,7 +23,7 @@ with the server's public host in deployment-specific examples.
 | Role-based webhooks | Available for operator events and contact/security reports |
 | Federation, OAuth/OIDC provider, machine identity | **None. Not implemented.** |
 | Swagger / OpenAPI / GraphQL | Available at `/server/docs/swagger`, `/server/docs/graphql`, `/api/swagger`, and `/api/graphql` |
-| Tor v3 hidden service | Available when a Tor binary is detected |
+| Tor v3 hidden service | Enabled by default when a Tor binary is detected; configurable with `server.tor.enabled` |
 | I2P eepsite | On by default in containers; opt-in on bare metal and virtual machines; needs i2pd or a SAM provider |
 | PGP key management | Available through the maintenance CLI |
 
@@ -470,10 +470,11 @@ country blocking as described above.
 
 ## Tor and I2P
 
-Tor support is enabled automatically when a Tor executable is available.
-The server manages a v3 hidden service and serves it over HTTP on the
-dedicated `.onion` address. Install Tor separately; the built-in manager
-does not turn the service into a Tor relay or exit node.
+Tor is enabled by default when a Tor executable is available; set
+`server.tor.enabled: false` to keep it stopped. The server manages a v3
+hidden service and serves it over HTTP on the dedicated `.onion` address.
+Install Tor separately; the built-in manager does not turn the service into
+a Tor relay or exit node.
 
 The maintenance CLI controls Tor through loopback-only internal endpoints.
 These endpoints are absent from the public API and feature listings. Mutating
@@ -482,7 +483,7 @@ background jobs in the server and can be cancelled or inspected through the
 CLI.
 
 Publishing either overlay address through `/api/autodiscover` is disabled
-by default. Set `tor.expose: true` or `i2p.expose: true` to
+by default. Set `server.tor.expose: true` or `server.i2p.expose: true` to
 advertise the corresponding address; enabling the overlay alone does not
 publish it.
 

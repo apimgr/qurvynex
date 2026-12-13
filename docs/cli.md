@@ -473,6 +473,12 @@ and it exits with a usage error rather than hanging.
 | `--verbose` | Show additional detail |
 | `--update [check\|yes]` | Check for or install a newer client |
 
+The CLI checks the published client version on every invocation. In
+interactive GUI or terminal sessions it asks before installing; in
+non-interactive runs it installs silently only when `update.auto: true` is
+set in `cli.yml`. `--update check` reports only, while `--update yes`
+explicitly installs without prompting.
+
 `SHELL` is optional for both `--shell` forms — it is auto-detected from
 `$SHELL`. Supported shells: `bash`, `zsh`, `fish`, `sh`, `dash`, `ksh`,
 `powershell`, `pwsh`.
@@ -564,6 +570,7 @@ even with X11 forwarding available.
 | `esc`, `h` | Back |
 | `/` | Search |
 | `c` | Create a link |
+| `e` | Update the selected link's destination and expiration |
 | `s` | Statistics |
 | `H` | Server health |
 | `d` | Delete (asks for confirmation) |

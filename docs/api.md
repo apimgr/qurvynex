@@ -525,7 +525,7 @@ Every field is safe for anyone to see. Response:
 ```
 
 `checks.tor` and `checks.i2p` are omitted unless those features are enabled.
-Tor starts when a Tor binary is available. I2P is opt-in on bare metal and
+Tor starts by default when enabled and a Tor binary is available. I2P is opt-in on bare metal and
 virtual machines, and enabled by default in containers; its status reports
 startup, health, or provider unavailability.
 

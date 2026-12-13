@@ -50,7 +50,8 @@ server-side click records for operator investigations, not public statistics.
   atomic last-good updates, and per-feed health checks
 - Optional asynchronous log delivery to Loki or RFC 5424 syslog collectors;
   local log files remain canonical
-- Tor v3 hidden service when a Tor binary is available; I2P is on by default
+- Tor v3 hidden service enabled by default when a Tor binary is available;
+  I2P is on by default
   in containers and opt-in on bare metal and virtual machines
 - Single static server binary; overlay networking uses the bundled Tor and
   i2pd runtime packages in the container image
