@@ -46,16 +46,19 @@ func TestBuildStampMiddlewareHTMLCacheAndVersionPurge(t *testing.T) {
 
 func TestBuildStampMiddlewarePurgeSkipsSubresourcesAndErrors(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		method string
-		status int
-		dest   string
-		mode   string
+		name       string
+		method     string
+		status     int
+		dest       string
+		mode       string
+		wantCookie bool
+		wantPurge  bool
 	}{
 		{name: "subresource", method: http.MethodGet, status: http.StatusOK, dest: "iframe", mode: "navigate"},
 		{name: "head", method: http.MethodHead, status: http.StatusOK},
 		{name: "redirect", method: http.MethodGet, status: http.StatusFound},
 		{name: "error", method: http.MethodGet, status: http.StatusInternalServerError},
+		{name: "legacy browser navigation", method: http.MethodGet, status: http.StatusOK, wantCookie: true, wantPurge: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			handler := buildStampMiddleware("1.2.3-abc1234", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -68,9 +71,34 @@ func TestBuildStampMiddlewarePurgeSkipsSubresourcesAndErrors(t *testing.T) {
 			req.Header.Set("Sec-Fetch-Mode", tc.mode)
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
-			if got := rec.Header().Get("Clear-Site-Data"); got != "" {
-				t.Errorf("Clear-Site-Data = %q, want absent", got)
+			if got := rec.Header().Get("Clear-Site-Data"); (got != "") != tc.wantPurge {
+				t.Errorf("Clear-Site-Data = %q, want purge %t", got, tc.wantPurge)
+			}
+			if got := len(rec.Result().Cookies()) > 0; got != tc.wantCookie {
+				t.Errorf("build stamp cookie present = %t, want %t", got, tc.wantCookie)
 			}
 		})
+	}
+}
+
+func TestBuildStampMiddlewareUsesOverlayCookieSecurity(t *testing.T) {
+	handler := buildStampMiddleware("1.2.3-abc1234", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+	}))
+	for _, tc := range []struct {
+		host   string
+		secure bool
+	}{
+		{host: "shortner.b32.i2p", secure: false},
+		{host: "shortner.onion", secure: true},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "http://"+tc.host+"/", nil)
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, req)
+		cookies := recorder.Result().Cookies()
+		if len(cookies) != 1 || cookies[0].Secure != tc.secure {
+			t.Errorf("%s build stamp cookies = %#v, want Secure=%t", tc.host, cookies, tc.secure)
+		}
 	}
 }

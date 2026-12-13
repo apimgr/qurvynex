@@ -3,10 +3,15 @@ package config
 import (
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestTorStartupTimeoutDefaultsAndValidation(t *testing.T) {
 	defaults := DefaultTor()
+	if !defaults.Enabled {
+		t.Fatal("DefaultTor().Enabled = false, want true")
+	}
 	if defaults.StartupTimeout != 60 {
 		t.Fatalf("DefaultTor().StartupTimeout = %d, want 60", defaults.StartupTimeout)
 	}
@@ -16,6 +21,16 @@ func TestTorStartupTimeoutDefaultsAndValidation(t *testing.T) {
 	warnings := ValidateTor(Tor{StartupTimeout: 301})
 	if len(warnings) == 0 || !strings.Contains(strings.Join(warnings, "\n"), "server.tor.startup_timeout") {
 		t.Errorf("ValidateTor() warnings = %v, want startup_timeout warning", warnings)
+	}
+}
+
+func TestTorEnabledCanBeExplicitlyDisabled(t *testing.T) {
+	cfg := Default("")
+	if err := yaml.Unmarshal([]byte("server:\n  tor:\n    enabled: false\n"), cfg); err != nil {
+		t.Fatalf("yaml.Unmarshal() error = %v", err)
+	}
+	if cfg.Server.Tor.Enabled {
+		t.Fatal("explicit server.tor.enabled=false was not preserved")
 	}
 }
 

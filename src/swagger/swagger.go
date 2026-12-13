@@ -80,6 +80,9 @@ func DocumentWithRegistry(registry *routecontract.Registry, serverURL string, la
 		}
 		if route.OperationID == "listLinks" {
 			op.Parameters = append(op.Parameters,
+				map[string]any{"name": "q", "in": "query", "required": false, "description": "Case-insensitive substring in the short code or destination URL; empty by default.", "schema": map[string]any{"type": "string", "maxLength": 256}},
+				map[string]any{"name": "expiry", "in": "query", "required": false, "description": "Filter by expiration state; omitted means all links.", "schema": map[string]any{"type": "string", "enum": []string{"active", "expired", "never"}}},
+				map[string]any{"name": "sort", "in": "query", "required": false, "description": "Sort order (default newest).", "schema": map[string]any{"type": "string", "enum": []string{"newest", "oldest", "clicks", "slug"}, "default": "newest"}},
 				map[string]any{"name": "page", "in": "query", "required": false, "description": "1-based page number (default 1).", "schema": map[string]any{"type": "integer", "minimum": 1}},
 				map[string]any{"name": "limit", "in": "query", "required": false, "description": "Results per page, from 1 to 250 (default 250).", "schema": map[string]any{"type": "integer", "minimum": 1, "maximum": 250}},
 			)
@@ -230,16 +233,19 @@ func healthSchema() map[string]any {
 		"self_healing": objectSchema(map[string]any{"enabled": map[string]string{"type": "boolean"}, "exhausted": map[string]string{"type": "boolean"}, "attempts": map[string]string{"type": "integer", "format": "int64"}, "last_attempt": map[string]any{"type": "string", "format": "date-time", "nullable": true}, "next_attempt": map[string]any{"type": "string", "format": "date-time", "nullable": true}}, "enabled", "exhausted", "attempts", "last_attempt", "next_attempt"),
 	}, "reason", "message", "since", "self_healing")
 	features := objectSchema(map[string]any{
-		"tor":   objectSchema(map[string]any{"enabled": map[string]string{"type": "boolean"}, "running": map[string]string{"type": "boolean"}, "state": stringSchema(), "status": stringSchema(), "hostname": stringSchema()}, "enabled", "running", "state", "status", "hostname"),
-		"i2p":   objectSchema(map[string]any{"enabled": map[string]string{"type": "boolean"}, "running": map[string]string{"type": "boolean"}, "state": stringSchema(), "status": stringSchema(), "hostname": stringSchema(), "provider": stringSchema()}, "enabled", "running", "state", "status", "hostname", "provider"),
-		"geoip": map[string]string{"type": "boolean"},
-	}, "tor", "i2p", "geoip")
+		"tor":      objectSchema(map[string]any{"enabled": map[string]string{"type": "boolean"}, "running": map[string]string{"type": "boolean"}, "state": stringSchema(), "status": stringSchema(), "hostname": stringSchema()}, "enabled", "running", "state", "status", "hostname"),
+		"i2p":      objectSchema(map[string]any{"enabled": map[string]string{"type": "boolean"}, "running": map[string]string{"type": "boolean"}, "state": stringSchema(), "status": stringSchema(), "hostname": stringSchema(), "provider": stringSchema()}, "enabled", "running", "state", "status", "hostname", "provider"),
+		"geoip":    stringSchema(),
+		"cache":    objectSchema(map[string]any{"fallback": map[string]string{"type": "boolean"}}, "fallback"),
+		"database": objectSchema(map[string]any{"fallback": map[string]string{"type": "boolean"}}, "fallback"),
+	}, "tor", "i2p", "geoip", "cache")
 	checks := objectSchema(map[string]any{"database": stringSchema(), "cache": stringSchema(), "disk": stringSchema(), "scheduler": stringSchema(), "tor": stringSchema(), "i2p": stringSchema()}, "database", "cache", "disk", "scheduler")
+	checks["additionalProperties"] = stringSchema()
 	stats := objectSchema(map[string]any{"requests_total": map[string]string{"type": "integer", "format": "int64"}, "requests_24h": map[string]string{"type": "integer", "format": "int64"}, "active_connections": integerSchema()}, "requests_total", "requests_24h", "active_connections")
 	data := objectSchema(map[string]any{
-		"project": project, "status": stringSchema(), "pending_restart": map[string]string{"type": "boolean"}, "restart_reason": map[string]any{"type": "array", "items": stringSchema()}, "maintenance": maintenance,
-		"version": stringSchema(), "go_version": stringSchema(), "build": build, "uptime": stringSchema(), "mode": stringSchema(), "timestamp": dateTimeSchema(), "features": features, "checks": checks, "stats": stats,
-	}, "project", "status", "version", "go_version", "build", "uptime", "mode", "timestamp", "features", "checks", "stats")
+		"project": project, "status": stringSchema(), "pending_restart": map[string]string{"type": "boolean"}, "restart_reason": map[string]any{"type": "array", "items": stringSchema()}, "degraded_reasons": map[string]any{"type": "array", "items": stringSchema()}, "maintenance": maintenance,
+		"version": stringSchema(), "go_version": stringSchema(), "build": build, "uptime": stringSchema(), "mode": stringSchema(), "db_type": stringSchema(), "db_locality": stringSchema(), "timestamp": dateTimeSchema(), "features": features, "checks": checks, "stats": stats,
+	}, "project", "status", "version", "go_version", "build", "uptime", "mode", "db_type", "db_locality", "timestamp", "features", "checks", "stats")
 	return data
 }
 

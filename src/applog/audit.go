@@ -95,6 +95,7 @@ const zeroHash = "00000000000000000000000000000000000000000000000000000000000000
 type AuditLogger struct {
 	logger   *Logger
 	path     string
+	anchor   string
 	mu       sync.Mutex
 	prev     string
 	broken   string
@@ -142,7 +143,7 @@ func NewAuditLoggerWithMode(path string, mode os.FileMode) (*AuditLogger, error)
 	if err != nil {
 		return nil, err
 	}
-	a := &AuditLogger{logger: logger, path: path, prev: zeroHash}
+	a := &AuditLogger{logger: logger, path: path, anchor: auditAnchorPath(path), prev: zeroHash}
 	if err := a.loadChain(); err != nil {
 		_ = logger.Close()
 		return nil, err
@@ -166,8 +167,7 @@ func (a *AuditLogger) loadChain() error {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("applog: read audit log: %w", err)
 	}
-	anchorPath := filepath.Join(filepath.Dir(a.path), "audit.anchor")
-	anchorBytes, anchorErr := os.ReadFile(anchorPath)
+	anchorBytes, anchorErr := os.ReadFile(a.anchor)
 	hasAnchor := anchorErr == nil
 	if anchorErr != nil && !errors.Is(anchorErr, os.ErrNotExist) {
 		return fmt.Errorf("applog: read audit anchor: %w", anchorErr)
@@ -324,7 +324,7 @@ func (a *AuditLogger) RotateIfDue(now time.Time) error {
 		return fmt.Errorf("applog: reopen %s: %w", l.path, err)
 	}
 	l.file = active
-	if err := writeAuditAnchor(filepath.Join(filepath.Dir(l.path), "audit.anchor"), a.prev); err != nil {
+	if err := writeAuditAnchor(a.anchor, a.prev); err != nil {
 		return err
 	}
 	if l.rotation.compress {
@@ -343,7 +343,7 @@ func (a *AuditLogger) verifyActive() (string, int, error) {
 	if len(data) == 0 {
 		return "", 0, nil
 	}
-	anchorBytes, err := os.ReadFile(filepath.Join(filepath.Dir(a.path), "audit.anchor"))
+	anchorBytes, err := os.ReadFile(a.anchor)
 	hasAnchor := err == nil
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", 0, fmt.Errorf("applog: read audit anchor: %w", err)
@@ -378,6 +378,13 @@ func (a *AuditLogger) verifyActive() (string, int, error) {
 		return "chain_mismatch", len(lines), nil
 	}
 	return "", 0, nil
+}
+
+func auditAnchorPath(logPath string) string {
+	base := filepath.Base(logPath)
+	extension := filepath.Ext(base)
+	stem := strings.TrimSuffix(base, extension)
+	return filepath.Join(filepath.Dir(logPath), stem+".anchor")
 }
 
 func writeAuditAnchor(path, hash string) error {

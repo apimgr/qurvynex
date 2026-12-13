@@ -115,11 +115,13 @@ func (fd *frontendDeps) dismissAnnouncementHandler(w http.ResponseWriter, r *htt
 		}
 	}
 	ids = append(ids, id)
-	http.SetCookie(w, &http.Cookie{
-		Name: "dismissed_announcements", Value: strings.Join(ids, ","), Path: "/",
-		MaxAge: 365 * 24 * 60 * 60, Secure: requestIsHTTPS(r),
-		SameSite: http.SameSiteLaxMode,
-	})
+	if !EssentialCookiesOnly(r) {
+		http.SetCookie(w, &http.Cookie{
+			Name: "dismissed_announcements", Value: strings.Join(ids, ","), Path: "/",
+			MaxAge: 365 * 24 * 60 * 60, Secure: requestIsHTTPS(r),
+			SameSite: http.SameSiteLaxMode,
+		})
+	}
 	fd.redirectAfterAnnouncementDismiss(w, r)
 }
 
@@ -239,6 +241,10 @@ func (fd *frontendDeps) homepageData(r *http.Request) homePageData {
 		Sections:        []homepageSection{{ID: "create-link", Component: "Short link creation"}},
 	}
 	if cookie, exists := ownerTokenCookie(r); exists {
+		if security.CompareServerToken(cookie.Value, fd.configuredOperatorToken()) {
+			data.OwnerTokenMasked = "adm_••••••••••••••••••••••••" + cookie.Value[len(cookie.Value)-4:]
+			return data
+		}
 		if token, err := db.LookupTokenByRaw(r.Context(), fd.ld.sqlDB, cookie.Value, fd.ld.tokenKey); err == nil && token.Kind == "primary" {
 			data.OwnerTokenMasked = db.MaskAPIToken(token)
 		}
@@ -337,6 +343,10 @@ func (fd *frontendDeps) homePost(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	ownerID, ownerToken, err := fd.ld.ownerForCreate(w, r, true)
 	if err != nil {
+		if errors.Is(err, errReadOnlyOwnerToken) {
+			fd.homeError(w, r, t(r, "errors.forbidden"), destInput, slugInput, http.StatusForbidden)
+			return
+		}
 		fd.homeError(w, r, t(r, "errors.link_create_failed"), destInput, slugInput, http.StatusInternalServerError)
 		return
 	}
@@ -363,6 +373,7 @@ func (fd *frontendDeps) homePost(w http.ResponseWriter, r *http.Request) {
 		fd.homeError(w, r, t(r, "errors.link_create_failed"), destInput, slugInput, http.StatusInternalServerError)
 		return
 	}
+	fd.ld.auditResourceMutation(r, "link.created", link)
 
 	if ownerToken != "" {
 		setOwnerTokenCookie(w, r, fd.cfg, fd.resolver, ownerToken)
@@ -968,7 +979,7 @@ func (fd *frontendDeps) contactAPIHandler(w http.ResponseWriter, r *http.Request
 		securityMode := fd.securityMode(r)
 		captcha, err := fd.issueCaptcha(r)
 		if err != nil {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"ok": false, "error": "captcha unavailable"})
+			fd.writeAPIContactFailure(w, r, http.StatusServiceUnavailable, "Service unavailable", false)
 			return
 		}
 		fields := []map[string]any{
@@ -1035,7 +1046,7 @@ func (fd *frontendDeps) contactAPIHandler(w http.ResponseWriter, r *http.Request
 	if r.FormValue("step") == "edit" {
 		challenge, err := fd.issueCaptcha(r)
 		if err != nil {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"ok": false, "error": "captcha unavailable"})
+			fd.writeAPIContactFailure(w, r, http.StatusServiceUnavailable, "Service unavailable", false)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "data": map[string]any{"fields": contactReviewValues(r.PostForm), "form_token": fd.contactToken(time.Now()), "captcha": challenge}})
@@ -1141,17 +1152,29 @@ func contactReportFieldDescriptors() []map[string]any {
 }
 
 func (fd *frontendDeps) writeAPIContactFailure(w http.ResponseWriter, r *http.Request, status int, message string, refresh bool) {
-	payload := map[string]any{"ok": false, "error": message}
+	code := apperr.CodeValidationFailed
+	if status == http.StatusTooManyRequests {
+		code = apperr.CodeRateLimited
+	} else if status == http.StatusServiceUnavailable {
+		code = apperr.CodeMaintenance
+	} else if status >= http.StatusInternalServerError {
+		code = apperr.CodeServerError
+	}
+	apiErr := apperr.New(code)
+	apiErr.HTTPStatus = status
+	apiErr.Message = message
 	if refresh {
-		payload["form_token"] = fd.contactToken(time.Now())
+		details := map[string]any{"form_token": fd.contactToken(time.Now())}
 		challenge, err := fd.issueCaptcha(r)
 		if err != nil {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"ok": false, "error": "captcha unavailable"})
+			maintenanceErr := apperr.New(apperr.CodeMaintenance)
+			apperr.SendError(w, maintenanceErr)
 			return
 		}
-		payload["captcha"] = challenge
+		details["captcha"] = challenge
+		apiErr.Details = details
 	}
-	writeJSON(w, status, payload)
+	apperr.SendError(w, apiErr)
 }
 
 func (fd *frontendDeps) renderContactFailure(w http.ResponseWriter, r *http.Request, status int, data *contactPageData, message string) {
@@ -1168,7 +1191,9 @@ func (fd *frontendDeps) renderContactFailure(w http.ResponseWriter, r *http.Requ
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(value)
+	encoder := json.NewEncoder(w)
+	encoder.SetIndent("", "  ")
+	_ = encoder.Encode(value)
 }
 
 func setContactRetryAfter(w http.ResponseWriter, window string) {
@@ -1246,7 +1271,8 @@ func (fd *frontendDeps) consentHandler(w http.ResponseWriter, r *http.Request) {
 	previous := readConsent(r)
 	previousSet := hasConsentCookie(r)
 	choice := consentChoice{Essential: true, Timestamp: time.Now().Unix()}
-	switch r.FormValue("choice") {
+	choiceAction := r.FormValue("choice")
+	switch choiceAction {
 	case "accept":
 		choice.Preferences = fd.cfg.Server.Privacy.Cookies.Preferences.Enabled
 		choice.Analytics = fd.cfg.Server.Privacy.Cookies.Analytics.Enabled
@@ -1258,24 +1284,20 @@ func (fd *frontendDeps) consentHandler(w http.ResponseWriter, r *http.Request) {
 		choice.Preferences = config.IsTruthy(r.FormValue("consent_preferences")) && fd.cfg.Server.Privacy.Cookies.Preferences.Enabled
 		choice.Analytics = config.IsTruthy(r.FormValue("consent_analytics")) && fd.cfg.Server.Privacy.Cookies.Analytics.Enabled
 	default:
-		http.Error(w, "invalid choice", http.StatusBadRequest)
+		http.Error(w, t(r, "errors.bad_request"), http.StatusBadRequest)
 		return
+	}
+	if EssentialCookiesOnly(r) {
+		choice.Preferences = false
+		choice.Analytics = false
+	}
+	if choiceAction == "decline" || (previous.Preferences && !choice.Preferences) || (previous.Analytics && !choice.Analytics) {
+		clearSiteData(w, fd.cfg, "consent_withdrawal")
 	}
 
 	raw, err := json.Marshal(choice)
 	if err == nil {
-		// JSON's quote/brace/colon bytes are not valid raw cookie-value
-		// octets per RFC 6265 — net/http silently strips them on Set,
-		// corrupting the value. base64 keeps it a single opaque token.
-		encoded := url.QueryEscape(string(raw))
-		http.SetCookie(w, &http.Cookie{
-			Name:     consentCookieName,
-			Value:    encoded,
-			Path:     "/",
-			MaxAge:   int((365 * 24 * time.Hour).Seconds()),
-			SameSite: http.SameSiteLaxMode,
-			Secure:   requestIsHTTPS(r),
-		})
+		setConsentCookie(w, r, raw)
 		fd.auditConsentChange(r, previous, choice, previousSet)
 	}
 
@@ -1310,7 +1332,10 @@ func (fd *frontendDeps) auditConsentChange(r *http.Request, previous, next conse
 	}
 	actor := applog.Actor{Type: "anonymous"}
 	if cookie, ok := ownerTokenCookie(r); ok && fd.ld != nil && fd.ld.sqlDB != nil {
-		if token, err := db.LookupTokenForRateLimit(r.Context(), fd.ld.sqlDB, cookie.Value); err == nil && token.Kind == "primary" {
+		if security.CompareServerToken(cookie.Value, fd.configuredOperatorToken()) {
+			actor.Type = "owner"
+			actor.ID = "system"
+		} else if token, err := db.LookupTokenForRateLimit(r.Context(), fd.ld.sqlDB, cookie.Value); err == nil && token.Kind == "primary" {
 			actor.Type = "owner"
 			actor.ID = token.OwnerID
 		}
@@ -1330,7 +1355,7 @@ func (fd *frontendDeps) auditConsentChange(r *http.Request, previous, next conse
 		Details: map[string]any{
 			"consent_type":   "cookie",
 			"new_value":      values,
-			"policy_version": fd.cfg.Server.Privacy.Consent.Policy.Version,
+			"policy_version": fd.cfg.Server.Privacy.Consent.PolicyVersion,
 		},
 		Result: applog.ResultSuccess,
 	})
@@ -1358,7 +1383,7 @@ func (fd *frontendDeps) ccpaHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodPost {
 		if err := r.ParseForm(); err != nil {
-			http.Error(w, "invalid form", http.StatusBadRequest)
+			http.Error(w, t(r, "errors.bad_request"), http.StatusBadRequest)
 			return
 		}
 		cookie := &http.Cookie{Name: "ccpa_opt_out", Value: "true", Path: "/", MaxAge: preferenceCookieMaxAge, SameSite: http.SameSiteLaxMode, Secure: requestIsHTTPS(r)}
@@ -1366,7 +1391,7 @@ func (fd *frontendDeps) ccpaHandler(w http.ResponseWriter, r *http.Request) {
 			cookie.Value = ""
 			cookie.MaxAge = -1
 		} else if r.FormValue("choice") != "opt-out" {
-			http.Error(w, "invalid choice", http.StatusBadRequest)
+			http.Error(w, t(r, "errors.bad_request"), http.StatusBadRequest)
 			return
 		}
 		http.SetCookie(w, cookie)
@@ -1413,6 +1438,7 @@ type healthzPageData struct {
 	TimestampHuman        string
 	BuildDateHuman        string
 	MaintenanceSinceHuman string
+	LastAttemptHuman      string
 	NextRetryHuman        string
 	RequestsTotal         string
 	Requests24h           string
@@ -1431,7 +1457,7 @@ func (fd *frontendDeps) healthzHTMLHandler(hd *healthDeps) http.HandlerFunc {
 		}
 		resp := hd.buildHealthResponse(r.Context())
 		status := http.StatusOK
-		if resp.Status == "unhealthy" || resp.Status == "maintenance" {
+		if resp.Status == "unhealthy" || resp.Status == "maintenance" || resp.Status == "shutting_down" {
 			status = http.StatusServiceUnavailable
 		}
 		data := healthzPageData{
@@ -1440,12 +1466,15 @@ func (fd *frontendDeps) healthzHTMLHandler(hd *healthDeps) http.HandlerFunc {
 			UptimeHuman:    formatHumanUptime(parseCompactUptime(resp.Uptime)),
 			TimestampHuman: i18n.FormatTime(r, resp.Timestamp, langFromContext(r)),
 			BuildDateHuman: formatRequestHealthTimestamp(r, resp.Build.Date, langFromContext(r)),
-			RequestsTotal:  groupHealthCount(resp.Stats.RequestsTotal),
-			Requests24h:    groupHealthCount(resp.Stats.Requests24h),
-			ActiveConns:    groupHealthCount(int64(resp.Stats.ActiveConns)),
+			RequestsTotal:  groupHealthCount(resp.Stats.RequestsTotal, langFromContext(r)),
+			Requests24h:    groupHealthCount(resp.Stats.Requests24h, langFromContext(r)),
+			ActiveConns:    groupHealthCount(int64(resp.Stats.ActiveConns), langFromContext(r)),
 		}
 		if resp.Maintenance != nil {
 			data.MaintenanceSinceHuman = formatRequestHealthTimestamp(r, resp.Maintenance.Since, langFromContext(r))
+			if resp.Maintenance.SelfHealing.LastAttempt != nil {
+				data.LastAttemptHuman = i18n.FormatTime(r, *resp.Maintenance.SelfHealing.LastAttempt, langFromContext(r))
+			}
 			if resp.Maintenance.SelfHealing.NextAttempt != nil {
 				data.NextRetryHuman = i18n.FormatTime(r, *resp.Maintenance.SelfHealing.NextAttempt, langFromContext(r))
 			}
@@ -1522,13 +1551,27 @@ func (fd *frontendDeps) statsHTMLHandler(ld *linkDeps) http.HandlerFunc {
 
 // listPageData is the data bound to page/list.tmpl.
 type listPageData struct {
-	Base       PageData
-	Links      []LinkResponse
-	Pagination paginationResponse
-	PrevPage   int
-	NextPage   int
-	HasPrev    bool
-	HasNext    bool
+	Base         PageData
+	Links        []LinkResponse
+	Pagination   paginationResponse
+	Query        string
+	Expiry       string
+	ExpiryLabel  string
+	Sort         string
+	Limit        int
+	FilterCount  int
+	HasQuery     bool
+	HasExpiry    bool
+	HasFilters   bool
+	QueryTagURL  string
+	ExpiryTagURL string
+	ResetURL     string
+	PrevURL      string
+	NextURL      string
+	PrevPage     int
+	NextPage     int
+	HasPrev      bool
+	HasNext      bool
 }
 
 // listHTMLHandler renders the public, paginated "all created links" page at
@@ -1545,6 +1588,7 @@ func (fd *frontendDeps) listHTMLHandler(ld *linkDeps) http.HandlerFunc {
 		}
 
 		page, limit := parsePagination(r)
+		query, expiry, sortBy := parseLinkListOptions(r)
 		resp, err := ld.buildListLinksResponse(r.Context(), r, page, limit)
 		if err != nil {
 			sendError(w, r, apperr.Wrap(apperr.CodeServerError, err))
@@ -1555,16 +1599,63 @@ func (fd *frontendDeps) listHTMLHandler(ld *linkDeps) http.HandlerFunc {
 			if createdAt, err := time.Parse(time.RFC3339, links[i].CreatedAt); err == nil {
 				links[i].CreatedAt = i18n.FormatTime(r, createdAt, langFromContext(r))
 			}
+			if links[i].ExpiresAt != nil {
+				if expiresAt, err := time.Parse(time.RFC3339, *links[i].ExpiresAt); err == nil {
+					formatted := i18n.FormatTime(r, expiresAt, langFromContext(r))
+					links[i].ExpiresAt = &formatted
+				}
+			}
+		}
+		filterCount := 0
+		if expiry != "" {
+			filterCount++
+		}
+		queryURL := func(targetPage int, includeQuery, includeExpiry bool) string {
+			values := url.Values{}
+			if targetPage > 1 {
+				values.Set("page", strconv.Itoa(targetPage))
+			}
+			if limit != defaultPageLimit {
+				values.Set("limit", strconv.Itoa(limit))
+			}
+			if includeQuery && query != "" {
+				values.Set("q", query)
+			}
+			if includeExpiry && expiry != "" {
+				values.Set("expiry", expiry)
+			}
+			if sortBy != "newest" {
+				values.Set("sort", sortBy)
+			}
+			encoded := values.Encode()
+			if encoded != "" {
+				return "/list?" + encoded
+			}
+			return "/list"
 		}
 
 		data := listPageData{
-			Base:       fd.newPageData(r, requestCSRFToken(r, fd.cfg), t(r, "list.title"), fd.cfg.Server.Branding.Description),
-			Links:      links,
-			Pagination: resp.Pagination,
-			PrevPage:   page - 1,
-			NextPage:   page + 1,
-			HasPrev:    page > 1,
-			HasNext:    page < resp.Pagination.Pages,
+			Base:         fd.newPageData(r, requestCSRFToken(r, fd.cfg), t(r, "list.title"), fd.cfg.Server.Branding.Description),
+			Links:        links,
+			Pagination:   resp.Pagination,
+			Query:        query,
+			Expiry:       expiry,
+			ExpiryLabel:  t(r, "list.expiry_"+map[string]string{"active": "active", "expired": "expired", "never": "never"}[expiry]),
+			Sort:         sortBy,
+			Limit:        limit,
+			FilterCount:  filterCount,
+			HasQuery:     query != "",
+			HasExpiry:    expiry != "",
+			HasFilters:   query != "" || expiry != "",
+			QueryTagURL:  queryURL(1, false, true),
+			ExpiryTagURL: queryURL(1, true, false),
+			ResetURL:     "/list",
+			PrevURL:      queryURL(page-1, true, true),
+			NextURL:      queryURL(page+1, true, true),
+			PrevPage:     page - 1,
+			NextPage:     page + 1,
+			HasPrev:      page > 1,
+			HasNext:      page < resp.Pagination.Pages,
 		}
 		_ = renderPage(w, http.StatusOK, "list", data)
 	}

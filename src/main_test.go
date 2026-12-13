@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"errors"
 	"flag"
 	"io"
 	"net"
@@ -10,15 +12,200 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/apimgr/shortner/src/applog"
 	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/shortner/src/db"
 	"github.com/apimgr/shortner/src/mode"
 	"github.com/apimgr/shortner/src/paths"
 	"github.com/apimgr/shortner/src/server"
 	"github.com/apimgr/shortner/src/ssl"
 	"github.com/apimgr/shortner/src/svcmgr"
 )
+
+func TestInitializeRemoteDatabaseResumesEncryptionRotationStages(t *testing.T) {
+	for _, stage := range []string{"staged_before_database", "staged_after_database", "active_before_reencryption"} {
+		t.Run(stage, func(t *testing.T) {
+			dir := t.TempDir()
+			configPath := filepath.Join(dir, "server.yml")
+			dbPath := filepath.Join(dir, "server.db")
+			oldKey := bytes.Repeat([]byte{1}, 32)
+			newKey := bytes.Repeat([]byte{2}, 32)
+			oldEncoded := base64.StdEncoding.EncodeToString(oldKey)
+			newEncoded := base64.StdEncoding.EncodeToString(newKey)
+			cfg := config.Default(configPath)
+			cfg.Server.Security.EncryptionKey = oldEncoded
+			if err := config.Save(configPath, cfg); err != nil {
+				t.Fatalf("save initial config: %v", err)
+			}
+			cfg.Server.TLS.LetsEncrypt.DNSCredentials = map[string]string{"CF_DNS_API_TOKEN": "rotation-test-value"}
+			if _, err := config.SealDNSCredentials(cfg); err != nil {
+				t.Fatalf("seal DNS credentials: %v", err)
+			}
+			store, err := db.Open(dbPath, db.DefaultPool(), nil)
+			if err != nil {
+				t.Fatalf("open database: %v", err)
+			}
+			t.Cleanup(func() { _ = store.Close() })
+			ctx := context.Background()
+			ownerID, err := db.CreateOwner(ctx, store)
+			if err != nil {
+				t.Fatalf("create owner: %v", err)
+			}
+			rawToken, token, err := db.CreatePrimaryToken(ctx, store, ownerID, oldKey)
+			if err != nil {
+				t.Fatalf("create primary token: %v", err)
+			}
+
+			staged := *cfg
+			staged.Server.Security.EncryptionKey = newEncoded
+			if stage != "active_before_reencryption" {
+				if err := config.StageSecrets(configPath, &staged); err != nil {
+					t.Fatalf("stage secrets: %v", err)
+				}
+			}
+			if stage != "staged_before_database" {
+				if err := db.SetGraceSecret(ctx, store, "encryption_key", oldEncoded, time.Now().UTC().Add(30*24*time.Hour), newKey); err != nil {
+					t.Fatalf("persist wrapped previous key: %v", err)
+				}
+			}
+			if stage == "active_before_reencryption" {
+				if err := config.StageSecrets(configPath, &staged); err != nil {
+					t.Fatalf("stage secrets: %v", err)
+				}
+				if err := config.ActivateStagedSecrets(configPath); err != nil {
+					t.Fatalf("activate staged secrets: %v", err)
+				}
+				cfg.Server.Security.EncryptionKey = newEncoded
+			}
+
+			tokenKey := oldKey
+			if stage == "active_before_reencryption" {
+				tokenKey = newKey
+			}
+			if err := initializeRemoteDatabase(ctx, store, &tokenKey, cfg, configPath, filepath.Join(dir, "logs"), "shortner"); err != nil {
+				t.Fatalf("initialize staged rotation: %v", err)
+			}
+			if !bytes.Equal(tokenKey, newKey) || cfg.Server.Security.EncryptionKey != newEncoded {
+				t.Fatalf("active key not adopted: cfg=%q key_matches=%t", cfg.Server.Security.EncryptionKey, bytes.Equal(tokenKey, newKey))
+			}
+			stored, err := db.GetTokenByID(ctx, store, token.ID)
+			if err != nil {
+				t.Fatalf("read rotated token: %v", err)
+			}
+			if got, err := db.RevealToken(stored, newKey); err != nil || got != rawToken {
+				t.Fatalf("token decrypt after recovery = (%q, %v)", got, err)
+			}
+			if previous, err := db.GetPreviousSecret(ctx, store, "encryption_key", newKey); err != nil || previous != oldEncoded {
+				t.Fatalf("previous key after recovery = (%q, %v)", previous, err)
+			}
+			if _, exists, err := config.StagedEncryptionKey(configPath); err != nil || exists {
+				t.Fatalf("staged key after recovery = (%t, %v), want absent", exists, err)
+			}
+		})
+	}
+}
+
+func TestRotateEncryptionKeyRecoversEveryFileAndDatabaseBoundary(t *testing.T) {
+	for _, failure := range []string{"stage", "previous", "activate", "reencrypt"} {
+		t.Run(failure, func(t *testing.T) {
+			dir := t.TempDir()
+			configPath := filepath.Join(dir, "server.yml")
+			dbPath := filepath.Join(dir, "server.db")
+			oldKey := bytes.Repeat([]byte{3}, 32)
+			oldEncoded := base64.StdEncoding.EncodeToString(oldKey)
+			cfg := config.Default(configPath)
+			cfg.Server.Security.EncryptionKey = oldEncoded
+			cfg.Server.TLS.LetsEncrypt.DNSCredentials = map[string]string{"CF_DNS_API_TOKEN": "rotation-test-value"}
+			if changed, err := config.SealDNSCredentials(cfg); err != nil || !changed {
+				t.Fatalf("seal DNS credentials: changed=%t err=%v", changed, err)
+			}
+			if err := config.Save(configPath, cfg); err != nil {
+				t.Fatalf("save initial config: %v", err)
+			}
+			store, err := db.Open(dbPath, db.DefaultPool(), nil)
+			if err != nil {
+				t.Fatalf("open database: %v", err)
+			}
+			t.Cleanup(func() { _ = store.Close() })
+			ctx := context.Background()
+			ownerID, err := db.CreateOwner(ctx, store)
+			if err != nil {
+				t.Fatalf("create owner: %v", err)
+			}
+			rawToken, token, err := db.CreatePrimaryToken(ctx, store, ownerID, oldKey)
+			if err != nil {
+				t.Fatalf("create primary token: %v", err)
+			}
+
+			ops := encryptionRotationOps{
+				stageSecrets:    config.StageSecrets,
+				persistPrevious: db.SetGraceSecret,
+				activateSecrets: config.ActivateStagedSecrets,
+				reencryptData:   db.ReencryptStoredData,
+			}
+			injected := errors.New("injected rotation failure")
+			switch failure {
+			case "stage":
+				ops.stageSecrets = func(string, *config.Config) error { return injected }
+			case "previous":
+				ops.persistPrevious = func(context.Context, db.Handle, string, string, time.Time, ...[]byte) error { return injected }
+			case "activate":
+				ops.activateSecrets = func(string) error { return injected }
+			case "reencrypt":
+				ops.reencryptData = func(context.Context, db.Handle, []byte, []byte) error { return injected }
+			}
+			if err := rotateEncryptionKeyWithOps(store, configPath, cfg, nil, ops); !errors.Is(err, injected) {
+				t.Fatalf("rotation error = %v, want injected failure", err)
+			}
+
+			activeConfig := filepath.Join(dir, "secrets.yml")
+			tokenKey, err := config.DecodeEncryptionKey(cfg)
+			if err != nil {
+				t.Fatalf("decode current key: %v", err)
+			}
+			stagedEncoded, stagedExists, err := config.StagedEncryptionKey(configPath)
+			if err != nil {
+				t.Fatalf("read staged key: %v", err)
+			}
+			if failure == "stage" || failure == "previous" {
+				if stagedExists || cfg.Server.Security.EncryptionKey != oldEncoded {
+					t.Fatalf("pre-commit failure left active/staged state: active=%q staged=%t", cfg.Server.Security.EncryptionKey, stagedExists)
+				}
+				if has, err := db.HasPreviousSecret(ctx, store, "encryption_key"); err != nil || has {
+					t.Fatalf("pre-commit previous key state = (%t, %v), want absent", has, err)
+				}
+				return
+			}
+
+			if failure == "activate" {
+				if !stagedExists || stagedEncoded == oldEncoded || !bytes.Equal(tokenKey, oldKey) {
+					t.Fatalf("activation failure state: staged=%q exists=%t current_key_matches_old=%t", stagedEncoded, stagedExists, bytes.Equal(tokenKey, oldKey))
+				}
+			} else if stagedExists || cfg.Server.Security.EncryptionKey == oldEncoded || bytes.Equal(tokenKey, oldKey) {
+				t.Fatalf("post-commit failure state: active=%q staged=%t current_key_matches_old=%t", cfg.Server.Security.EncryptionKey, stagedExists, bytes.Equal(tokenKey, oldKey))
+			}
+			credentials, err := config.DNSCredentialValues(cfg)
+			if err != nil || credentials["CF_DNS_API_TOKEN"] != "rotation-test-value" {
+				t.Fatalf("DNS credentials after %s failure = (%v, %v)", failure, credentials, err)
+			}
+			if err := initializeRemoteDatabase(ctx, store, &tokenKey, cfg, configPath, filepath.Join(dir, "logs"), "shortner"); err != nil {
+				t.Fatalf("recover committed rotation: %v", err)
+			}
+			stored, err := db.GetTokenByID(ctx, store, token.ID)
+			if err != nil {
+				t.Fatalf("read token after recovery: %v", err)
+			}
+			if got, err := db.RevealToken(stored, tokenKey); err != nil || got != rawToken {
+				t.Fatalf("token decrypt after recovery = (%q, %v)", got, err)
+			}
+			if _, err := os.Stat(activeConfig); err != nil {
+				t.Fatalf("active secrets missing after recovery: %v", err)
+			}
+		})
+	}
+}
 
 // captureOutput redirects both os.Stdout and os.Stderr for the duration of
 // fn (run() writes to both, directly and via fmt.Fprintln(os.Stderr, ...)).

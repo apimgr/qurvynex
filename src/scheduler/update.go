@@ -8,6 +8,7 @@ import (
 
 	"github.com/apimgr/shortner/src/applog"
 	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/shortner/src/db"
 	"github.com/apimgr/shortner/src/notify"
 	"github.com/apimgr/shortner/src/signal"
 	"github.com/apimgr/shortner/src/updater"
@@ -35,6 +36,7 @@ type UpdateDeps struct {
 	StartedElevated bool
 	ProjectName     string
 	DataDir         string
+	Database        db.Handle
 }
 
 // The updater entry points are indirected through package variables so
@@ -78,8 +80,10 @@ func updateCheckTask(deps Deps) TaskFunc {
 			// Nothing eligible: clear any stale "available" marker so
 			// --status stops advertising a version that is now installed.
 			state.AvailableVersion = ""
-			_ = updater.SaveState(u.StatePath, state)
-			return nil
+			if err := updater.SaveState(u.StatePath, state); err != nil {
+				return fmt.Errorf("update_check: save notification state: %w", err)
+			}
+			return u.saveCheckState(ctx, nil, now)
 		}
 
 		state.AvailableVersion = release.Version()
@@ -91,6 +95,9 @@ func updateCheckTask(deps Deps) TaskFunc {
 		}
 		if err := updater.SaveState(u.StatePath, state); err != nil {
 			return fmt.Errorf("update_check: %w", err)
+		}
+		if err := u.saveCheckState(ctx, release, now); err != nil {
+			return fmt.Errorf("update_check: save persisted result: %w", err)
 		}
 
 		if !u.Cfg.AutoInstall {
@@ -120,6 +127,22 @@ func updateCheckTask(deps Deps) TaskFunc {
 		exitForUpdate(75)
 		return nil
 	}
+}
+
+func (u UpdateDeps) saveCheckState(ctx context.Context, release *updater.Release, checkedAt time.Time) error {
+	if u.Database == nil {
+		return fmt.Errorf("database is unavailable")
+	}
+	latest := u.CurrentVersion
+	available := false
+	if release != nil {
+		latest = release.Version()
+		available = true
+	}
+	return db.SaveUpdateCheckState(ctx, u.Database, db.UpdateCheckState{
+		Channel: u.Cfg.Branch, CurrentVersion: u.CurrentVersion, LatestVersion: latest,
+		Available: available, CheckedAt: checkedAt,
+	})
 }
 
 // notify emits the operator-only "update available" WARN line plus the

@@ -37,6 +37,7 @@ PROJECT_ORG="$project_org"
 INTERNAL_NAME="$internal_name"
 INTERNAL_ORG="$project_org"
 CONTAINERS=()
+temp_dir=""
 
 # Incus images, one per init system: systemd uses the latest Debian stable, OpenRC uses the
 # latest stable Alpine release (update both when new stable releases ship)
@@ -66,6 +67,7 @@ __cleanup() {
   for c in "${CONTAINERS[@]}"; do incus delete "$c" --force 2>/dev/null || true; done
   if [ "$incus_network_created" -eq 1 ]; then timeout "$INCUS_OP_TIMEOUT" incus network delete "$INCUS_NETWORK_NAME" >/dev/null 2>&1 || true; fi
   if [ "$docker_network_created" -eq 1 ]; then __docker network rm "$TEST_NETWORK" >/dev/null 2>&1 || true; fi
+  if [ -n "$temp_dir" ] && [ -d "$temp_dir" ]; then rm -r -- "$temp_dir"; fi
 }
 # ShellCheck does not follow the signal traps when deciding whether functions run.
 # shellcheck disable=SC2329
@@ -87,9 +89,12 @@ if ! timeout "$INCUS_OP_TIMEOUT" incus network show "$INCUS_NETWORK_NAME" >/dev/
   incus_network_created=1
 fi
 
-# The build output directory is the Makefile BINDIR (default $PROJECT_TMP_DIR/go/bin); every build below passes it on
+# Build output is isolated to this run and removed by the exit trap.
 PROJECT_TMP_DIR="$project_tmp_dir"
-BIN_DIR="${BINDIR:-$PROJECT_TMP_DIR/go/bin}"
+temp_dir="$(__make_temp_dir)"
+bin_dir="$temp_dir/bin"
+mkdir -p "$bin_dir"
+BIN_DIR="$bin_dir"
 
 # Build the host-platform debug binaries directly with the toolchain container; never `make build` (it builds every platform)
 __build_binaries

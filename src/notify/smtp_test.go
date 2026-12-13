@@ -92,7 +92,7 @@ func TestBuildMessage(t *testing.T) {
 				"To: ops@example.com\r\n",
 				"Subject: Backup complete\r\n",
 				"MIME-Version: 1.0\r\n",
-				"Content-Type: multipart/alternative; boundary=",
+				"Content-Type: multipart/alternative;boundary=",
 				"Content-Type: text/plain; charset=UTF-8\r\n",
 				"Content-Type: text/html; charset=UTF-8\r\n",
 				"Auto-Submitted: auto-generated\r\n",
@@ -111,17 +111,6 @@ func TestBuildMessage(t *testing.T) {
 				Body:      "b",
 			},
 			wantHas: []string{"Reply-To: team@example.com\r\n"},
-		},
-		{
-			name: "CRLF injection in the subject is neutralized",
-			msg: Message{
-				FromEmail: "noreply@example.com",
-				To:        []string{"ops@example.com"},
-				Subject:   "hi\r\nBcc: attacker@evil.test",
-				Body:      "b",
-			},
-			wantMissing: []string{"\r\nBcc: attacker@evil.test"},
-			wantHas:     []string{"Subject: hi  Bcc: attacker@evil.test\r\n"},
 		},
 		{
 			name: "one recipient is written to the To header",
@@ -172,7 +161,7 @@ func TestBuildMessage(t *testing.T) {
 			if err != nil {
 				t.Fatalf("BuildMessage() error = %v", err)
 			}
-			got := string(message)
+			got := strings.ReplaceAll(string(message), "\r\n ", "")
 			for _, want := range tc.wantHas {
 				if !strings.Contains(got, want) {
 					t.Errorf("message missing %q:\n%s", want, got)
@@ -199,6 +188,52 @@ func TestBuildMessageRejectsMultipleRecipients(t *testing.T) {
 	}
 }
 
+func TestBuildMessageRejectsHeaderInjection(t *testing.T) {
+	_, err := BuildMessage(Message{
+		FromEmail: "noreply@example.com",
+		To:        []string{"ops@example.com"},
+		Subject:   "hello\r\nBcc: attacker@evil.test",
+		Body:      "body",
+	}, time.Now())
+	if err == nil {
+		t.Fatal("BuildMessage() error = nil, want CRLF rejection")
+	}
+}
+
+func TestBuildMessageRequiresSubjectAndBody(t *testing.T) {
+	base := Message{
+		FromEmail: "noreply@example.com",
+		To:        []string{"ops@example.com"},
+		Subject:   "subject",
+		Body:      "body",
+	}
+	for name, message := range map[string]Message{
+		"subject": func() Message { m := base; m.Subject = " "; return m }(),
+		"body":    func() Message { m := base; m.Body = ""; return m }(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := BuildMessage(message, time.Now()); err == nil {
+				t.Fatal("BuildMessage() error = nil, want required-field error")
+			}
+		})
+	}
+}
+
+func TestFoldHeaderWrapsAndRejectsOverlongLines(t *testing.T) {
+	wrapped, err := foldHeader("Subject", strings.Repeat("word ", 20))
+	if err != nil {
+		t.Fatalf("foldHeader() error = %v", err)
+	}
+	for _, line := range strings.Split(strings.TrimSuffix(wrapped, "\r\n"), "\r\n") {
+		if len(line) > 78 {
+			t.Errorf("folded line is %d octets, want at most 78", len(line))
+		}
+	}
+	if _, err := foldHeader("Subject", strings.Repeat("x", 1000)); err == nil {
+		t.Fatal("foldHeader() error = nil, want 998-octet limit error")
+	}
+}
+
 func TestBuildMessageWithAttachment(t *testing.T) {
 	message, err := BuildMessage(Message{
 		FromEmail: "noreply@example.com",
@@ -212,9 +247,9 @@ func TestBuildMessageWithAttachment(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildMessage() error = %v", err)
 	}
-	got := string(message)
+	got := strings.ReplaceAll(string(message), "\r\n ", "")
 	for _, want := range []string{
-		"Content-Type: multipart/mixed; boundary=",
+		"Content-Type: multipart/mixed;boundary=",
 		"Content-Type: multipart/alternative; boundary=",
 		"Content-Type: text/plain; charset=UTF-8",
 		"Content-Type: text/html; charset=UTF-8",
@@ -261,23 +296,6 @@ func TestNormalizeNewlines(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := normalizeNewlines(tc.in); got != tc.want {
 				t.Errorf("normalizeNewlines(%q) = %q, want %q", tc.in, got, tc.want)
-			}
-		})
-	}
-}
-
-func TestMessageIDDomain(t *testing.T) {
-	tests := []struct{ in, want string }{
-		{"noreply@example.com", "example.com"},
-		{"noreply@", "localhost"},
-		{"noaddress", "localhost"},
-		{"", "localhost"},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.in, func(t *testing.T) {
-			if got := messageIDDomain(tc.in); got != tc.want {
-				t.Errorf("messageIDDomain(%q) = %q, want %q", tc.in, got, tc.want)
 			}
 		})
 	}

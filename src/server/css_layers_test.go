@@ -89,7 +89,7 @@ func TestEmbeddedStylesheetsUseCascadeLayers(t *testing.T) {
 					if isTokenBoundProperty(property) && spaceLiteral.MatchString(valueText) {
 						t.Errorf("%s declaration %s uses a literal token-bound value %q", path, property, valueText)
 					}
-				if isColorProperty(property) && colorLiteral.MatchString(customProperty.ReplaceAllString(valueText, "")) {
+					if isColorProperty(property) && colorLiteral.MatchString(customProperty.ReplaceAllString(valueText, "")) {
 						t.Errorf("%s declaration %s uses a literal color", path, property)
 					}
 					if strings.Contains(property, "duration") && spaceLiteral.MatchString(valueText) {

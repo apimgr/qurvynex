@@ -204,14 +204,16 @@ func (c *Client) do(ctx context.Context, method, url string, body any, out any) 
 	}
 
 	var lastErr error
+	nextDelay := c.retryDelay
 	for attempt := 0; attempt < attempts; attempt++ {
-		if attempt > 0 && c.retryDelay > 0 {
+		if attempt > 0 && nextDelay > 0 {
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
-			case <-time.After(c.retryDelay):
+			case <-time.After(nextDelay):
 			}
 		}
+		nextDelay = c.retryDelay
 
 		var reader io.Reader
 		if payload != nil {
@@ -236,6 +238,21 @@ func (c *Client) do(ctx context.Context, method, url string, body any, out any) 
 			lastErr = fmt.Errorf("connect to %s: %w", c.baseURL, err)
 			continue
 		}
+		if method == http.MethodGet && attempt+1 < attempts && (resp.StatusCode == http.StatusRequestTimeout || resp.StatusCode == http.StatusTooManyRequests) {
+			nextDelay = retryAfterDelay(resp.Header.Get("Retry-After"), time.Now())
+			if nextDelay == 0 {
+				nextDelay = c.retryDelay
+			}
+			_, drainErr := io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+			closeErr := resp.Body.Close()
+			if drainErr != nil {
+				return drainErr
+			}
+			if closeErr != nil {
+				return closeErr
+			}
+			continue
+		}
 
 		err = decodeResponse(resp, out)
 		if err != nil {
@@ -245,6 +262,24 @@ func (c *Client) do(ctx context.Context, method, url string, body any, out any) 
 	}
 
 	return lastErr
+}
+
+func retryAfterDelay(value string, now time.Time) time.Duration {
+	value = strings.TrimSpace(value)
+	if seconds, err := strconv.ParseInt(value, 10, 64); err == nil {
+		if seconds <= 0 {
+			return 0
+		}
+		if seconds > int64((1<<63-1)/int64(time.Second)) {
+			return time.Duration(1<<63 - 1)
+		}
+		return time.Duration(seconds) * time.Second
+	}
+	when, err := http.ParseTime(value)
+	if err != nil || !when.After(now) {
+		return 0
+	}
+	return when.Sub(now)
 }
 
 // decodeResponse reads the body, maps error statuses to sentinel errors, and

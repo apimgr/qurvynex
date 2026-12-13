@@ -4,15 +4,18 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/apimgr/shortner/src/apperr"
 	"github.com/apimgr/shortner/src/applog"
 	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/shortner/src/db"
 	"github.com/apimgr/shortner/src/notify"
 )
 
@@ -77,25 +80,29 @@ func (l *AllowlistLookup) Contains(ip string) bool {
 	return false
 }
 
-// BlockStore holds the permanent blocks from config plus the temporary
-// blocks abuse detection adds at runtime. Temporary blocks live in memory
-// only: they auto-release on expiry, and a restart is itself a release.
-// Permanent blocks are config-file entries, per AI.md PART 11 "Block
-// Types" -> "Config file entry only".
+// BlockStore holds permanent config blocks and persisted automatic temporary
+// blocks. Permanent blocks remain config-only; temporary blocks survive a
+// restart until expiry or allowlisting, per AI.md PART 11.
 type BlockStore struct {
 	mu        sync.RWMutex
 	permanent []*net.IPNet
 	reasons   map[string]string
 	temporary map[string]IPBlock
 	audit     *applog.AuditLogger
+	db        db.Handle
+	loadErr   error
 }
 
-// NewBlockStore builds the store from the configured permanent entries.
-func NewBlockStore(entries []config.BlockedIPEntry, audit *applog.AuditLogger) *BlockStore {
+// NewBlockStore builds configured permanent entries and restores active
+// temporary blocks from the database when a handle is provided.
+func NewBlockStore(entries []config.BlockedIPEntry, audit *applog.AuditLogger, databases ...db.Handle) *BlockStore {
 	s := &BlockStore{
 		reasons:   map[string]string{},
 		temporary: map[string]IPBlock{},
 		audit:     audit,
+	}
+	if len(databases) > 0 {
+		s.db = databases[0]
 	}
 	for _, e := range entries {
 		network, err := parseNetwork(e.CIDR)
@@ -105,7 +112,30 @@ func NewBlockStore(entries []config.BlockedIPEntry, audit *applog.AuditLogger) *
 		s.permanent = append(s.permanent, network)
 		s.reasons[network.String()] = e.Description
 	}
+	if s.db != nil {
+		blocks, err := db.LoadIPBlocks(context.Background(), s.db, time.Now())
+		if err != nil {
+			s.loadErr = err
+		} else {
+			for _, persisted := range blocks {
+				expires := persisted.ExpiresAt
+				s.temporary[persisted.IP] = IPBlock{
+					IP: persisted.IP, Type: BlockTypeTemporary, Reason: persisted.Reason,
+					BlockedAt: persisted.BlockedAt, ExpiresAt: &expires,
+					OffenseCount: persisted.OffenseCount, AutoBlocked: persisted.AutoBlocked,
+				}
+			}
+		}
+	}
 	return s
+}
+
+// LoadError reports a failure to restore persisted automatic blocks.
+func (s *BlockStore) LoadError() error {
+	if s == nil {
+		return errors.New("server: nil IP block store")
+	}
+	return s.loadErr
 }
 
 // parseNetwork parses a normalized CIDR entry.
@@ -150,7 +180,7 @@ func (s *BlockStore) Blocked(ip string, now time.Time) (IPBlock, bool) {
 
 // BlockTemporarily adds (or extends) a temporary block and emits the
 // `security.ip_blocked` audit event, per AI.md PART 11 "Audit Events".
-func (s *BlockStore) BlockTemporarily(ip, reason string, duration time.Duration, now time.Time) {
+func (s *BlockStore) BlockTemporarily(ip, reason string, duration time.Duration, now time.Time) error {
 	expires := now.Add(duration)
 
 	s.mu.Lock()
@@ -166,19 +196,34 @@ func (s *BlockStore) BlockTemporarily(ip, reason string, duration time.Duration,
 	}
 	s.temporary[ip] = block
 	s.mu.Unlock()
+	if s.db != nil {
+		if err := db.SaveIPBlock(context.Background(), s.db, db.IPBlockRecord{
+			IP: ip, Reason: reason, BlockedAt: now.UTC(), ExpiresAt: expires.UTC(),
+			OffenseCount: block.OffenseCount, AutoBlocked: true,
+		}); err != nil {
+			return err
+		}
+	}
 
 	s.writeAudit("security.ip_blocked", ip, map[string]any{
 		"reason":        reason,
 		"duration":      duration.String(),
 		"offense_count": block.OffenseCount,
 	})
+	return nil
 }
 
 // Unblock removes a temporary block and emits `security.ip_unblocked`.
 // Permanent blocks are config-file state and are never removed here.
-func (s *BlockStore) Unblock(ip, reason string) bool {
+func (s *BlockStore) Unblock(ip, reason string) (bool, error) {
 	s.mu.Lock()
 	_, ok := s.temporary[ip]
+	if ok && s.db != nil {
+		if err := db.DeleteIPBlock(context.Background(), s.db, ip); err != nil {
+			s.mu.Unlock()
+			return false, err
+		}
+	}
 	if ok {
 		delete(s.temporary, ip)
 	}
@@ -187,13 +232,13 @@ func (s *BlockStore) Unblock(ip, reason string) bool {
 	if ok {
 		s.writeAudit("security.ip_unblocked", ip, map[string]any{"reason": reason})
 	}
-	return ok
+	return ok, nil
 }
 
 // ReleaseExpired drops every temporary block whose window has passed and
 // returns how many were released. The scheduler calls this every minute,
 // per AI.md PART 11 "Auto-Release".
-func (s *BlockStore) ReleaseExpired(now time.Time) int {
+func (s *BlockStore) ReleaseExpired(now time.Time) (int, error) {
 	s.mu.Lock()
 	var expired []string
 	for ip, block := range s.temporary {
@@ -201,23 +246,34 @@ func (s *BlockStore) ReleaseExpired(now time.Time) int {
 			expired = append(expired, ip)
 		}
 	}
+	var released []string
 	for _, ip := range expired {
+		if s.db != nil {
+			if err := db.DeleteIPBlock(context.Background(), s.db, ip); err != nil {
+				s.mu.Unlock()
+				for _, done := range released {
+					s.writeAudit("security.ip_unblocked", done, map[string]any{"reason": "block duration expired"})
+				}
+				return len(released), err
+			}
+		}
 		delete(s.temporary, ip)
+		released = append(released, ip)
 	}
 	s.mu.Unlock()
 
-	for _, ip := range expired {
+	for _, ip := range released {
 		s.writeAudit("security.ip_unblocked", ip, map[string]any{"reason": "block duration expired"})
 	}
-	return len(expired)
+	return len(expired), nil
 }
 
 // ReleaseAllowlisted drops temporary blocks for any IP that is now
 // allowlisted — the second auto-release trigger in AI.md PART 11
 // "Auto-Release".
-func (s *BlockStore) ReleaseAllowlisted(allow *AllowlistLookup) int {
+func (s *BlockStore) ReleaseAllowlisted(allow *AllowlistLookup) (int, error) {
 	if allow == nil {
-		return 0
+		return 0, nil
 	}
 	s.mu.Lock()
 	var released []string
@@ -226,15 +282,26 @@ func (s *BlockStore) ReleaseAllowlisted(allow *AllowlistLookup) int {
 			released = append(released, ip)
 		}
 	}
+	var removed []string
 	for _, ip := range released {
+		if s.db != nil {
+			if err := db.DeleteIPBlock(context.Background(), s.db, ip); err != nil {
+				s.mu.Unlock()
+				for _, done := range removed {
+					s.writeAudit("security.ip_unblocked", done, map[string]any{"reason": "ip added to allowlist"})
+				}
+				return len(removed), err
+			}
+		}
 		delete(s.temporary, ip)
+		removed = append(removed, ip)
 	}
 	s.mu.Unlock()
 
-	for _, ip := range released {
+	for _, ip := range removed {
 		s.writeAudit("security.ip_unblocked", ip, map[string]any{"reason": "ip added to allowlist"})
 	}
-	return len(released)
+	return len(removed), nil
 }
 
 // writeAudit appends one security audit entry, ignoring a nil logger so
@@ -260,57 +327,162 @@ func (s *BlockStore) writeAudit(event, ip string, details map[string]any) {
 // PART 11 "Abuse Detection" -> "Request Flood": 10x the rate limit in a
 // short burst from the same IP.
 type AbuseDetector struct {
-	cfg       config.AbuseDetection
-	threshold int
-	duration  time.Duration
-	window    time.Duration
-
-	mu      sync.Mutex
-	counts  map[string]int
-	resetAt time.Time
+	limits       config.RateLimit
+	duration     time.Duration
+	mu           sync.Mutex
+	ipClasses    map[string]map[rlClass][]time.Time
+	ipGlobal     map[string][]time.Time
+	tokenClasses map[string]map[rlClass][]time.Time
+	lastSweep    time.Time
 }
 
-// NewAbuseDetector builds a detector whose flood threshold is the
-// configured multiplier applied to the per-minute rate limit. It returns
-// nil when abuse detection is disabled, which every caller tolerates.
-func NewAbuseDetector(cfg config.AbuseDetection, perMinuteLimit int) *AbuseDetector {
-	if !cfg.Enabled || perMinuteLimit <= 0 {
-		return nil
-	}
-	duration, err := config.ParseDuration(cfg.RequestFlood.BlockDuration, time.Hour)
-	if err != nil {
-		duration = time.Hour
-	}
-	window := time.Minute
+// NewAbuseDetector builds the always-on detector from configured endpoint
+// limits. Its multiplier, global window, and block duration are fixed by
+// AI.md PART 11.
+func NewAbuseDetector(limits config.RateLimit) *AbuseDetector {
 	return &AbuseDetector{
-		cfg:       cfg,
-		threshold: perMinuteLimit * cfg.RequestFlood.Multiplier,
-		duration:  duration,
-		window:    window,
-		counts:    map[string]int{},
-		resetAt:   time.Now().Add(window),
+		limits: limits, duration: time.Hour,
+		ipClasses:    make(map[string]map[rlClass][]time.Time),
+		ipGlobal:     make(map[string][]time.Time),
+		tokenClasses: make(map[string]map[rlClass][]time.Time),
 	}
 }
 
-// Record counts one request from ip and reports whether it just crossed
-// the flood threshold. The counter resets each window so a steady, legal
-// request rate never accumulates into a block.
-func (a *AbuseDetector) Record(ip string, now time.Time) bool {
-	if a == nil {
-		return false
+// Record counts a request for the IP and, when supplied, a valid-token
+// identity. It reports threshold crossings for request floods and token abuse.
+func (a *AbuseDetector) Record(ip, tokenIdentity string, class rlClass, now time.Time) (bool, bool) {
+	if a == nil || ip == "" {
+		return false, false
+	}
+	limit := a.limits.Read
+	switch class {
+	case rlWrite:
+		limit = a.limits.Write
+	case rlHealth:
+		limit = a.limits.Health
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-
-	if now.After(a.resetAt) {
-		a.counts = map[string]int{}
-		a.resetAt = now.Add(a.window)
+	if a.lastSweep.IsZero() || now.Sub(a.lastSweep) >= time.Minute {
+		a.sweep(now)
+		a.lastSweep = now
 	}
-	a.counts[ip]++
-	if a.counts[ip] != a.threshold {
+	ipClassCrossed := recordAbuseCount(a.ipClasses, ip, class, now, time.Duration(limit.Window)*time.Second, limit.Requests*10)
+	ipGlobalCrossed := recordAbuseGlobal(a.ipGlobal, ip, now, a.limits.GlobalBurst*10)
+	tokenCrossed := false
+	if strings.HasPrefix(tokenIdentity, "token:") {
+		tokenCrossed = recordAbuseCount(a.tokenClasses, tokenIdentity, class, now, time.Minute, limit.Requests*10)
+	}
+	return ipClassCrossed || ipGlobalCrossed, tokenCrossed
+}
+
+func (a *AbuseDetector) sweep(now time.Time) {
+	for key, classes := range a.ipClasses {
+		pruneAbuseClasses(classes, now, a.limits)
+		if len(classes) == 0 {
+			delete(a.ipClasses, key)
+		}
+	}
+	for key, classes := range a.tokenClasses {
+		pruneAbuseClasses(classes, now, a.limits)
+		if len(classes) == 0 {
+			delete(a.tokenClasses, key)
+		}
+	}
+	for key, events := range a.ipGlobal {
+		pruned := pruneAbuseEvents(events, now.Add(-time.Minute))
+		if len(pruned) == 0 {
+			delete(a.ipGlobal, key)
+		} else {
+			a.ipGlobal[key] = pruned
+		}
+	}
+}
+
+func pruneAbuseClasses(classes map[rlClass][]time.Time, now time.Time, limits config.RateLimit) {
+	for class, events := range classes {
+		limit := limits.Read
+		switch class {
+		case rlWrite:
+			limit = limits.Write
+		case rlHealth:
+			limit = limits.Health
+		}
+		window := time.Duration(limit.Window) * time.Second
+		if window <= 0 {
+			delete(classes, class)
+			continue
+		}
+		pruned := pruneAbuseEvents(events, now.Add(-window))
+		if len(pruned) == 0 {
+			delete(classes, class)
+		} else {
+			classes[class] = pruned
+		}
+	}
+}
+
+func pruneAbuseEvents(events []time.Time, cutoff time.Time) []time.Time {
+	first := 0
+	for first < len(events) && !events[first].After(cutoff) {
+		first++
+	}
+	if first == len(events) {
+		return nil
+	}
+	if first > 0 {
+		return append([]time.Time(nil), events[first:]...)
+	}
+	return events
+}
+
+func recordAbuseCount(counters map[string]map[rlClass][]time.Time, key string, class rlClass, now time.Time, window time.Duration, threshold int) bool {
+	if window <= 0 || threshold <= 0 {
 		return false
 	}
-	return a.cfg.AutoBlockIP
+	classes := counters[key]
+	if classes == nil {
+		classes = make(map[rlClass][]time.Time)
+		counters[key] = classes
+	}
+	return appendAbuseEvent(classes, class, now, window, threshold)
+}
+
+func appendAbuseEvent(counters map[rlClass][]time.Time, class rlClass, now time.Time, window time.Duration, threshold int) bool {
+	cutoff := now.Add(-window)
+	events := counters[class]
+	first := 0
+	for first < len(events) && !events[first].After(cutoff) {
+		first++
+	}
+	if first > 0 {
+		events = append([]time.Time(nil), events[first:]...)
+	}
+	if len(events) <= threshold {
+		events = append(events, now)
+	}
+	counters[class] = events
+	return len(events) == threshold+1
+}
+
+func recordAbuseGlobal(counters map[string][]time.Time, key string, now time.Time, threshold int) bool {
+	if threshold <= 0 {
+		return false
+	}
+	events := counters[key]
+	cutoff := now.Add(-time.Minute)
+	first := 0
+	for first < len(events) && !events[first].After(cutoff) {
+		first++
+	}
+	if first > 0 {
+		events = append([]time.Time(nil), events[first:]...)
+	}
+	if len(events) <= threshold {
+		events = append(events, now)
+	}
+	counters[key] = events
+	return len(events) == threshold+1
 }
 
 // BlockDuration is how long a flood block lasts.
@@ -333,10 +505,9 @@ func (d *deps) allowlistMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-// blocklistMiddleware rejects requests from blocked IPs and runs flood
-// detection (execution position 6), per AI.md PART 11 "IP Block
-// Management" and "Abuse Detection". Allowlisted IPs bypass both — they
-// are never blocked and never auto-blocked.
+// blocklistMiddleware rejects requests from blocklist matches and active IP
+// blocks (execution position 6). Flood counting runs with rate limiting so
+// it can classify requests before their 429 outcome is returned.
 func (d *deps) blocklistMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if IsAllowlisted(r.Context()) || d.blocks == nil {
@@ -345,7 +516,8 @@ func (d *deps) blocklistMiddleware(next http.Handler) http.Handler {
 		}
 
 		ip := d.resolver.ResolveClientIP(r)
-		if d.blocklists != nil {
+		overlay := d.resolver != nil && d.resolver.OverlayOf(r) != OverlayNone
+		if d.blocklists != nil && !overlay {
 			if source := d.blocklists.MatchIP(ip); source != "" {
 				d.blocklists.RecordMatch(source)
 				sendError(w, r, apperr.New(apperr.CodeForbidden))
@@ -367,13 +539,6 @@ func (d *deps) blocklistMiddleware(next http.Handler) http.Handler {
 			// The response deliberately does not say the IP is blocked or
 			// for how long — that is Tier 1 detail under the Public
 			// Endpoint Safety Principle (AI.md PART 11).
-			sendError(w, r, apperr.New(apperr.CodeForbidden))
-			return
-		}
-
-		if d.abuse.Record(ip, now) {
-			d.blocks.BlockTemporarily(ip, "request flood", d.abuse.BlockDuration(), now)
-			d.notifyAbuseBlock(ip, now)
 			sendError(w, r, apperr.New(apperr.CodeForbidden))
 			return
 		}

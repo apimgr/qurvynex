@@ -549,6 +549,10 @@ func (s *Store) Read(ctx context.Context) *sql.DB {
 
 // Write runs a callback in a bounded immediate transaction, retrying lock errors.
 func (s *Store) Write(parent context.Context, fn func(*sql.Tx) error) error {
+	return s.writeWithTimeout(parent, 10*time.Second, fn)
+}
+
+func (s *Store) writeWithTimeout(parent context.Context, timeout time.Duration, fn func(*sql.Tx) error) error {
 	if target := s.current(); target != s {
 		return target.Write(parent, fn)
 	}
@@ -581,7 +585,10 @@ func (s *Store) Write(parent context.Context, fn func(*sql.Tx) error) error {
 	if s.anomalous.Load() {
 		return ErrDatabaseMaintenance
 	}
-	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
+	if timeout <= 0 {
+		timeout = 10 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	var busyWait time.Duration
 	var err error
@@ -618,7 +625,7 @@ func (s *Store) Write(parent context.Context, fn func(*sql.Tx) error) error {
 							return errors.New("db: writes are temporarily unavailable during mirror synchronization")
 						}
 						local := &Store{w: s.cache.writer, r: s.cache.db, cache: s.cache}
-						return local.Write(ctx, fn)
+						return local.writeWithTimeout(ctx, timeout, fn)
 					}
 				}
 			}

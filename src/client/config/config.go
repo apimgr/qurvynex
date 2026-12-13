@@ -63,9 +63,7 @@ type DisplaySection struct {
 
 // UpdateSection controls the client's self-update behavior.
 type UpdateSection struct {
-	Auto          bool   `yaml:"auto"`
-	CheckInterval string `yaml:"check_interval"`
-	Channel       string `yaml:"channel"`
+	Auto bool `yaml:"auto"`
 }
 
 // LoggingSection controls cli.log.
@@ -132,11 +130,7 @@ func Default() Config {
 			Unicode: true,
 		},
 		Display: DisplaySection{Mode: "auto"},
-		Update: UpdateSection{
-			Auto:          false,
-			CheckInterval: "per_invocation",
-			Channel:       "stable",
-		},
+		Update:  UpdateSection{Auto: false},
 		Logging: LoggingSection{
 			Level:  "warn",
 			Rotate: "weekly,50MB",
@@ -248,12 +242,6 @@ func (c *Config) normalize() {
 	}
 	if c.Display.Mode == "" {
 		c.Display.Mode = def.Display.Mode
-	}
-	if c.Update.CheckInterval == "" {
-		c.Update.CheckInterval = def.Update.CheckInterval
-	}
-	if c.Update.Channel == "" {
-		c.Update.Channel = def.Update.Channel
 	}
 	if c.Logging.Level == "" {
 		c.Logging.Level = def.Logging.Level

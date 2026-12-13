@@ -1,6 +1,8 @@
 package server
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,6 +12,7 @@ import (
 
 	"github.com/apimgr/shortner/src/blocklist"
 	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/shortner/src/db"
 )
 
 // TestAllowlistLookupContains covers a matching CIDR, a non-matching IP,
@@ -38,6 +41,68 @@ func TestAllowlistLookupContains(t *testing.T) {
 	var nilLookup *AllowlistLookup
 	if nilLookup.Contains("10.1.2.3") {
 		t.Error("expected a nil *AllowlistLookup to match nothing")
+	}
+}
+
+func TestBlockStorePersistsTemporaryBlocksAcrossRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "server.db")
+	store, err := db.Open(path, db.DefaultPool(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	first := NewBlockStore(nil, nil, store)
+	if err := first.BlockTemporarily("203.0.113.8", "request flood", time.Hour, now); err != nil {
+		t.Fatalf("persist block: %v", err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := db.Open(path, db.DefaultPool(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := reopened.Close(); err != nil {
+			t.Errorf("close reopened database: %v", err)
+		}
+	})
+	second := NewBlockStore(nil, nil, reopened)
+	if err := second.LoadError(); err != nil {
+		t.Fatalf("restore blocks: %v", err)
+	}
+	block, blocked := second.Blocked("203.0.113.8", now.Add(time.Minute))
+	if !blocked || block.Reason != "request flood" || block.OffenseCount != 1 {
+		t.Fatalf("restored block = %#v, %v", block, blocked)
+	}
+	allow := NewAllowlistLookup([]config.AllowlistEntry{{CIDR: "203.0.113.8/32"}})
+	if released, err := second.ReleaseAllowlisted(allow); err != nil || released != 1 {
+		t.Fatalf("release allowlisted block = %d, err=%v; want 1, nil", released, err)
+	}
+	var persisted int
+	if err := reopened.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM ip_blocks WHERE ip = ?`, "203.0.113.8").Scan(&persisted); err != nil {
+		t.Fatal(err)
+	}
+	if persisted != 0 {
+		t.Fatal("allowlisted block remained persisted after release")
+	}
+
+	if err := db.SaveIPBlock(context.Background(), reopened, db.IPBlockRecord{
+		IP: "198.51.100.9", Reason: "expired", BlockedAt: now.Add(-2 * time.Hour),
+		ExpiresAt: now.Add(-time.Hour), OffenseCount: 1, AutoBlocked: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	third := NewBlockStore(nil, nil, reopened)
+	if _, blocked := third.Blocked("198.51.100.9", now); blocked {
+		t.Fatal("expired persisted block remained active after load")
+	}
+	var expired int
+	if err := reopened.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM ip_blocks WHERE ip = ?`, "198.51.100.9").Scan(&expired); err != nil {
+		t.Fatal(err)
+	}
+	if expired != 0 {
+		t.Fatal("expired persisted block was not removed during load")
 	}
 }
 
@@ -79,6 +144,17 @@ func TestBlocklistMiddlewareRejectsDownloadedIPAndDomain(t *testing.T) {
 			}
 		})
 	}
+	resolver := NewProxyResolver(nil)
+	resolver.SetOverlayHost(OverlayTor, "abc123def456.onion")
+	d.resolver = resolver
+	torRequest := httptest.NewRequest(http.MethodGet, "http://abc123def456.onion/", nil)
+	torRequest.RemoteAddr = "127.0.0.1:1234"
+	torRequest.Header.Set("Origin", "https://blocked.example")
+	torResponse := httptest.NewRecorder()
+	h.ServeHTTP(torResponse, torRequest)
+	if torResponse.Code != http.StatusOK {
+		t.Errorf("Tor request matched clearnet domain blocklist: status = %d, want %d", torResponse.Code, http.StatusOK)
+	}
 }
 
 // TestBlockStorePermanentBlock proves a config-file entry blocks matching
@@ -112,7 +188,9 @@ func TestBlockStoreTemporaryBlockExpiry(t *testing.T) {
 	s := NewBlockStore(nil, nil)
 	now := time.Now()
 
-	s.BlockTemporarily("9.9.9.9", "request flood", time.Minute, now)
+	if err := s.BlockTemporarily("9.9.9.9", "request flood", time.Minute, now); err != nil {
+		t.Fatal(err)
+	}
 	if _, blocked := s.Blocked("9.9.9.9", now.Add(30*time.Second)); !blocked {
 		t.Error("expected the IP to still be blocked inside its window")
 	}
@@ -122,12 +200,16 @@ func TestBlockStoreTemporaryBlockExpiry(t *testing.T) {
 
 	// A fresh IP is used here so the count starts from zero — offense
 	// counts are cumulative per IP and the address above already has one.
-	s.BlockTemporarily("9.9.9.10", "request flood", time.Minute, now)
+	if err := s.BlockTemporarily("9.9.9.10", "request flood", time.Minute, now); err != nil {
+		t.Fatal(err)
+	}
 	block, _ := s.Blocked("9.9.9.10", now)
 	if block.OffenseCount != 1 {
 		t.Errorf("first BlockTemporarily OffenseCount = %d, want 1", block.OffenseCount)
 	}
-	s.BlockTemporarily("9.9.9.10", "request flood", time.Minute, now)
+	if err := s.BlockTemporarily("9.9.9.10", "request flood", time.Minute, now); err != nil {
+		t.Fatal(err)
+	}
 	block2, _ := s.Blocked("9.9.9.10", now)
 	if block2.OffenseCount != 2 {
 		t.Errorf("second BlockTemporarily OffenseCount = %d, want 2 (cumulative)", block2.OffenseCount)
@@ -139,15 +221,17 @@ func TestBlockStoreTemporaryBlockExpiry(t *testing.T) {
 func TestBlockStoreUnblock(t *testing.T) {
 	s := NewBlockStore(nil, nil)
 	now := time.Now()
-	s.BlockTemporarily("9.9.9.9", "flood", time.Hour, now)
+	if err := s.BlockTemporarily("9.9.9.9", "flood", time.Hour, now); err != nil {
+		t.Fatal(err)
+	}
 
-	if !s.Unblock("9.9.9.9", "manual release") {
+	if ok, err := s.Unblock("9.9.9.9", "manual release"); err != nil || !ok {
 		t.Fatal("expected Unblock to report true for an existing temporary block")
 	}
 	if _, blocked := s.Blocked("9.9.9.9", now); blocked {
 		t.Error("expected the IP to be unblocked")
 	}
-	if s.Unblock("9.9.9.9", "manual release") {
+	if ok, err := s.Unblock("9.9.9.9", "manual release"); err != nil || ok {
 		t.Error("expected Unblock to report false for an already-released IP")
 	}
 }
@@ -157,10 +241,17 @@ func TestBlockStoreUnblock(t *testing.T) {
 func TestBlockStoreReleaseExpired(t *testing.T) {
 	s := NewBlockStore(nil, nil)
 	now := time.Now()
-	s.BlockTemporarily("1.1.1.1", "flood", time.Minute, now)
-	s.BlockTemporarily("2.2.2.2", "flood", time.Hour, now)
+	if err := s.BlockTemporarily("1.1.1.1", "flood", time.Minute, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.BlockTemporarily("2.2.2.2", "flood", time.Hour, now); err != nil {
+		t.Fatal(err)
+	}
 
-	released := s.ReleaseExpired(now.Add(2 * time.Minute))
+	released, err := s.ReleaseExpired(now.Add(2 * time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if released != 1 {
 		t.Fatalf("ReleaseExpired() = %d, want 1", released)
 	}
@@ -171,7 +262,7 @@ func TestBlockStoreReleaseExpired(t *testing.T) {
 		t.Error("expected 2.2.2.2 to still be blocked")
 	}
 
-	if got := s.ReleaseExpired(now.Add(2 * time.Minute)); got != 0 {
+	if got, err := s.ReleaseExpired(now.Add(2 * time.Minute)); err != nil || got != 0 {
 		t.Errorf("second ReleaseExpired() = %d, want 0 (already released)", got)
 	}
 }
@@ -182,9 +273,11 @@ func TestBlockStoreReleaseExpired(t *testing.T) {
 func TestBlockStoreReleaseAllowlisted(t *testing.T) {
 	s := NewBlockStore(nil, nil)
 	now := time.Now()
-	s.BlockTemporarily("5.5.5.5", "flood", time.Hour, now)
+	if err := s.BlockTemporarily("5.5.5.5", "flood", time.Hour, now); err != nil {
+		t.Fatal(err)
+	}
 
-	if got := s.ReleaseAllowlisted(nil); got != 0 {
+	if got, err := s.ReleaseAllowlisted(nil); err != nil || got != 0 {
 		t.Errorf("ReleaseAllowlisted(nil) = %d, want 0", got)
 	}
 	if _, blocked := s.Blocked("5.5.5.5", now); !blocked {
@@ -192,7 +285,7 @@ func TestBlockStoreReleaseAllowlisted(t *testing.T) {
 	}
 
 	allow := NewAllowlistLookup([]config.AllowlistEntry{{CIDR: "5.5.5.5/32"}})
-	if got := s.ReleaseAllowlisted(allow); got != 1 {
+	if got, err := s.ReleaseAllowlisted(allow); err != nil || got != 1 {
 		t.Errorf("ReleaseAllowlisted() = %d, want 1", got)
 	}
 	if _, blocked := s.Blocked("5.5.5.5", now); blocked {
@@ -200,88 +293,82 @@ func TestBlockStoreReleaseAllowlisted(t *testing.T) {
 	}
 }
 
-// TestAbuseDetectorNilWhenDisabled proves NewAbuseDetector returns nil
-// when disabled or given a non-positive rate limit, and that a nil
-// detector's methods are safe to call.
-func TestAbuseDetectorNilWhenDisabled(t *testing.T) {
-	if d := NewAbuseDetector(config.AbuseDetection{Enabled: false}, 100); d != nil {
-		t.Error("expected nil detector when abuse detection is disabled")
-	}
-	if d := NewAbuseDetector(config.AbuseDetection{Enabled: true}, 0); d != nil {
-		t.Error("expected nil detector when the per-minute limit is non-positive")
-	}
-
-	var nilDetector *AbuseDetector
-	if nilDetector.Record("1.2.3.4", time.Now()) {
-		t.Error("expected a nil detector's Record to return false")
-	}
-	if nilDetector.BlockDuration() != 0 {
-		t.Error("expected a nil detector's BlockDuration to be 0")
-	}
-}
-
-// TestAbuseDetectorRecordTriggersAtThreshold proves Record returns true
-// exactly once, on the request that crosses the threshold, and false
-// before and after.
-func TestAbuseDetectorRecordTriggersAtThreshold(t *testing.T) {
-	d := NewAbuseDetector(config.AbuseDetection{
-		Enabled:      true,
-		AutoBlockIP:  true,
-		RequestFlood: config.RequestFlood{Multiplier: 2, BlockDuration: "1h"},
-	}, 5)
+// TestAbuseDetectorUsesFixedAlwaysOnValues verifies that abuse detection
+// cannot be disabled and that its block duration is fixed.
+func TestAbuseDetectorUsesFixedAlwaysOnValues(t *testing.T) {
+	d := NewAbuseDetector(config.RateLimit{Read: config.RateLimitClass{Requests: 1, Window: 60}, GlobalBurst: 1})
 	if d == nil {
-		t.Fatal("expected a non-nil detector")
+		t.Fatal("expected abuse detector to always be enabled")
 	}
-	// threshold = 5 * 2 = 10
-	now := time.Now()
-	for i := 0; i < 9; i++ {
-		if d.Record("1.2.3.4", now) {
-			t.Fatalf("Record() returned true early on request %d", i+1)
-		}
-	}
-	if !d.Record("1.2.3.4", now) {
-		t.Error("expected Record() to return true on the 10th request (threshold crossed)")
-	}
-	if d.Record("1.2.3.4", now) {
-		t.Error("expected Record() to return false once past the threshold")
+	var nilDetector *AbuseDetector
+	if ipFlood, tokenAbuse := nilDetector.Record("1.2.3.4", "", rlRead, time.Now()); ipFlood || tokenAbuse {
+		t.Error("expected a nil detector's Record to return false")
 	}
 	if d.BlockDuration() != time.Hour {
 		t.Errorf("BlockDuration() = %v, want 1h", d.BlockDuration())
 	}
 }
 
-// TestAbuseDetectorRecordWithoutAutoBlock proves the threshold is still
-// tracked but Record never reports true when AutoBlockIP is off.
-func TestAbuseDetectorRecordWithoutAutoBlock(t *testing.T) {
-	d := NewAbuseDetector(config.AbuseDetection{
-		Enabled:      true,
-		AutoBlockIP:  false,
-		RequestFlood: config.RequestFlood{Multiplier: 1, BlockDuration: "1h"},
-	}, 1)
+// TestAbuseDetectorClassThreshold verifies the class-specific 10x trigger.
+func TestAbuseDetectorClassThreshold(t *testing.T) {
+	d := NewAbuseDetector(config.RateLimit{Read: config.RateLimitClass{Requests: 1, Window: 60}, GlobalBurst: 100})
 	now := time.Now()
-	for i := 0; i < 5; i++ {
-		if d.Record("1.2.3.4", now) {
-			t.Errorf("Record() returned true on request %d with AutoBlockIP disabled", i+1)
+	for i := 0; i < 10; i++ {
+		if ipFlood, _ := d.Record("1.2.3.4", "", rlRead, now); ipFlood {
+			t.Fatalf("flood triggered early on request %d", i+1)
 		}
+	}
+	if ipFlood, _ := d.Record("1.2.3.4", "", rlRead, now); !ipFlood {
+		t.Error("expected request flood after exceeding 10x the class limit")
 	}
 }
 
-// TestAbuseDetectorWindowReset proves the per-window counter resets, so a
-// steady legal rate never accumulates a block across windows.
-func TestAbuseDetectorWindowReset(t *testing.T) {
-	d := NewAbuseDetector(config.AbuseDetection{
-		Enabled:      true,
-		AutoBlockIP:  true,
-		RequestFlood: config.RequestFlood{Multiplier: 1, BlockDuration: "1h"},
-	}, 2)
-	// threshold = 2
+// TestAbuseDetectorGlobalBurstAndTokenScope verifies independent global
+// and token-scoped thresholds.
+func TestAbuseDetectorGlobalBurstAndTokenScope(t *testing.T) {
+	d := NewAbuseDetector(config.RateLimit{
+		Read:        config.RateLimitClass{Requests: 1, Window: 60},
+		Write:       config.RateLimitClass{Requests: 10, Window: 60},
+		GlobalBurst: 100,
+	})
 	now := time.Now()
-	if d.Record("1.2.3.4", now) {
-		t.Fatal("first request should not trigger")
+	for i := 0; i < 10; i++ {
+		ip := fmt.Sprintf("203.0.113.%d", i+1)
+		ipFlood, tokenAbuse := d.Record(ip, "token:secret-hash", rlRead, now)
+		if ipFlood || tokenAbuse {
+			t.Fatalf("unexpected early flood signal on request %d", i+1)
+		}
 	}
-	// Advance past the one-minute window before the second request.
-	later := now.Add(2 * time.Minute)
-	if d.Record("1.2.3.4", later) {
-		t.Error("expected the counter to reset after the window elapsed, so the 2nd request overall does not trigger")
+	if ipFlood, tokenAbuse := d.Record("203.0.113.11", "token:secret-hash", rlRead, now); ipFlood || !tokenAbuse {
+		t.Fatalf("token threshold result = (%t,%t), want (false,true)", ipFlood, tokenAbuse)
+	}
+	global := NewAbuseDetector(config.RateLimit{
+		Read:        config.RateLimitClass{Requests: 1, Window: 60},
+		Write:       config.RateLimitClass{Requests: 1, Window: 60},
+		Health:      config.RateLimitClass{Requests: 1, Window: 60},
+		GlobalBurst: 1,
+	})
+	classes := []rlClass{rlRead, rlWrite, rlHealth}
+	for i := 0; i < 10; i++ {
+		if ipFlood, _ := global.Record("203.0.113.5", "", classes[i%len(classes)], now); ipFlood {
+			t.Fatalf("global flood triggered early on request %d", i+1)
+		}
+	}
+	if ipFlood, _ := global.Record("203.0.113.5", "", rlHealth, now); !ipFlood {
+		t.Error("expected global burst detection across endpoint classes")
+	}
+}
+
+// TestAbuseDetectorWindowReset verifies expired events leave the sliding window.
+func TestAbuseDetectorWindowReset(t *testing.T) {
+	d := NewAbuseDetector(config.RateLimit{Read: config.RateLimitClass{Requests: 1, Window: 60}, GlobalBurst: 100})
+	now := time.Now()
+	for i := 0; i < 10; i++ {
+		if ipFlood, _ := d.Record("1.2.3.4", "", rlRead, now); ipFlood {
+			t.Fatal("flood triggered before exceeding the class threshold")
+		}
+	}
+	if ipFlood, _ := d.Record("1.2.3.4", "", rlRead, now.Add(2*time.Minute)); ipFlood {
+		t.Error("expired class-window events triggered a flood")
 	}
 }

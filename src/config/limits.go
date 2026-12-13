@@ -317,16 +317,16 @@ func Validate(cfg *Config) []string {
 		"auth_failures": &cfg.Server.RateLimit.AuthFailures,
 	} {
 		def := defaultRateLimitClass(name, defaults)
-		if class.Requests <= 0 {
+		if class.Requests < 1 || class.Requests > 1_000_000 {
 			warnings = append(warnings, fmt.Sprintf("invalid server.rate_limit.%s.requests %d, using default %d", name, class.Requests, def.Requests))
 			class.Requests = def.Requests
 		}
-		if class.Window <= 0 {
+		if class.Window < 1 || class.Window > 86400 {
 			warnings = append(warnings, fmt.Sprintf("invalid server.rate_limit.%s.window %d, using default %d", name, class.Window, def.Window))
 			class.Window = def.Window
 		}
 	}
-	if cfg.Server.RateLimit.GlobalBurst <= 0 {
+	if cfg.Server.RateLimit.GlobalBurst < 1 || cfg.Server.RateLimit.GlobalBurst > 1_000_000 {
 		warnings = append(warnings, fmt.Sprintf("invalid server.rate_limit.global_burst %d, using default %d", cfg.Server.RateLimit.GlobalBurst, defaults.Server.RateLimit.GlobalBurst))
 		cfg.Server.RateLimit.GlobalBurst = defaults.Server.RateLimit.GlobalBurst
 	}
@@ -618,6 +618,11 @@ func validateRestore(cfg, defaults *Config) []string {
 func validateScheduler(cfg, defaults *Config) []string {
 	var warnings []string
 	for id, task := range cfg.Server.Scheduler.Tasks {
+		if schedulerTaskCannotBeDisabled(id) && !task.Enabled {
+			task.Enabled = true
+			cfg.Server.Scheduler.Tasks[id] = task
+			warnings = append(warnings, fmt.Sprintf("scheduler.%s.enabled cannot be disabled, keeping it enabled", id))
+		}
 		if strings.TrimSpace(task.RetryDelay) == "" {
 			continue
 		}
@@ -632,9 +637,18 @@ func validateScheduler(cfg, defaults *Config) []string {
 		}
 		task.RetryDelay = fallback
 		cfg.Server.Scheduler.Tasks[id] = task
-		warnings = append(warnings, fmt.Sprintf("invalid server.scheduler.tasks.%s.retry_delay %q, using %q", id, invalid, fallback))
+		warnings = append(warnings, fmt.Sprintf("invalid scheduler.%s.retry_delay %q, using %q", id, invalid, fallback))
 	}
 	return warnings
+}
+
+func schedulerTaskCannotBeDisabled(id string) bool {
+	switch id {
+	case "ssl_renewal", "security_cleanup", "keyserver_retry", "token_cleanup", "ip_block_cleanup", "log_rotation", "healthcheck_self", "health_probe", "tor_health", "i2p_health":
+		return true
+	default:
+		return false
+	}
 }
 
 // ValidateBranding validates the image-content configuration and visitor
@@ -984,10 +998,9 @@ func validAnnouncementConfigID(id string) bool {
 
 // validateSecurity applies the Config Validation Rule to
 // `server.security`: every allowlist/blocklist entry must be a valid IP or
-// CIDR, overly broad prefixes are rejected outright (an operator cannot
-// accidentally allowlist half the internet), and the flood multiplier and
-// block duration must parse. Per AI.md PART 11 "IP Block Management" ->
-// "Validation".
+// CIDR, and overly broad prefixes are rejected outright so an operator
+// cannot accidentally allowlist half the internet. Per AI.md PART 11
+// "IP Block Management" -> "Validation".
 func validateSecurity(cfg *Config, defaults *Config) []string {
 	var warnings []string
 	webSecurity := &cfg.Web.Security
@@ -1063,19 +1076,6 @@ func validateSecurity(cfg *Config, defaults *Config) []string {
 		keptSources = append(keptSources, source)
 	}
 	sec.Blocklists.ExtraSources = keptSources
-
-	ad := &sec.AbuseDetection
-	dad := defaults.Server.Security.AbuseDetection
-	if ad.RequestFlood.Multiplier < 2 {
-		warnings = append(warnings, fmt.Sprintf("invalid server.security.abuse_detection.request_flood.multiplier %d (must be >= 2), using default %d",
-			ad.RequestFlood.Multiplier, dad.RequestFlood.Multiplier))
-		ad.RequestFlood.Multiplier = dad.RequestFlood.Multiplier
-	}
-	if _, err := ParseDuration(ad.RequestFlood.BlockDuration, 0); err != nil {
-		warnings = append(warnings, fmt.Sprintf("invalid server.security.abuse_detection.request_flood.block_duration %q, using default %q",
-			ad.RequestFlood.BlockDuration, dad.RequestFlood.BlockDuration))
-		ad.RequestFlood.BlockDuration = dad.RequestFlood.BlockDuration
-	}
 
 	return warnings
 }

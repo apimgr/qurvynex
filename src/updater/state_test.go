@@ -41,6 +41,22 @@ func TestStateRoundTrip(t *testing.T) {
 	}
 }
 
+func TestMarkFailedUpdateUsesPendingReleaseKey(t *testing.T) {
+	path := StatePath(t.TempDir())
+	wantKey := "devel@2026-12-13T06:00:00Z"
+	state := State{PendingUpdateKey: wantKey, PendingInstalledVersion: "devel (published 2026-12-13T06:00:00Z)", PendingPreviousVersion: "v1.2.3"}
+	if err := SaveState(path, state); err != nil {
+		t.Fatal(err)
+	}
+	if err := MarkFailedUpdate(path, state.PendingInstalledVersion); err != nil {
+		t.Fatal(err)
+	}
+	got := LoadState(path)
+	if got.FailedKey != wantKey || got.PendingUpdateKey != "" || got.PendingInstalledVersion != "" || got.PendingPreviousVersion != "" {
+		t.Fatalf("failed state = %+v, want failed key %q and no pending versions", got, wantKey)
+	}
+}
+
 func TestSaveStateCreatesDataDir(t *testing.T) {
 	path := StatePath(filepath.Join(t.TempDir(), "nested", "data"))
 	if err := SaveState(path, State{Branch: BranchStable}); err != nil {

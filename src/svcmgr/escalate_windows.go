@@ -10,8 +10,6 @@ import (
 	"encoding/binary"
 	"fmt"
 	"os"
-	"os/exec"
-	"strings"
 	"syscall"
 	"unsafe"
 
@@ -56,35 +54,6 @@ type shellExecuteInfo struct {
 	hProcess     windows.Handle
 }
 
-// inWindowsAdminGroup reports whether the current token carries the
-// built-in Administrators group, elevated or not.
-func inWindowsAdminGroup() bool {
-	var sid *windows.SID
-	err := windows.AllocateAndInitializeSid(
-		&windows.SECURITY_NT_AUTHORITY,
-		2,
-		windows.SECURITY_BUILTIN_DOMAIN_RID,
-		windows.DOMAIN_ALIAS_RID_ADMINS,
-		0, 0, 0, 0, 0, 0,
-		&sid)
-	if err != nil {
-		return false
-	}
-	defer windows.FreeSid(sid)
-
-	token := windows.Token(0)
-	groups, err := token.GetTokenGroups()
-	if err != nil {
-		return false
-	}
-	for _, g := range groups.AllGroups() {
-		if windows.EqualSid(g.Sid, sid) {
-			return true
-		}
-	}
-	return false
-}
-
 // windowsInteractiveDesktop is true only for a process attached to a
 // visible window station in an interactive user session. A service session
 // or hidden window station cannot trigger UAC.
@@ -127,7 +96,35 @@ func WindowsInteractiveDesktop() bool { return windowsInteractiveDesktop() }
 
 func WindowsInteractiveConsole() bool { return windowsInteractiveConsole() }
 
-func execElevatedWindows(args []string, useRunas bool) error {
+// inWindowsAdminGroup reports Administrators membership from the process
+// token, including a filtered UAC token that can request elevation.
+func inWindowsAdminGroup() bool {
+	var sid *windows.SID
+	if err := windows.AllocateAndInitializeSid(
+		&windows.SECURITY_NT_AUTHORITY,
+		2,
+		windows.SECURITY_BUILTIN_DOMAIN_RID,
+		windows.DOMAIN_ALIAS_RID_ADMINS,
+		0, 0, 0, 0, 0, 0,
+		&sid,
+	); err != nil {
+		return false
+	}
+	defer windows.FreeSid(sid)
+
+	groups, err := windows.Token(0).GetTokenGroups()
+	if err != nil {
+		return false
+	}
+	for _, group := range groups.AllGroups() {
+		if windows.EqualSid(group.Sid, sid) {
+			return true
+		}
+	}
+	return false
+}
+
+func execElevatedWindows(args []string, useRunas bool, targetAccount ...string) error {
 	if paths.IsAdministrator() {
 		return nil
 	}
@@ -136,7 +133,14 @@ func execElevatedWindows(args []string, useRunas bool) error {
 		return fmt.Errorf("service: resolve executable path: %w", err)
 	}
 	if useRunas {
-		cmd := exec.Command("runas", "/user:Administrator", windowsCommandLine(append([]string{exe}, args...)))
+		account := ""
+		if len(targetAccount) > 0 {
+			account = targetAccount[0]
+		}
+		cmd, err := runasCommand(account, exe, args)
+		if err != nil {
+			return err
+		}
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 		return cmd.Run()
 	}
@@ -182,39 +186,4 @@ func execElevatedWindows(args []string, useRunas bool) error {
 		return fmt.Errorf("service: elevated command exited with status %d", exitCode)
 	}
 	return nil
-}
-
-func windowsCommandLine(args []string) string {
-	quoted := make([]string, len(args))
-	for i, arg := range args {
-		quoted[i] = quoteWindowsArg(arg)
-	}
-	return strings.Join(quoted, " ")
-}
-
-func quoteWindowsArg(arg string) string {
-	if arg != "" && !strings.ContainsAny(arg, " \t\n\v\"") {
-		return arg
-	}
-	var b strings.Builder
-	b.WriteByte('"')
-	backslashes := 0
-	for _, r := range arg {
-		if r == '\\' {
-			backslashes++
-			continue
-		}
-		if r == '"' {
-			b.WriteString(strings.Repeat("\\", backslashes*2+1))
-			b.WriteRune(r)
-			backslashes = 0
-			continue
-		}
-		b.WriteString(strings.Repeat("\\", backslashes))
-		backslashes = 0
-		b.WriteRune(r)
-	}
-	b.WriteString(strings.Repeat("\\", backslashes*2))
-	b.WriteByte('"')
-	return b.String()
 }

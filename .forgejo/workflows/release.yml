@@ -74,15 +74,11 @@ jobs:
           fi
       - name: Set build info
         run: |
-          if [ -f release.txt ]; then
-            echo "VERSION=$(cat release.txt)" >> $FORGEJO_ENV
-          else
-            echo "VERSION=${FORGEJO_REF_NAME#v}" >> $FORGEJO_ENV
-          fi
-          echo "COMMIT_ID=$(git rev-parse --short HEAD)" >> $FORGEJO_ENV
+          echo "VERSION=${FORGEJO_REF_NAME#v}" >> "$FORGEJO_ENV"
+          echo "COMMIT_ID=$(git rev-parse --short=7 HEAD)" >> "$FORGEJO_ENV"
           BUILD_EPOCH=$(date -u +%s)
-          echo "BUILD_EPOCH=${BUILD_EPOCH}" >> $FORGEJO_ENV
-          echo "BUILD_DATE=$(date -u -d @${BUILD_EPOCH} +"%Y-%m-%dT%H:%M:%SZ")" >> $FORGEJO_ENV
+          echo "BUILD_EPOCH=${BUILD_EPOCH}" >> "$FORGEJO_ENV"
+          echo "BUILD_DATE=$(date -u -d @${BUILD_EPOCH} +"%Y-%m-%dT%H:%M:%SZ")" >> "$FORGEJO_ENV"
           # OFFICIAL_SITE (optional): site.txt wins; otherwise use repository secrets or leave empty
           # Never guess or assume - must be explicitly defined by user
           if [ -f site.txt ]; then
@@ -100,7 +96,7 @@ jobs:
           GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: 0
         run: |
-          LDFLAGS="-s -w -X 'forgejo.com/apimgr/shortner/src/common/version.Version=${{ env.VERSION }}' -X 'forgejo.com/apimgr/shortner/src/common/version.CommitID=${{ env.COMMIT_ID }}' -X 'forgejo.com/apimgr/shortner/src/common/version.BuildEpoch=${{ env.BUILD_EPOCH }}' -X 'forgejo.com/apimgr/shortner/src/common/version.OfficialSite=${{ env.OFFICIAL_SITE }}'"
+          LDFLAGS="-s -w -X 'github.com/apimgr/shortner/src/common/version.Version=${{ env.VERSION }}' -X 'github.com/apimgr/shortner/src/common/version.CommitID=${{ env.COMMIT_ID }}' -X 'github.com/apimgr/shortner/src/common/version.BuildEpoch=${{ env.BUILD_EPOCH }}' -X 'github.com/apimgr/shortner/src/common/version.OfficialSite=${{ env.OFFICIAL_SITE }}'"
           go build -buildvcs=false -trimpath -ldflags "${LDFLAGS}" -o ${{ env.PROJECT_NAME }}-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }} ./src
 
       # CLI build - only if src/client/ directory exists
@@ -111,7 +107,7 @@ jobs:
           GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: 0
         run: |
-          LDFLAGS="-s -w -X 'forgejo.com/apimgr/shortner/src/common/version.Version=${{ env.VERSION }}' -X 'forgejo.com/apimgr/shortner/src/common/version.CommitID=${{ env.COMMIT_ID }}' -X 'forgejo.com/apimgr/shortner/src/common/version.BuildEpoch=${{ env.BUILD_EPOCH }}' -X 'forgejo.com/apimgr/shortner/src/common/version.OfficialSite=${{ env.OFFICIAL_SITE }}'"
+          LDFLAGS="-s -w -X 'github.com/apimgr/shortner/src/common/version.Version=${{ env.VERSION }}' -X 'github.com/apimgr/shortner/src/common/version.CommitID=${{ env.COMMIT_ID }}' -X 'github.com/apimgr/shortner/src/common/version.BuildEpoch=${{ env.BUILD_EPOCH }}' -X 'github.com/apimgr/shortner/src/common/version.OfficialSite=${{ env.OFFICIAL_SITE }}'"
           go build -buildvcs=false -trimpath -ldflags "${LDFLAGS}" -o ${{ env.PROJECT_NAME }}-cli-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }} ./src/client
 
       # Optional GUI client: dynamically linked desktop artifacts, never BSD.
@@ -203,6 +199,19 @@ jobs:
           sha256sum $FILES > sha256.txt
           sha512sum $FILES > sha512.txt
 
+      - name: Generate release notes
+        run: |
+          # the change set since the previous stable tag, plus breaking changes from commit messages
+          git fetch --quiet --tags --unshallow 2>/dev/null || git fetch --quiet --tags
+          PREV="$(git describe --tags --abbrev=0 --match 'v[0-9]*' "${{ env.RELEASE_TAG }}^" 2>/dev/null || true)"
+          RANGE="${PREV:+$PREV..}${{ env.RELEASE_TAG }}"
+          {
+            echo "## Changes"
+            git log --no-merges --format='- %s (%h)' "$RANGE"
+            BREAKING="$(git log --no-merges --format='- %s (%h)' --grep='BREAKING CHANGE' "$RANGE")"
+            if [ -n "$BREAKING" ]; then echo; echo "## Breaking changes"; echo "$BREAKING"; fi
+          } > release-notes.md
+
       - name: Create Release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64  # v3.0.3
         with:
@@ -211,7 +220,7 @@ jobs:
           token: ${{ secrets.FORGEJO_TOKEN }}
           repository: ${{ forgejo.repository }}
           server_url: ${{ forgejo.server_url }}
-          generate_release_notes: true
+          body_path: release-notes.md
           make_latest: true
 
       - name: Remove upload-only release files

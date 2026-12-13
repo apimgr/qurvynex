@@ -40,7 +40,7 @@
 <input type="hidden" name="csrf_token" value="{{.Base.CSRFToken}}">
 <input type="hidden" name="form_token" value="{{.FormToken}}">
 <input type="hidden" name="type" value="{{.Type}}">
-<div class="contact-honeypot" aria-hidden="true">
+<div class="visually-hidden contact-honeypot" aria-hidden="true">
 <label for="contact-website">{{t $lang "contact.honeypot_label"}}</label><input type="text" id="contact-website" name="website" maxlength="200" tabindex="-1" autocomplete="off">
 </div>
 {{if .Error}}<p class="form-group-error" role="alert">{{.Error}}</p>{{end}}

@@ -159,6 +159,7 @@ func patchConfigSource(path string, changes []configChange) error {
 	if err != nil {
 		return fmt.Errorf("config: parse setting source %s: %w", path, err)
 	}
+	moveCanonicalSectionsToServer(doc.Content[0])
 	for _, change := range changes {
 		if change.remove {
 			removeYAMLPath(doc.Content[0], strings.Join(change.path, "."))

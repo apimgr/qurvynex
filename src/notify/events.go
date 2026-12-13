@@ -83,12 +83,12 @@ var eventVariables = map[string][]string{
 	EventDatabaseRecovered:    {"since", "duration", "replayed", "conflicts"},
 	EventMaintenanceRecovered: {"cause", "recovered_at", "status"},
 	EventUpdateAvailable:      {"current_version", "new_version", "channel", "manual_command"},
-	EventUpdateInstalled: {"previous_version", "new_version"},
-	EventUpdateFailed:    {"version", "stage", "reason"},
-	EventUpdateStaged:    {"new_version"},
-	EventTest:            {},
-	EventStartup:         {"version", "mode"},
-	EventShutdown:        {"version", "mode"},
+	EventUpdateInstalled:      {"previous_version", "new_version"},
+	EventUpdateFailed:         {"version", "stage", "reason"},
+	EventUpdateStaged:         {"new_version"},
+	EventTest:                 {},
+	EventStartup:              {"version", "mode"},
+	EventShutdown:             {"version", "mode"},
 }
 
 // KnownVariables returns the set of variables legal in template name:

@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -22,11 +23,11 @@ import (
 	"github.com/apimgr/shortner/src/common/pidfile"
 	"github.com/apimgr/shortner/src/common/version"
 	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/shortner/src/db"
 	"github.com/apimgr/shortner/src/i2p"
 	"github.com/apimgr/shortner/src/paths"
 	"github.com/apimgr/shortner/src/svcmgr"
 	"github.com/apimgr/shortner/src/tor"
-	"github.com/apimgr/shortner/src/updater"
 )
 
 // runStatus checks the PID file and prints/returns the server's running
@@ -378,14 +379,48 @@ func printOverlayStatus(p paths.Paths, health localHealthReport) {
 // check never makes a network call — and stays silent when nothing is
 // pending, since update status is operator-only information.
 func printPendingUpdate(p paths.Paths) {
-	state := updater.LoadState(updater.StatePath(p.Data))
-	if state.AvailableVersion == "" || state.AvailableVersion == version.String() {
+	cfg, err := loadUpdateConfig(p)
+	if err != nil {
+		fmt.Println(cliTF("cli.update.check_unknown", map[string]string{"checked": cliT("stats.never")}))
 		return
 	}
-	fmt.Println(cliTF("cli.update_available", map[string]string{
-		"current": version.String(),
-		"latest":  state.AvailableVersion,
-		"channel": state.Branch,
-		"checked": state.CheckedAt.Format("2006-01-02T15:04:05Z"),
-	}))
+	store, err := db.OpenAt(cfg.Server.Database.URL, p.DB, db.DefaultPool(), nil, cfg.Server.Database.Token)
+	if err != nil {
+		fmt.Println(cliTF("cli.update.check_unknown", map[string]string{"checked": cliT("stats.never")}))
+		return
+	}
+	state, readErr := db.GetUpdateCheckState(context.Background(), store)
+	task, taskErr := db.GetSchedulerTask(context.Background(), store, "update_check")
+	closeErr := store.Close()
+	if errors.Is(readErr, db.ErrNotFound) {
+		fmt.Println(cliTF("cli.update.check_unknown", map[string]string{"checked": cliT("stats.never")}))
+		if taskErr == nil && task != nil && task.FailCount > 0 && task.LastStatus != "success" {
+			fmt.Println(cliTF("cli.update.check_task_failed", map[string]string{"status": task.LastStatus}))
+		}
+		return
+	}
+	if readErr != nil || closeErr != nil {
+		fmt.Println(cliTF("cli.update.check_unknown", map[string]string{"checked": cliT("cli.never")}))
+		return
+	}
+	if state == nil {
+		return
+	}
+	checkedAge := time.Since(state.CheckedAt)
+	if checkedAge < 0 || checkedAge > 48*time.Hour || state.CurrentVersion != version.String() {
+		fmt.Println(cliTF("cli.update.check_unknown", map[string]string{"checked": state.CheckedAt.Format(time.RFC3339)}))
+	} else if !state.Available || state.LatestVersion == state.CurrentVersion {
+		fmt.Println(cliTF("cli.update.check_current", map[string]string{"version": state.CurrentVersion, "branch": state.Channel}))
+		fmt.Println(cliT("cli.update.none"))
+	} else {
+		fmt.Println(cliTF("cli.update_available", map[string]string{
+			"current": version.String(),
+			"latest":  state.LatestVersion,
+			"channel": state.Channel,
+			"checked": state.CheckedAt.Format("2006-01-02T15:04:05Z"),
+		}))
+	}
+	if taskErr == nil && task != nil && task.FailCount > 0 && task.LastStatus != "success" {
+		fmt.Println(cliTF("cli.update.check_task_failed", map[string]string{"status": task.LastStatus}))
+	}
 }

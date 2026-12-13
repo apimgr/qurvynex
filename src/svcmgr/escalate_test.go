@@ -13,7 +13,7 @@ func TestEscalationChain(t *testing.T) {
 		goos string
 		want []EscalationMethod
 	}{
-		{"linux", []EscalationMethod{MethodRoot, MethodSudo, MethodSu, MethodPkexec, MethodDoas}},
+		{"linux", []EscalationMethod{MethodRoot, MethodSudo, MethodDoas, MethodPkexec, MethodSu}},
 		{"darwin", []EscalationMethod{MethodRoot, MethodSudo, MethodOsascript}},
 		{"windows", []EscalationMethod{MethodAdministrator, MethodUAC, MethodRunas}},
 		{"freebsd", []EscalationMethod{MethodRoot, MethodDoas, MethodSudo, MethodSu}},
@@ -79,7 +79,6 @@ func TestElevationCommand(t *testing.T) {
 		{MethodPkexec, "pkexec", "--install"},
 		{MethodSu, "su", "-c"},
 		{MethodOsascript, "osascript", "-e"},
-		{MethodRunas, "runas", "/user:Administrator"},
 	}
 	for _, tc := range tests {
 		t.Run(string(tc.method), func(t *testing.T) {
@@ -103,6 +102,26 @@ func TestElevationCommand(t *testing.T) {
 	// MethodRoot/MethodAdministrator are states, not commands.
 	if _, err := elevationCommand(MethodRoot, exe, args); err == nil {
 		t.Error("elevationCommand(MethodRoot) returned no error")
+	}
+}
+
+func TestSuIsNeverAnEscalationDetectionMethod(t *testing.T) {
+	if methodAvailable(MethodSu) {
+		t.Fatal("su availability must not trigger escalation prompts")
+	}
+}
+
+func TestRunasCommandUsesEnteredAccount(t *testing.T) {
+	cmd, err := runasCommand(`DOMAIN\operator`, `C:\Program Files\shortner.exe`, []string{"--service", "--install"})
+	if err != nil {
+		t.Fatalf("runasCommand: %v", err)
+	}
+	joined := strings.Join(cmd.Args, " ")
+	if !strings.Contains(joined, `/user:DOMAIN\operator`) || !strings.Contains(joined, `"C:\Program Files\shortner.exe"`) {
+		t.Fatalf("runas args = %q", joined)
+	}
+	if _, err := runasCommand("", "shortner.exe", nil); err == nil {
+		t.Fatal("runasCommand accepted an empty account")
 	}
 }
 

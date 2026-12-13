@@ -101,6 +101,13 @@ func (m *Metrics) collectBusinessMetrics(parent context.Context, sqlDB *sql.DB) 
 	m.LinksCreated24h.Set(float64(linksCreated))
 	m.LinksClicked24h.Set(float64(linksClicked))
 	m.APITokensActive.Set(float64(tokensActive))
+	for _, kind := range []string{"primary", "linked"} {
+		var count int64
+		if err := sqlDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM api_tokens WHERE kind = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)`, kind, time.Now().Unix()).Scan(&count); err != nil {
+			return
+		}
+		m.OwnerTokensActive.WithLabelValues(kind).Set(float64(count))
+	}
 }
 
 func (m *Metrics) collectSystem(dataDir string) {

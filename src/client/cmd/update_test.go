@@ -320,7 +320,7 @@ func TestFetchAutodiscoverCachesResultAndNegativeResult(t *testing.T) {
 	})
 }
 
-// TestUpdateGate covers the never-check short-circuit, below-cli_min_version
+// TestUpdateGate covers per-invocation checks, below-cli_min_version
 // (returns false), and the up-to-date / newer-available (returns true) paths.
 // The compiled version.Version is "devel" by default, which compareVersions
 // treats as always-equal (an unparseable version never triggers an update),
@@ -330,11 +330,25 @@ func TestUpdateGate(t *testing.T) {
 	version.Version = "1.0.0"
 	t.Cleanup(func() { version.Version = old })
 
-	t.Run("never check interval short-circuits", func(t *testing.T) {
-		r := newUpdateTestRunner(t, "https://unreachable.invalid.example", true)
-		r.cfg.Update.CheckInterval = "never"
-		if !r.updateGate(context.Background()) {
-			t.Fatal("want true when CheckInterval is never, regardless of reachability")
+	t.Run("checks autodiscover on every invocation", func(t *testing.T) {
+		hits := 0
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			hits++
+			w.Header().Set("Content-Type", "application/json")
+			if err := json.NewEncoder(w).Encode(api.Autodiscover{CLIMinVersion: "0.0.1"}); err != nil {
+				t.Errorf("encode autodiscover response: %v", err)
+			}
+		}))
+		defer srv.Close()
+
+		r := newUpdateTestRunner(t, srv.URL, true)
+		first := r.updateGate(context.Background())
+		second := r.updateGate(context.Background())
+		if !first || !second {
+			t.Fatal("want both update checks to pass")
+		}
+		if hits != 2 {
+			t.Fatalf("autodiscover requests = %d, want 2", hits)
 		}
 	})
 

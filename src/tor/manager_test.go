@@ -2,6 +2,7 @@ package tor
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -68,12 +69,12 @@ func newTestManager(t *testing.T) *Manager {
 		Data:   filepath.Join(base, "data"),
 		Log:    filepath.Join(base, "log"),
 	}
-	cfg := config.Tor{Binary: filepath.Join(base, "no-such-tor-binary")}
+	cfg := config.Tor{Enabled: true, Binary: filepath.Join(base, "no-such-tor-binary")}
 	return NewManager(t.Context(), cfg, dirs, nil, nil)
 }
 
 // A Manager whose configured binary does not exist must report Start
-// failing, Enabled() false, and must remain otherwise usable — mirroring
+// failing, enabled but without a provider, and must remain otherwise usable — mirroring
 // AI.md PART 31.1's "a missing binary is INFO, not an error" rule at the
 // manager layer.
 func TestManagerStartMissingBinary(t *testing.T) {
@@ -83,8 +84,11 @@ func TestManagerStartMissingBinary(t *testing.T) {
 	if err := m.Start(); err == nil {
 		t.Fatal("expected Start() to fail with no resolvable tor binary")
 	}
-	if m.Enabled() {
-		t.Error("Enabled() should be false with no resolvable tor binary")
+	if !m.Enabled() {
+		t.Error("Enabled() should report the configured true value when no binary is available")
+	}
+	if got := m.State(); got != "no_provider" {
+		t.Errorf("State() = %q, want no_provider", got)
 	}
 	if m.Running() {
 		t.Error("Running() should be false after a failed Start()")
@@ -97,6 +101,30 @@ func TestManagerStartMissingBinary(t *testing.T) {
 	}
 	if m.CircuitEstablished() {
 		t.Error("CircuitEstablished() should be false with no running service")
+	}
+}
+
+func TestManagerDisabledDoesNotProbeOrCreateOverlayFiles(t *testing.T) {
+	base := t.TempDir()
+	dirs := Dirs{
+		Config: filepath.Join(base, "config"),
+		Data:   filepath.Join(base, "data"),
+		Log:    filepath.Join(base, "log"),
+	}
+	m := NewManager(t.Context(), config.Tor{Enabled: false}, dirs, nil, nil)
+	defer func() { _ = m.Close() }()
+
+	if err := m.Start(); err != nil {
+		t.Fatalf("Start() = %v, want nil for disabled Tor", err)
+	}
+	if m.Enabled() || m.Running() {
+		t.Fatal("disabled Tor manager reports enabled or running")
+	}
+	if got := m.State(); got != "disabled" {
+		t.Errorf("State() = %q, want disabled", got)
+	}
+	if _, err := os.Stat(dirs.TorrcPath()); !os.IsNotExist(err) {
+		t.Errorf("disabled Tor wrote torrc: stat error = %v", err)
 	}
 }
 
@@ -118,7 +146,7 @@ func TestManagerUpdateConfig(t *testing.T) {
 	m := newTestManager(t)
 	defer func() { _ = m.Close() }()
 
-	newCfg := config.Tor{Binary: filepath.Join(t.TempDir(), "still-missing")}
+	newCfg := config.Tor{Enabled: true, Binary: filepath.Join(t.TempDir(), "still-missing")}
 	if err := m.UpdateConfig(newCfg); err == nil {
 		t.Fatal("expected UpdateConfig() to fail with no resolvable tor binary")
 	}
@@ -140,7 +168,7 @@ func TestManagerVirtualPortFallback(t *testing.T) {
 		Data:   filepath.Join(base, "data"),
 		Log:    filepath.Join(base, "log"),
 	}
-	cfg := config.Tor{VirtualPort: 8080}
+	cfg := config.Tor{Enabled: true, VirtualPort: 8080}
 	m := NewManager(t.Context(), cfg, dirs, nil, nil)
 	defer func() { _ = m.Close() }()
 
@@ -171,7 +199,7 @@ func TestManagerNilHooks(t *testing.T) {
 		Data:   filepath.Join(base, "data"),
 		Log:    filepath.Join(base, "log"),
 	}
-	cfg := config.Tor{Binary: filepath.Join(base, "missing")}
+	cfg := config.Tor{Enabled: true, Binary: filepath.Join(base, "missing")}
 	m := NewManager(t.Context(), cfg, dirs, nil, nil)
 	defer func() { _ = m.Close() }()
 	if err := m.Start(); err == nil {

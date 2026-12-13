@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -73,6 +74,31 @@ func TestIPMatchingAndFreshnessStatus(t *testing.T) {
 	}
 	if got := m.Status()["feed"].Status; got != "degraded" {
 		t.Fatalf("status = %q, want degraded", got)
+	}
+}
+
+func TestSummaryContainsCountsOnly(t *testing.T) {
+	manager, err := Open(t.TempDir(), config.Blocklists{Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	summary := manager.Summary()
+	if len(summary.Sources) != 1 || summary.Sources[0].ID != "firehol_level1" {
+		t.Fatalf("sources = %#v, want the configured source summary", summary.Sources)
+	}
+	if summary.TotalRules != 0 || summary.Sources[0].RuleCount != 0 {
+		t.Fatalf("empty-feed rule counts = %#v, want zero", summary)
+	}
+	encoded, err := json.Marshal(summary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(encoded, &fields); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), "entries") || fields["rules"] != nil {
+		t.Fatalf("summary exposed rule data: %s", encoded)
 	}
 }
 

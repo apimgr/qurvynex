@@ -2,11 +2,48 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/apimgr/shortner/src/backup"
 	"github.com/apimgr/shortner/src/svcmgr"
 )
+
+func TestResolveRestoreArchiveDefaultsToNewestFull(t *testing.T) {
+	dir := t.TempDir()
+	for _, date := range []string{"2026-12-11", "2026-12-12"} {
+		path := filepath.Join(dir, "shortner_backup_"+date+".tar.gz")
+		if err := os.WriteFile(path, []byte("archive"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	incremental := filepath.Join(dir, "shortner-daily.tar.gz")
+	if err := os.WriteFile(incremental, []byte("incremental"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, selectedDefault, err := resolveRestoreArchive(dir, "shortner", "")
+	if err != nil {
+		t.Fatalf("resolveRestoreArchive() error = %v", err)
+	}
+	want := filepath.Join(dir, "shortner_backup_2026-12-12.tar.gz")
+	if got != want || !selectedDefault {
+		t.Errorf("resolveRestoreArchive() = (%q, %v), want (%q, true)", got, selectedDefault, want)
+	}
+}
+
+func TestResolveRestoreArchiveRequiresFullBackupWhenDefaulting(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, backup.FileName("shortner", backup.KindDaily, time.Now(), false))
+	if err := os.WriteFile(path, []byte("incremental"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, selectedDefault, err := resolveRestoreArchive(dir, "shortner", ""); err == nil || !selectedDefault {
+		t.Errorf("resolveRestoreArchive() error/default = %v/%v, want error and true", err, selectedDefault)
+	}
+}
 
 type fakeRestoreService struct {
 	status svcmgr.Status

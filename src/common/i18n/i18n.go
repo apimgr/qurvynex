@@ -309,7 +309,7 @@ func TranslatePlural(lang, key string, count int) string {
 	form := pluralForm(lang, count)
 	if count == 0 && form != "zero" {
 		if v, ok := catalog[lang][key+".zero"]; ok && v != "" {
-			return strings.ReplaceAll(v, "{count}", fmt.Sprint(count))
+			return strings.ReplaceAll(v, "{count}", FormatInt(int64(count), lang))
 		}
 	}
 	value := ""
@@ -326,7 +326,7 @@ func TranslatePlural(lang, key string, count int) string {
 	if value == "" {
 		return key
 	}
-	return strings.ReplaceAll(value, "{count}", fmt.Sprint(count))
+	return strings.ReplaceAll(value, "{count}", FormatInt(int64(count), lang))
 }
 
 // pluralForm returns the CLDR cardinal category name ("zero", "one",
@@ -347,11 +347,4 @@ func pluralForm(lang string, count int) string {
 	default:
 		return "other"
 	}
-}
-
-// RawLocale returns the embedded JSON bytes for lang, exactly as shipped,
-// for the `/locales/{lang}.json` route the WebUI's JavaScript fetches. An
-// unsupported language returns the English file rather than an error.
-func RawLocale(lang string) ([]byte, error) {
-	return localeFS.ReadFile("locales/" + Resolve(lang) + ".json")
 }

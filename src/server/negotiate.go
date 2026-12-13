@@ -48,19 +48,9 @@ const (
 	clientJSON
 )
 
-// detectClientType classifies req for frontend routes, per AI.md PART 16:
-// a ".json"/".txt" path suffix or explicit Accept header wins outright;
-// otherwise a recognized non-interactive HTTP client (curl/wget/etc.) gets
-// text; a browser (anything else, including an
-// Accept header containing "text/html") gets HTML.
+// detectClientType classifies frontend requests by explicit Accept preference,
+// companion CLI, text browser, HTTP tool and browser fallback, per AI.md PART 16.
 func detectClientType(req *http.Request) clientType {
-	switch {
-	case strings.HasSuffix(originalRequestPath(req), ".json"):
-		return clientJSON
-	case strings.HasSuffix(originalRequestPath(req), ".txt"):
-		return clientText
-	}
-
 	accept := req.Header.Get("Accept")
 	switch {
 	case httputil.AcceptsExplicit(accept, "application/json"):

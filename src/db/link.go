@@ -282,17 +282,51 @@ func ListLinks(ctx context.Context, sqlDB Handle, limit, offset int) (links []Li
 // ListLinksExcludingIDs returns the public page and count after excluding
 // operator-restricted immutable link IDs.
 func ListLinksExcludingIDs(ctx context.Context, sqlDB Handle, limit, offset int, excluded []int64) (links []Link, total int64, resultErr error) {
+	return ListLinksFilteredExcludingIDs(ctx, sqlDB, limit, offset, excluded, "", "", "newest")
+}
+
+// ListLinksFilteredExcludingIDs returns a public filtered page and its total,
+// using only link fields and the existing expiration state.
+func ListLinksFilteredExcludingIDs(ctx context.Context, sqlDB Handle, limit, offset int, excluded []int64, query, expiry, sortBy string) (links []Link, total int64, resultErr error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	where := ""
-	args := make([]any, 0, len(excluded)+2)
+	conditions := make([]string, 0, 3)
+	args := make([]any, 0, len(excluded)+5)
 	if len(excluded) > 0 {
 		marks := make([]string, len(excluded))
 		for index, id := range excluded {
 			marks[index] = "?"
 			args = append(args, id)
 		}
-		where = " WHERE id NOT IN (" + strings.Join(marks, ",") + ")"
+		conditions = append(conditions, "id NOT IN ("+strings.Join(marks, ",")+")")
+	}
+	if query != "" {
+		conditions = append(conditions, "(instr(lower(short_code), lower(?)) > 0 OR instr(lower(destination_url), lower(?)) > 0)")
+		args = append(args, query, query)
+	}
+	now := time.Now().UTC().Unix()
+	switch expiry {
+	case "active":
+		conditions = append(conditions, "(expires_at IS NULL OR expires_at > ?)")
+		args = append(args, now)
+	case "expired":
+		conditions = append(conditions, "(expires_at IS NOT NULL AND expires_at <= ?)")
+		args = append(args, now)
+	case "never":
+		conditions = append(conditions, "expires_at IS NULL")
+	}
+	where := ""
+	if len(conditions) > 0 {
+		where = " WHERE " + strings.Join(conditions, " AND ")
+	}
+	orderBy := "created_at DESC, id DESC"
+	switch sortBy {
+	case "oldest":
+		orderBy = "created_at ASC, id ASC"
+	case "clicks":
+		orderBy = "click_count DESC, created_at DESC, id DESC"
+	case "slug":
+		orderBy = "short_code ASC, id ASC"
 	}
 
 	if err := sqlDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM links`+where, args...).Scan(&total); err != nil {
@@ -302,7 +336,7 @@ func ListLinksExcludingIDs(ctx context.Context, sqlDB Handle, limit, offset int,
 	args = append(args, limit, offset)
 	rows, err := sqlDB.QueryContext(ctx,
 		`SELECT id, short_code, destination_url, created_at, expires_at, click_count, owner_id
-		 FROM links`+where+` ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`, args...)
+		 FROM links`+where+` ORDER BY `+orderBy+` LIMIT ? OFFSET ?`, args...)
 	if err != nil {
 		return nil, 0, HandleQueryError(err)
 	}

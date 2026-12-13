@@ -13,6 +13,7 @@ import (
 	"mime/multipart"
 	"mime/quotedprintable"
 	"net"
+	"net/mail"
 	"net/netip"
 	"net/smtp"
 	"net/textproto"
@@ -173,11 +174,20 @@ func smtpSend(cfg config.SMTP, msg Message) (resultErr error) {
 	if err := authenticate(client, cfg, strings.TrimSpace(cfg.Host)); err != nil {
 		return fmt.Errorf("notify: smtp auth %s: %w", cfg.Host, err)
 	}
-	recipients := sanitizeAll(msg.To)
+	recipients := append([]string(nil), msg.To...)
 	if len(recipients) == 0 {
 		return errors.New("notify: no valid SMTP recipients")
 	}
 	for _, recipient := range recipients {
+		if _, err := parseMailbox(recipient); err != nil {
+			return fmt.Errorf("notify: invalid SMTP recipient")
+		}
+		individual := msg
+		individual.To = []string{recipient}
+		message, err := BuildMessage(individual, time.Now())
+		if err != nil {
+			return fmt.Errorf("notify: build message: %w", err)
+		}
 		if err := client.Mail(msg.FromEmail); err != nil {
 			return fmt.Errorf("notify: smtp MAIL FROM: %w", err)
 		}
@@ -187,12 +197,6 @@ func smtpSend(cfg config.SMTP, msg Message) (resultErr error) {
 		w, err := client.Data()
 		if err != nil {
 			return fmt.Errorf("notify: smtp DATA: %w", err)
-		}
-		individual := msg
-		individual.To = []string{recipient}
-		message, err := BuildMessage(individual, time.Now())
-		if err != nil {
-			return errors.Join(fmt.Errorf("notify: build message: %w", err), w.Close())
 		}
 		if _, err := w.Write(message); err != nil {
 			return errors.Join(fmt.Errorf("notify: smtp write: %w", err), w.Close())
@@ -208,35 +212,115 @@ func smtpSend(cfg config.SMTP, msg Message) (resultErr error) {
 	return nil
 }
 
-// BuildMessage renders msg as an RFC 5322 message. Every header value is
-// stripped of CR and LF first: subject and body text originate in
-// operator templates and in event data (a task name, an error string, a
-// researcher's own input), so header injection is blocked at the one place
-// headers are assembled.
+// BuildMessage renders one RFC 5322 message and rejects unsafe header input.
 func BuildMessage(msg Message, now time.Time) ([]byte, error) {
-	recipients := sanitizeAll(msg.To)
+	if strings.TrimSpace(msg.Subject) == "" {
+		return nil, errors.New("notify: email subject cannot be empty")
+	}
+	if msg.Body == "" {
+		return nil, errors.New("notify: plain-text email body cannot be empty")
+	}
+	for name, value := range map[string]string{
+		"From name":    msg.FromName,
+		"From address": msg.FromEmail,
+		"Reply-To":     msg.ReplyTo,
+		"Subject":      msg.Subject,
+	} {
+		if strings.ContainsAny(value, "\r\n\x00") {
+			return nil, fmt.Errorf("notify: %s contains a forbidden control character", name)
+		}
+	}
+	from, err := parseMailbox(msg.FromEmail)
+	if err != nil {
+		return nil, errors.New("notify: invalid sender address")
+	}
+	if msg.ReplyTo != "" {
+		if _, err := parseMailbox(msg.ReplyTo); err != nil {
+			return nil, errors.New("notify: invalid Reply-To address")
+		}
+	}
+	recipients := msg.To
 	if len(recipients) != 1 {
 		return nil, fmt.Errorf("notify: each message must have exactly one recipient")
+	}
+	if strings.ContainsAny(recipients[0], "\r\n\x00") {
+		return nil, errors.New("notify: recipient contains a forbidden control character")
+	}
+	if _, err := parseMailbox(recipients[0]); err != nil {
+		return nil, errors.New("notify: invalid recipient address")
+	}
+	messageID, err := newMessageID(from.Address)
+	if err != nil {
+		return nil, err
 	}
 	body, contentType, err := buildBody(msg.Body, msg.Attachments)
 	if err != nil {
 		return nil, err
 	}
 	var b strings.Builder
-	b.WriteString("From: " + formatAddress(msg.FromName, msg.FromEmail) + "\r\n")
-	b.WriteString("To: " + recipients[0] + "\r\n")
-	if rt := headerSafe(msg.ReplyTo); rt != "" {
-		b.WriteString("Reply-To: " + rt + "\r\n")
+	for _, header := range []struct{ name, value string }{
+		{"From", formatAddress(msg.FromName, msg.FromEmail)},
+		{"To", recipients[0]},
+	} {
+		line, err := foldHeader(header.name, header.value)
+		if err != nil {
+			return nil, err
+		}
+		b.WriteString(line)
 	}
-	b.WriteString("Subject: " + encodeHeader(headerSafe(msg.Subject)) + "\r\n")
-	b.WriteString("Date: " + now.Format(time.RFC1123Z) + "\r\n")
-	b.WriteString("Message-ID: " + messageID(msg.FromEmail) + "\r\n")
-	b.WriteString("MIME-Version: 1.0\r\n")
-	b.WriteString("Content-Type: " + contentType + "\r\n")
-	b.WriteString("Auto-Submitted: auto-generated\r\n")
+	if msg.ReplyTo != "" {
+		line, err := foldHeader("Reply-To", msg.ReplyTo)
+		if err != nil {
+			return nil, err
+		}
+		b.WriteString(line)
+	}
+	for _, header := range []struct{ name, value string }{
+		{"Subject", encodeHeader(msg.Subject)},
+		{"Date", now.Format(time.RFC1123Z)},
+		{"Message-ID", messageID},
+		{"MIME-Version", "1.0"},
+		{"Content-Type", contentType},
+		{"Auto-Submitted", "auto-generated"},
+	} {
+		line, err := foldHeader(header.name, header.value)
+		if err != nil {
+			return nil, err
+		}
+		b.WriteString(line)
+	}
 	b.WriteString("\r\n")
 	b.WriteString(dotStuff(string(body)))
 	return []byte(b.String()), nil
+}
+
+func parseMailbox(value string) (*mail.Address, error) {
+	address, err := mail.ParseAddress(value)
+	if err != nil || address.Address != value {
+		return nil, errors.New("invalid addr-spec")
+	}
+	return address, nil
+}
+
+func foldHeader(name, value string) (string, error) {
+	prefix := name + ": "
+	var result strings.Builder
+	line := prefix + value
+	for len(line) > 78 {
+		cut := strings.LastIndex(line[:79], " ")
+		if cut <= len(prefix) {
+			break
+		}
+		result.WriteString(line[:cut])
+		result.WriteString("\r\n ")
+		line = line[cut+1:]
+	}
+	if len(line) > 998 {
+		return "", fmt.Errorf("notify: %s header exceeds 998 octets", name)
+	}
+	result.WriteString(line)
+	result.WriteString("\r\n")
+	return result.String(), nil
 }
 
 func buildBody(body string, attachments []Attachment) ([]byte, string, error) {
@@ -286,7 +370,7 @@ func writeAlternatives(writer *multipart.Writer, body string) error {
 	if err := writeQuotedPrintable(writer, "text/plain; charset=UTF-8", plain); err != nil {
 		return err
 	}
-	htmlBody := "<!doctype html><html><body><pre style=\"white-space: pre-wrap; font-family: inherit\">" + html.EscapeString(plain) + "</pre></body></html>"
+	htmlBody := "<!doctype html><html><body><pre>" + html.EscapeString(plain) + "</pre></body></html>"
 	return writeQuotedPrintable(writer, "text/html; charset=UTF-8", htmlBody)
 }
 
@@ -359,17 +443,6 @@ func headerSafe(v string) string {
 	return strings.TrimSpace(v)
 }
 
-// sanitizeAll applies headerSafe to every element.
-func sanitizeAll(in []string) []string {
-	out := make([]string, 0, len(in))
-	for _, v := range in {
-		if s := headerSafe(v); s != "" {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
 // normalizeNewlines converts the body to CRLF line endings, as the DATA
 // command requires.
 func normalizeNewlines(body string) string {
@@ -386,23 +459,15 @@ func dotStuff(body string) string {
 	return strings.ReplaceAll(body, "\r\n.", "\r\n..")
 }
 
-// messageID returns a unique Message-ID whose domain half comes from the
-// sender address, so the header always matches the envelope domain.
-func messageID(from string) string {
+// newMessageID returns a random Message-ID using the sender's domain.
+func newMessageID(from string) (string, error) {
 	var buf [12]byte
 	if _, err := rand.Read(buf[:]); err != nil {
-		// A failed CSPRNG read must not drop the notification; the
-		// timestamp alone still yields a usable, unique-enough id.
-		return "<" + strconv.FormatInt(time.Now().UnixNano(), 36) + "@" + messageIDDomain(from) + ">"
+		return "", fmt.Errorf("notify: generate Message-ID: %w", err)
 	}
-	return "<" + hex.EncodeToString(buf[:]) + "@" + messageIDDomain(from) + ">"
-}
-
-// messageIDDomain extracts the domain from an address, falling back to
-// "localhost" when there is none to extract.
-func messageIDDomain(from string) string {
-	if at := strings.LastIndex(from, "@"); at >= 0 && at < len(from)-1 {
-		return headerSafe(from[at+1:])
+	_, domain, ok := strings.Cut(from, "@")
+	if !ok || domain == "" {
+		return "", errors.New("notify: sender address has no Message-ID domain")
 	}
-	return "localhost"
+	return "<" + hex.EncodeToString(buf[:]) + "@" + domain + ">", nil
 }

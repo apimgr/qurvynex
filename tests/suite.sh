@@ -132,7 +132,7 @@ __start_server() {
     fi
     if ! kill -0 "$server_pid" 2>/dev/null; then
       printf 'server exited during startup; last log lines:\n' >&2
-      sed -E 's/(Operator token[^:]*: ).*/\1[REDACTED]/' "$log_file" | tail -n 40 >&2 || true
+      sed -E 's/((Admin|Operator) token[^:]*: ).*/\1xxxxx/I' "$log_file" | tail -n 40 >&2 || true
       id >&2
       stat -c 'mode=%a owner=%u:%g path=%n' "$root" "$root/config" "$root/data" "$root/logs" "$root/config/server.d" 2>&1 >&2 || true
       return 1
@@ -140,7 +140,7 @@ __start_server() {
     sleep 0.25
   done
   printf 'server did not become healthy within %ss; last log lines:\n' "$startup_wait" >&2
-  sed -E 's/(Operator token[^:]*: ).*/\1[REDACTED]/' "$log_file" | tail -n 40 >&2 || true
+  sed -E 's/((Admin|Operator) token[^:]*: ).*/\1xxxxx/I' "$log_file" | tail -n 40 >&2 || true
   printf 'health response: ' >&2
   curl -q -LSs --max-time 2 -i "$base_url/api/healthz" >&2 || true
   id >&2
@@ -193,9 +193,6 @@ server:
       requests: 10000
       window: 60
     global_burst: 100000
-  security:
-    abuse_detection:
-      enabled: false
   compliance:
     gdpr: true
   privacy:

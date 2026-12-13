@@ -74,15 +74,11 @@ jobs:
           fi
       - name: Set build info
         run: |
-          if [ -f release.txt ]; then
-            echo "VERSION=$(cat release.txt)" >> $GITEA_ENV
-          else
-            echo "VERSION=${GITEA_REF_NAME#v}" >> $GITEA_ENV
-          fi
-          echo "COMMIT_ID=$(git rev-parse --short HEAD)" >> $GITEA_ENV
+          echo "VERSION=${GITEA_REF_NAME#v}" >> "$GITEA_ENV"
+          echo "COMMIT_ID=$(git rev-parse --short=7 HEAD)" >> "$GITEA_ENV"
           BUILD_EPOCH=$(date -u +%s)
-          echo "BUILD_EPOCH=${BUILD_EPOCH}" >> $GITEA_ENV
-          echo "BUILD_DATE=$(date -u -d @${BUILD_EPOCH} +"%Y-%m-%dT%H:%M:%SZ")" >> $GITEA_ENV
+          echo "BUILD_EPOCH=${BUILD_EPOCH}" >> "$GITEA_ENV"
+          echo "BUILD_DATE=$(date -u -d @${BUILD_EPOCH} +"%Y-%m-%dT%H:%M:%SZ")" >> "$GITEA_ENV"
           # OFFICIAL_SITE (optional): site.txt wins; otherwise use repository secrets or leave empty
           # Never guess or assume - must be explicitly defined by user
           if [ -f site.txt ]; then
@@ -203,6 +199,19 @@ jobs:
           sha256sum $FILES > sha256.txt
           sha512sum $FILES > sha512.txt
 
+      - name: Generate release notes
+        run: |
+          # the change set since the previous stable tag, plus breaking changes from commit messages
+          git fetch --quiet --tags --unshallow 2>/dev/null || git fetch --quiet --tags
+          PREV="$(git describe --tags --abbrev=0 --match 'v[0-9]*' "${{ env.RELEASE_TAG }}^" 2>/dev/null || true)"
+          RANGE="${PREV:+$PREV..}${{ env.RELEASE_TAG }}"
+          {
+            echo "## Changes"
+            git log --no-merges --format='- %s (%h)' "$RANGE"
+            BREAKING="$(git log --no-merges --format='- %s (%h)' --grep='BREAKING CHANGE' "$RANGE")"
+            if [ -n "$BREAKING" ]; then echo; echo "## Breaking changes"; echo "$BREAKING"; fi
+          } > release-notes.md
+
       - name: Create Release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64  # v3.0.3
         with:
@@ -211,7 +220,7 @@ jobs:
           token: ${{ secrets.GITEA_TOKEN }}
           repository: ${{ gitea.repository }}
           server_url: ${{ gitea.server_url }}
-          generate_release_notes: true
+          body_path: release-notes.md
           make_latest: true
 
       - name: Remove upload-only release files

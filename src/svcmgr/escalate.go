@@ -12,6 +12,8 @@ import (
 	"runtime"
 	"strings"
 
+	"golang.org/x/term"
+
 	"github.com/apimgr/shortner/src/paths"
 )
 
@@ -44,7 +46,7 @@ func escalationChain(goos string) []EscalationMethod {
 	case "freebsd", "openbsd", "netbsd", "dragonfly":
 		return []EscalationMethod{MethodRoot, MethodDoas, MethodSudo, MethodSu}
 	default:
-		return []EscalationMethod{MethodRoot, MethodSudo, MethodSu, MethodPkexec, MethodDoas}
+		return []EscalationMethod{MethodRoot, MethodSudo, MethodDoas, MethodPkexec, MethodSu}
 	}
 }
 
@@ -64,25 +66,47 @@ func methodAvailable(method EscalationMethod) bool {
 	case MethodRoot, MethodAdministrator:
 		return IsElevated()
 	case MethodSudo:
-		return hasBinary("sudo") && (sudoNonInteractiveWorks() || inAdminLikeGroup())
+		if !hasBinary("sudo") {
+			return false
+		}
+		if runtime.GOOS == "darwin" {
+			return inNamedGroup("admin")
+		}
+		if runtime.GOOS == "freebsd" || runtime.GOOS == "openbsd" || runtime.GOOS == "netbsd" || runtime.GOOS == "dragonfly" {
+			return sudoNonInteractiveWorks()
+		}
+		return sudoNonInteractiveWorks() || inSudoGroup()
 	case MethodSu:
-		return hasBinary("su")
+		return false
 	case MethodPkexec:
-		return hasBinary("pkexec")
+		return runtime.GOOS == "linux" && hasBinary("pkexec") && graphicalSessionAvailable()
 	case MethodDoas:
-		// "if configured" — doas refuses to do anything without a rules
-		// file, so an unconfigured doas is not an escalation path.
-		return hasBinary("doas") && (fileExists("/etc/doas.conf") || fileExists("/usr/local/etc/doas.conf"))
+		return hasBinary("doas") && doasPermitsUser()
 	case MethodOsascript:
-		// The GUI authorization prompt needs a window server session.
-		return hasBinary("osascript") && os.Getenv("SSH_CONNECTION") == ""
+		return hasBinary("osascript") && os.Getenv("SSH_CONNECTION") == "" && term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
 	case MethodUAC:
-		return inAdminLikeGroup() && windowsInteractiveDesktop()
+		return windowsInteractiveDesktop()
 	case MethodRunas:
 		return hasBinary("runas") && windowsInteractiveConsole()
 	default:
 		return false
 	}
+}
+
+var doasPermitsUser = func() bool {
+	if exec.Command("doas", "-n", "true").Run() == nil {
+		return true
+	}
+	for _, config := range []string{"/etc/doas.conf", "/usr/local/etc/doas.conf"} {
+		if exec.Command("doas", "-C", config, "true").Run() == nil {
+			return true
+		}
+	}
+	return false
+}
+
+func graphicalSessionAvailable() bool {
+	return os.Getenv("SSH_CONNECTION") == "" && (os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "")
 }
 
 // AvailableEscalationMethods returns, in the PART 23 order for this OS,
@@ -115,13 +139,14 @@ var sudoNonInteractiveWorks = func() bool {
 	return exec.Command("sudo", "-n", "true").Run() == nil
 }
 
-// inAdminLikeGroup reports whether the current user belongs to a group
-// that grants administrator access (PART 5 "canEscalate"). On Windows the
-// check is delegated to the Administrators-group token lookup.
-var inAdminLikeGroup = func() bool {
-	if runtime.GOOS == "windows" {
-		return inWindowsAdminGroup()
+var inSudoGroup = func() bool {
+	if runtime.GOOS == "darwin" {
+		return inNamedGroup("admin")
 	}
+	return inNamedGroup("sudo", "wheel", "admin")
+}
+
+func inNamedGroup(names ...string) bool {
 	u, err := user.Current()
 	if err != nil {
 		return false
@@ -135,9 +160,10 @@ var inAdminLikeGroup = func() bool {
 		if err != nil || group == nil {
 			continue
 		}
-		switch group.Name {
-		case "sudo", "wheel", "admin", "root":
-			return true
+		for _, name := range names {
+			if group.Name == name {
+				return true
+			}
 		}
 	}
 	return false
@@ -167,6 +193,9 @@ func ExecElevated(args []string) error {
 		return execElevatedWindows(args, false)
 	}
 	methods := AvailableEscalationMethods()
+	if runtime.GOOS != "windows" && hasBinary("su") && term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd())) {
+		methods = append(methods, MethodSu)
+	}
 	if len(methods) == 0 {
 		return &NoEscalationError{Action: "This command"}
 	}
@@ -204,14 +233,17 @@ func ExecElevated(args []string) error {
 
 // ExecElevatedWithRunas re-executes on Windows through the command-line
 // fallback after the caller has obtained the user's explicit choice.
-func ExecElevatedWithRunas(args []string) error {
+func ExecElevatedWithRunas(args []string, account string) error {
 	if runtime.GOOS != "windows" {
 		return fmt.Errorf("service: runas fallback is only available on Windows")
 	}
 	if !windowsInteractiveConsole() || !hasBinary("runas") {
 		return fmt.Errorf("service: Windows runas fallback requires an interactive console")
 	}
-	return execElevatedWindows(args, true)
+	if strings.TrimSpace(account) == "" || strings.ContainsAny(account, "\r\n\x00") {
+		return fmt.Errorf("service: Windows runas requires a target account name")
+	}
+	return execElevatedWindows(args, true, account)
 }
 
 // elevationCommand builds the command line for one escalation method.
@@ -230,10 +262,53 @@ func elevationCommand(method EscalationMethod, exe string, args []string) (*exec
 			appleScriptString(shellQuote(append([]string{exe}, args...))))
 		return exec.Command("osascript", "-e", script), nil
 	case MethodRunas, MethodUAC:
-		return exec.Command("runas", "/user:Administrator", shellQuote(append([]string{exe}, args...))), nil
+		return nil, fmt.Errorf("service: runas requires an interactively entered target account")
 	default:
 		return nil, fmt.Errorf("service: %s is not a re-executable escalation method", method)
 	}
+}
+
+func runasCommand(account, exe string, args []string) (*exec.Cmd, error) {
+	account = strings.TrimSpace(account)
+	if account == "" || strings.ContainsAny(account, "\r\n\x00") {
+		return nil, fmt.Errorf("service: Windows runas requires a target account name")
+	}
+	return exec.Command("runas", "/user:"+account, windowsCommandLine(append([]string{exe}, args...))), nil
+}
+
+func windowsCommandLine(args []string) string {
+	quoted := make([]string, len(args))
+	for i, arg := range args {
+		quoted[i] = quoteWindowsArg(arg)
+	}
+	return strings.Join(quoted, " ")
+}
+
+func quoteWindowsArg(arg string) string {
+	if arg != "" && !strings.ContainsAny(arg, " \t\n\v\"") {
+		return arg
+	}
+	var b strings.Builder
+	b.WriteByte('"')
+	backslashes := 0
+	for _, r := range arg {
+		if r == '\\' {
+			backslashes++
+			continue
+		}
+		if r == '"' {
+			b.WriteString(strings.Repeat("\\", backslashes*2+1))
+			b.WriteRune(r)
+			backslashes = 0
+			continue
+		}
+		b.WriteString(strings.Repeat("\\", backslashes))
+		backslashes = 0
+		b.WriteRune(r)
+	}
+	b.WriteString(strings.Repeat("\\", backslashes*2))
+	b.WriteByte('"')
+	return b.String()
 }
 
 // shellQuote renders an argv as a single single-quoted shell command line.

@@ -3,9 +3,12 @@ package tui
 import (
 	"testing"
 
+	"github.com/apimgr/shortner/src/client/api"
 	"github.com/apimgr/shortner/src/common/display"
 	"github.com/apimgr/shortner/src/common/terminal"
 	"github.com/apimgr/shortner/src/common/theme"
+	"github.com/charmbracelet/bubbles/textinput"
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // allSizeModes lists every terminal.SizeMode, smallest to largest.
@@ -17,6 +20,33 @@ var allSizeModes = []terminal.SizeMode{
 	terminal.SizeModeWide,
 	terminal.SizeModeUltrawide,
 	terminal.SizeModeMassive,
+}
+
+func TestUpdateLinkKeyboardFlow(t *testing.T) {
+	m := model{
+		view:     viewList,
+		filtered: []api.Link{{ShortCode: "short"}},
+		input:    textinput.New(),
+		styles:   stylesForTheme("dark"),
+		lang:     "en",
+	}
+	updated, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
+	m = updated.(model)
+	if !m.editing || m.view != viewUpdate || m.editSlug != "short" {
+		t.Fatalf("edit state = %+v, want an edit form for short", m)
+	}
+	m.input.SetValue("https://example.com/new")
+	updated, _ = m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	m = updated.(model)
+	if !m.editing || m.editStage != 1 || m.editURL != "https://example.com/new" {
+		t.Fatalf("first field state = %+v, want expiration field next", m)
+	}
+	m.input.SetValue("2030-01-01T00:00:00Z")
+	updated, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	m = updated.(model)
+	if m.editing || !m.loading || cmd == nil {
+		t.Fatalf("submit state = %+v, command nil = %v", m, cmd == nil)
+	}
 }
 
 // TestGetLayoutConfigAllModes covers every SizeMode and spot-checks the

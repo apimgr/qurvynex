@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/user"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 )
 
@@ -135,15 +137,23 @@ func SetRuntimeOwnership(p Params, uid int) error {
 	if err := EnforcePrivatePaths(p); err != nil {
 		return err
 	}
+	account, err := user.LookupId(strconv.Itoa(uid))
+	if err != nil {
+		return fmt.Errorf("service: resolve service account group for uid %d: %w", uid, err)
+	}
+	gid, err := strconv.Atoi(account.Gid)
+	if err != nil || gid < 1 {
+		return fmt.Errorf("service: service account uid %d has invalid primary gid %q", uid, account.Gid)
+	}
 	for _, root := range runtimeRoots(p) {
 		if root == "" {
 			continue
 		}
-		if err := ownTree(root, uid, uid); err != nil {
+		if err := ownTree(root, uid, gid); err != nil {
 			return err
 		}
 	}
-	if err := ownPIDParent(p, uid); err != nil {
+	if err := ownPIDParent(p, uid, gid); err != nil {
 		return err
 	}
 	for _, path := range []string{filepath.Join(p.ConfigDir, "server.yml"), p.PIDFile} {
@@ -157,7 +167,7 @@ func SetRuntimeOwnership(p Params, uid int) error {
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("service: inspect runtime file %s: %w", path, err)
 		}
-		if err := os.Chown(path, uid, uid); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := os.Chown(path, uid, gid); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("service: set owner on %s: %w", path, err)
 		}
 	}
@@ -168,7 +178,7 @@ func SetRuntimeOwnership(p Params, uid int) error {
 // service account without recursively changing a caller-selected directory.
 // Parents inside managed runtime roots are already owned by that account.
 // Outside those roots, only an empty dedicated directory is safe to transfer.
-func ownPIDParent(p Params, uid int) error {
+func ownPIDParent(p Params, uid, gid int) error {
 	if p.PIDFile == "" {
 		return nil
 	}
@@ -198,7 +208,7 @@ func ownPIDParent(p Params, uid int) error {
 			return fmt.Errorf("service: refusing to change ownership of non-dedicated PID directory %s", parent)
 		}
 	}
-	if err := os.Chown(parent, uid, uid); err != nil {
+	if err := os.Chown(parent, uid, gid); err != nil {
 		return fmt.Errorf("service: set owner on PID directory %s: %w", parent, err)
 	}
 	if err := os.Chmod(parent, 0o755); err != nil {

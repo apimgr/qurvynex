@@ -113,7 +113,7 @@ func OpenAt(path, dbDir string, pool Pool, m *metrics.Metrics, authTokens ...str
 		if err != nil {
 			return nil, err
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
 		if err := EnsureSchema(ctx, store); err != nil {
 			_ = store.Close()
@@ -289,7 +289,7 @@ func openAndMigrateSQLite(path string, pool Pool, m *metrics.Metrics) (*Store, e
 		return nil, err
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	if err := EnsureSchema(ctx, store); err != nil {
 		_ = store.Close()
@@ -367,6 +367,15 @@ var createStatements = []string{
 		updated_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now'))
 	)`,
 	`CREATE INDEX IF NOT EXISTS idx_rate_limits_window ON rate_limits(window_start)`,
+	`CREATE TABLE IF NOT EXISTS ip_blocks (
+		ip TEXT PRIMARY KEY,
+		reason TEXT NOT NULL,
+		blocked_at INTEGER NOT NULL,
+		expires_at INTEGER NOT NULL,
+		offense_count INTEGER NOT NULL DEFAULT 1,
+		auto_blocked INTEGER NOT NULL DEFAULT 1
+	)`,
+	`CREATE INDEX IF NOT EXISTS idx_ip_blocks_expiry ON ip_blocks(expires_at)`,
 	`CREATE TABLE IF NOT EXISTS server_stats (
 		id INTEGER PRIMARY KEY CHECK (id = 1),
 		requests_total INTEGER NOT NULL DEFAULT 0
@@ -443,6 +452,14 @@ var createStatements = []string{
 		key        TEXT PRIMARY KEY,
 		value      TEXT NOT NULL,
 		updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+	)`,
+	`CREATE TABLE IF NOT EXISTS update_check_state (
+		id TEXT PRIMARY KEY CHECK (id = 'server'),
+		channel TEXT NOT NULL,
+		current_version TEXT NOT NULL,
+		latest_version TEXT NOT NULL,
+		available INTEGER NOT NULL CHECK (available IN (0, 1)),
+		checked_at INTEGER NOT NULL
 	)`,
 	`CREATE TABLE IF NOT EXISTS captcha_challenges (
 		id VARCHAR(32) PRIMARY KEY,
@@ -606,18 +623,29 @@ func markSchemaMigrationDegraded(statement string, err error) {
 // EnsureSchema creates tables and applies schema updates. Safe to run on
 // every startup (idempotent), per AI.md PART 10 "EnsureSchema".
 func EnsureSchema(ctx context.Context, sqlDB Handle) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
 	if err := migrateLegacyOwnerSchema(ctx, sqlDB); err != nil {
 		markSchemaMigrationDegraded("legacy owner schema", err)
+	}
+	if err := migrateCanonicalSchedulerColumns(ctx, sqlDB); err != nil {
+		markSchemaMigrationDegraded("canonical scheduler columns", err)
 	}
 	for _, stmt := range createStatements {
 		if _, err := sqlDB.ExecContext(ctx, stmt); err != nil {
 			markSchemaMigrationDegraded(stmt, err)
 		}
 	}
+	if _, err := sqlDB.ExecContext(ctx, `INSERT OR IGNORE INTO owners(id) VALUES ('system')`); err != nil {
+		markSchemaMigrationDegraded("create system owner", err)
+	}
 	if err := ensureTokenPublicIDs(ctx, sqlDB); err != nil {
 		markSchemaMigrationDegraded("ensure token public IDs", err)
 	}
 	for _, stmt := range schemaUpdates {
+		if table, column, ok := schemaAddColumn(stmt); ok && columnExists(ctx, sqlDB, table, column) {
+			continue
+		}
 		if _, err := sqlDB.ExecContext(ctx, stmt); err != nil && !isColumnExistsError(err) {
 			markSchemaMigrationDegraded(stmt, err)
 		}
@@ -641,6 +669,66 @@ func EnsureSchema(ctx context.Context, sqlDB Handle) error {
 	return nil
 }
 
+func schemaAddColumn(statement string) (table, column string, ok bool) {
+	fields := strings.Fields(statement)
+	if len(fields) < 6 || !strings.EqualFold(fields[0], "ALTER") || !strings.EqualFold(fields[1], "TABLE") || !strings.EqualFold(fields[3], "ADD") || !strings.EqualFold(fields[4], "COLUMN") {
+		return "", "", false
+	}
+	return fields[2], fields[5], true
+}
+
+// migrateCanonicalSchedulerColumns adopts only the scheduler column names
+// that AI.md defines as canonical. Existing key types remain untouched.
+func migrateCanonicalSchedulerColumns(ctx context.Context, handle Handle) error {
+	return withMigrationTransaction(ctx, handle, func(tx *sql.Tx) error {
+		for _, table := range []string{"scheduler_tasks", "scheduler_history"} {
+			if !tableExistsTx(ctx, tx, table) {
+				continue
+			}
+			var renames [][2]string
+			switch table {
+			case "scheduler_tasks":
+				renames = [][2]string{{"task_id", "id"}, {"task_name", "name"}}
+			case "scheduler_history":
+				renames = [][2]string{{"ran_at", "started_at"}}
+			}
+			for _, rename := range renames {
+				oldExists := columnExistsTx(ctx, tx, table, rename[0])
+				newExists := columnExistsTx(ctx, tx, table, rename[1])
+				if oldExists && newExists {
+					return fmt.Errorf("db: %s has both legacy column %s and canonical column %s", table, rename[0], rename[1])
+				}
+				if oldExists {
+					statement := fmt.Sprintf("ALTER TABLE %s RENAME COLUMN %s TO %s", table, rename[0], rename[1])
+					if _, err := tx.ExecContext(ctx, statement); err != nil {
+						return fmt.Errorf("db: rename %s.%s to %s: %w", table, rename[0], rename[1], err)
+					}
+				}
+			}
+			missing := []struct{ name, declaration string }{}
+			if table == "scheduler_tasks" {
+				missing = append(missing, struct{ name, declaration string }{"locked_by", "TEXT"}, struct{ name, declaration string }{"locked_at", "INTEGER"})
+			} else {
+				missing = append(missing, struct{ name, declaration string }{"finished_at", "INTEGER"})
+			}
+			for _, column := range missing {
+				if !columnExistsTx(ctx, tx, table, column.name) {
+					if _, err := tx.ExecContext(ctx, fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s %s", table, column.name, column.declaration)); err != nil {
+						return fmt.Errorf("db: add %s.%s: %w", table, column.name, err)
+					}
+				}
+			}
+		}
+		return nil
+	})
+}
+
+func tableExistsTx(ctx context.Context, tx *sql.Tx, table string) bool {
+	var count int
+	err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?`, table).Scan(&count)
+	return err == nil && count > 0
+}
+
 func checkPostMigrationSchema(ctx context.Context, handle Handle) {
 	if err := postMigrationSchemaCheck(ctx, handle); err != nil {
 		markSchemaMigrationDegraded("post-migration schema check", err)
@@ -656,7 +744,7 @@ func checkPostMigrationSchema(ctx context.Context, handle Handle) {
 // validation window as one schema transaction. A malformed legacy timestamp
 // aborts the transaction so startup can enter maintenance without guessing.
 func migrateSecurityReportIDWindow(ctx context.Context, sqlDB Handle) error {
-	return WithTransaction(ctx, sqlDB, func(tx *sql.Tx) error {
+	return withMigrationTransaction(ctx, sqlDB, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `PRAGMA table_info(security_reports)`)
 		if err != nil {
 			return fmt.Errorf("db: inspect security report window schema: %w", err)
@@ -880,7 +968,7 @@ func migrateLegacySecurityReportBodies(ctx context.Context, sqlDB Handle) error 
 	return nil
 }
 
-func migrateLegacyOwnerSchema(ctx context.Context, sqlDB Handle) (resultErr error) {
+func migrateLegacyOwnerSchema(ctx context.Context, sqlDB Handle) error {
 	if _, err := sqlDB.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS owners (
 		id TEXT PRIMARY KEY,
 		created_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),
@@ -902,31 +990,9 @@ func migrateLegacyOwnerSchema(ctx context.Context, sqlDB Handle) (resultErr erro
 		}
 		return backfillLinkOwners(ctx, sqlDB)
 	}
-	if store, ok := sqlDB.(*Store); ok {
-		return store.Write(ctx, func(tx *sql.Tx) error {
-			return migrateLegacyTokenSchema(ctx, tx)
-		})
-	}
-	beginner, ok := sqlDB.(transactionBeginner)
-	if !ok {
-		return fmt.Errorf("db: handle does not support transactions")
-	}
-	tx, err := beginner.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("db: begin owner migration: %w", err)
-	}
-	defer func() {
-		if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
-			resultErr = errors.Join(resultErr, fmt.Errorf("db: roll back owner migration: %w", err))
-		}
-	}()
-	if err := migrateLegacyTokenSchema(ctx, tx); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("db: commit owner migration: %w", err)
-	}
-	return nil
+	return withMigrationTransaction(ctx, sqlDB, func(tx *sql.Tx) error {
+		return migrateLegacyTokenSchema(ctx, tx)
+	})
 }
 
 func migrateLegacyTokenSchema(ctx context.Context, tx *sql.Tx) error {
@@ -1156,6 +1222,29 @@ func WithTransaction(ctx context.Context, sqlDB Handle, fn func(*sql.Tx) error) 
 
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("db: commit transaction: %w", err)
+	}
+	return nil
+}
+
+func withMigrationTransaction(parent context.Context, sqlDB Handle, fn func(*sql.Tx) error) error {
+	ctx, cancel := context.WithTimeout(parent, 5*time.Minute)
+	defer cancel()
+	if store, ok := sqlDB.(*Store); ok {
+		return store.writeWithTimeout(ctx, 5*time.Minute, fn)
+	}
+	beginner, ok := sqlDB.(transactionBeginner)
+	if !ok {
+		return fmt.Errorf("db: handle does not support migration transactions")
+	}
+	tx, err := beginner.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("db: begin schema migration: %w", err)
+	}
+	if err := fn(tx); err != nil {
+		return errors.Join(err, tx.Rollback())
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("db: commit schema migration: %w", err)
 	}
 	return nil
 }

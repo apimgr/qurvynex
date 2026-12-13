@@ -142,7 +142,9 @@ func (p *Printer) PrintLink(link *api.Link) error {
 	case "csv":
 		return p.writeCSV(linkHeaders, [][]string{linkRow(*link, p.lang)})
 	case "plain":
-		_, err := fmt.Fprintln(p.out, strings.Join(linkRow(*link, p.lang), "\t"))
+		row := linkRow(*link, p.lang)
+		row[2] = i18n.FormatInt(link.ClickCount, p.lang)
+		_, err := fmt.Fprintln(p.out, strings.Join(row, "\t"))
 		p.recordWrite(err)
 		return err
 	default:
@@ -150,7 +152,7 @@ func (p *Printer) PrintLink(link *api.Link) error {
 			{i18n.Translate(p.lang, "client.table.short_code"), link.ShortCode},
 			{i18n.Translate(p.lang, "client.table.short_url"), link.ShortURL},
 			{i18n.Translate(p.lang, "client.table.destination"), link.DestinationURL},
-			{i18n.Translate(p.lang, "client.table.clicks"), strconv.FormatInt(link.ClickCount, 10)},
+			{i18n.Translate(p.lang, "client.table.clicks"), i18n.FormatInt(link.ClickCount, p.lang)},
 			{i18n.Translate(p.lang, "client.table.created"), link.CreatedAt},
 			{i18n.Translate(p.lang, "client.table.expires"), linkRow(*link, p.lang)[4]},
 		})
@@ -220,7 +222,11 @@ func (p *Printer) PrintLinks(list *api.LinkList) error {
 
 	rows := make([][]string, 0, len(list.Data))
 	for _, link := range list.Data {
-		rows = append(rows, linkRow(link, p.lang))
+		row := linkRow(link, p.lang)
+		if p.format != "csv" {
+			row[2] = i18n.FormatInt(link.ClickCount, p.lang)
+		}
+		rows = append(rows, row)
 	}
 
 	switch p.format {
@@ -244,7 +250,11 @@ func (p *Printer) PrintLinks(list *api.LinkList) error {
 		}
 		if !p.quiet {
 			p.Message("")
-			p.Message(i18n.Translate(p.lang, "client.table.pagination"), list.Pagination.Page, list.Pagination.Pages, list.Pagination.Total)
+			p.Message("%s", i18n.TranslateFormat(p.lang, "client.table.pagination", map[string]string{
+				"page":  i18n.FormatInt(int64(list.Pagination.Page), p.lang),
+				"pages": i18n.FormatInt(int64(list.Pagination.Pages), p.lang),
+				"total": i18n.FormatInt(int64(list.Pagination.Total), p.lang),
+			}))
 		}
 		return p.outputError()
 	}
@@ -264,11 +274,11 @@ func (p *Printer) PrintStats(stats *api.Stats) error {
 		}
 		return p.writeCSV([]string{"DATE", "CLICKS"}, rows)
 	case "plain":
-		if _, err := fmt.Fprintf(p.out, "%s\t%d\n", stats.ShortCode, stats.TotalClicks); err != nil {
+		if _, err := fmt.Fprintf(p.out, "%s\t%s\n", stats.ShortCode, i18n.FormatInt(stats.TotalClicks, p.lang)); err != nil {
 			return err
 		}
 		for _, point := range stats.TimeSeries {
-			if _, err := fmt.Fprintf(p.out, "%s\t%d\n", point.Date, point.Count); err != nil {
+			if _, err := fmt.Fprintf(p.out, "%s\t%s\n", point.Date, i18n.FormatInt(int64(point.Count), p.lang)); err != nil {
 				return err
 			}
 		}
@@ -276,7 +286,7 @@ func (p *Printer) PrintStats(stats *api.Stats) error {
 	default:
 		if err := p.writeKeyValue([][2]string{
 			{i18n.Translate(p.lang, "client.table.short_code"), stats.ShortCode},
-			{i18n.Translate(p.lang, "client.table.total_clicks"), strconv.FormatInt(stats.TotalClicks, 10)},
+			{i18n.Translate(p.lang, "client.table.total_clicks"), i18n.FormatInt(stats.TotalClicks, p.lang)},
 		}); err != nil {
 			return err
 		}
@@ -284,7 +294,7 @@ func (p *Printer) PrintStats(stats *api.Stats) error {
 			p.Message("")
 			rows := make([][]string, 0, len(stats.TimeSeries))
 			for _, point := range stats.TimeSeries {
-				rows = append(rows, []string{point.Date, strconv.Itoa(point.Count)})
+				rows = append(rows, []string{point.Date, i18n.FormatInt(int64(point.Count), p.lang)})
 			}
 			if err := p.writeTable([]string{"DATE", "CLICKS"}, rows); err != nil {
 				return err
@@ -294,7 +304,7 @@ func (p *Printer) PrintStats(stats *api.Stats) error {
 			p.Message("")
 			rows := make([][]string, 0, len(stats.Referrers))
 			for referrer, count := range stats.Referrers {
-				rows = append(rows, []string{referrer, strconv.Itoa(count)})
+				rows = append(rows, []string{referrer, i18n.FormatInt(int64(count), p.lang)})
 			}
 			sortRows(rows)
 			if err := p.writeTable([]string{"REFERRER", "CLICKS"}, rows); err != nil {

@@ -246,6 +246,8 @@ func TestCollectBusinessMetrics(t *testing.T) {
 		{"links created 24h", testutil.ToFloat64(m.LinksCreated24h), 1},
 		{"links clicked 24h", testutil.ToFloat64(m.LinksClicked24h), 1},
 		{"API tokens active", testutil.ToFloat64(m.APITokensActive), 2},
+		{"active primary owner tokens", testutil.ToFloat64(m.OwnerTokensActive.WithLabelValues("primary")), 1},
+		{"active linked owner tokens", testutil.ToFloat64(m.OwnerTokensActive.WithLabelValues("linked")), 1},
 	} {
 		if check.got != check.want {
 			t.Errorf("%s = %v, want %v", check.name, check.got, check.want)

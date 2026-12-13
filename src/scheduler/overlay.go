@@ -24,15 +24,14 @@ type OverlayHealth interface {
 	Restart() error
 }
 
-// torHealthTask probes the hidden service and restarts it when it stopped
-// answering. Tor has no opt-out toggle (AI.md PART 31.1) — a host with no
-// tor binary simply reports not-enabled, which is a skip, not a failure.
+// torHealthTask probes the enabled hidden service and restarts it when it
+// stopped answering. A disabled service or a missing provider is a skip.
 func torHealthTask(deps Deps) TaskFunc {
 	return overlayHealthTask(deps.Tor, "tor_health")
 }
 
-// i2pHealthTask probes the eepsite. I2P is opt-in (AI.md PART 31.2), so a
-// disabled manager skips without ever touching a provider.
+// i2pHealthTask probes the eepsite. A disabled manager skips without ever
+// touching a provider; startup resolves its environment-dependent default.
 func i2pHealthTask(deps Deps) TaskFunc {
 	return overlayHealthTask(deps.I2P, "i2p_health")
 }
@@ -43,6 +42,9 @@ func i2pHealthTask(deps Deps) TaskFunc {
 func overlayHealthTask(manager OverlayHealth, taskID string) TaskFunc {
 	return func(ctx context.Context) error {
 		if manager == nil || !manager.Enabled() {
+			return nil
+		}
+		if state, ok := manager.(interface{ State() string }); ok && state.State() == "no_provider" {
 			return nil
 		}
 		if manager.Running() && manager.Healthy() {

@@ -173,12 +173,13 @@ func TestIsHTTPTool(t *testing.T) {
 
 func TestDetectClientType(t *testing.T) {
 	tests := []struct {
-		name, accept, userAgent string
-		want                    clientType
+		name, accept, userAgent, path string
+		want                          clientType
 	}{
 		{name: "explicit JSON", accept: "application/json", userAgent: "Mozilla/5.0", want: clientJSON},
 		{name: "explicit HTML overrides tool", accept: "text/html", userAgent: "curl/8.0", want: clientHTML},
 		{name: "explicit text", accept: "text/plain", userAgent: "Mozilla/5.0", want: clientText},
+		{name: "explicit Accept overrides suffix", path: "/resource.json", accept: "text/html", userAgent: "Mozilla/5.0", want: clientHTML},
 		{name: "jsonp is not explicit JSON", accept: "application/jsonp", userAgent: "Mozilla/5.0", want: clientHTML},
 		{name: "zero-quality JSON is absent", accept: "application/json;q=0", userAgent: "Mozilla/5.0", want: clientHTML},
 		{name: "text suffix is not explicit JSON", accept: "application/json-seq", userAgent: "Mozilla/5.0", want: clientHTML},
@@ -190,7 +191,11 @@ func TestDetectClientType(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			path := tt.path
+			if path == "" {
+				path = "/"
+			}
+			req := httptest.NewRequest(http.MethodGet, path, nil)
 			req.Header.Set("User-Agent", tt.userAgent)
 			if tt.accept != "" {
 				req.Header.Set("Accept", tt.accept)

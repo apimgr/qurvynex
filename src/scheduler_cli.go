@@ -10,12 +10,13 @@ import (
 	"os"
 	"time"
 
+	"github.com/apimgr/shortner/src/config"
 	"github.com/apimgr/shortner/src/scheduler"
 )
 
 // runSchedulerCLI dispatches --maintenance scheduler COMMAND [ID] against sched and
 // returns the process exit code.
-func runSchedulerCLI(binaryName string, sched *scheduler.Scheduler, command, arg string) int {
+func runSchedulerCLI(binaryName string, sched *scheduler.Scheduler, cfg *config.Config, configPath, command, arg string) int {
 	switch command {
 	case "", "help", "--help", "-h":
 		fmt.Println(cliTF("cli.scheduler.help", map[string]string{"binary_name": binaryName}))
@@ -32,9 +33,9 @@ func runSchedulerCLI(binaryName string, sched *scheduler.Scheduler, command, arg
 	case "run":
 		return schedulerRun(ctx, binaryName, sched, arg)
 	case "enable":
-		return schedulerSetEnabled(ctx, binaryName, sched, arg, true)
+		return schedulerSetEnabled(ctx, binaryName, sched, cfg, configPath, arg, true)
 	case "disable":
-		return schedulerSetEnabled(ctx, binaryName, sched, arg, false)
+		return schedulerSetEnabled(ctx, binaryName, sched, cfg, configPath, arg, false)
 	case "history":
 		return schedulerHistory(ctx, binaryName, sched, arg)
 	default:
@@ -138,12 +139,33 @@ func schedulerRun(ctx context.Context, binaryName string, sched *scheduler.Sched
 	return 0
 }
 
-func schedulerSetEnabled(ctx context.Context, binaryName string, sched *scheduler.Scheduler, id string, enabled bool) int {
+func schedulerSetEnabled(ctx context.Context, binaryName string, sched *scheduler.Scheduler, cfg *config.Config, configPath, id string, enabled bool) int {
 	if id == "" {
 		fmt.Fprintln(os.Stderr, cliTF("cli.scheduler.id_required", map[string]string{"binary_name": binaryName, "command": "enable/disable"}))
 		return 2
 	}
+	if cfg == nil {
+		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": "scheduler configuration is unavailable"}))
+		return 1
+	}
+	setting, ok := cfg.Server.Scheduler.Tasks[id]
+	if !ok {
+		fmt.Fprintln(os.Stderr, cliTF("cli.scheduler.unknown_task", map[string]string{"binary_name": binaryName, "task_id": id}))
+		return 1
+	}
 	if err := sched.SetEnabled(ctx, id, enabled); err != nil {
+		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
+		return 1
+	}
+	previous := setting.Enabled
+	setting.Enabled = enabled
+	cfg.Server.Scheduler.Tasks[id] = setting
+	if err := config.Save(configPath, cfg); err != nil {
+		setting.Enabled = previous
+		cfg.Server.Scheduler.Tasks[id] = setting
+		if rollbackErr := sched.SetEnabled(ctx, id, previous); rollbackErr != nil {
+			err = fmt.Errorf("%w; restoring scheduler state: %v", err, rollbackErr)
+		}
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 		return 1
 	}

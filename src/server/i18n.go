@@ -25,7 +25,7 @@ func (d *deps) languageMiddleware(next http.Handler) http.Handler {
 		cfg := d.i18n
 		lang := cfg.Language()
 		if chosen := i18n.QueryLang(r); chosen != "" && allowedLanguage(cfg, chosen) {
-			if !readConsent(r).Preferences {
+			if !readConsent(r).Preferences && !EssentialCookiesOnly(r) {
 				query := r.URL.Query()
 				query.Del("lang")
 				query.Set("consent_required", "1")
@@ -36,13 +36,13 @@ func (d *deps) languageMiddleware(next http.Handler) http.Handler {
 				http.Redirect(w, r, location, http.StatusSeeOther)
 				return
 			}
-			if !requestWasHEAD(r) {
+			if !requestWasHEAD(r) && !EssentialCookiesOnly(r) {
 				i18n.SetLanguageCookie(w, r, i18n.CookieName, chosen, i18n.CookieMaxAge, requestIsHTTPS(preferenceRequest(r, d.resolver)))
 			}
 			lang = chosen
 		} else {
 			detected := i18n.FromAcceptLanguage(r.Header.Get("Accept-Language"))
-			if readConsent(r).Preferences {
+			if readConsent(r).Preferences && !EssentialCookiesOnly(r) {
 				detected = i18n.LangFromRequest(r, i18n.CookieName, cfg.DefaultLanguage)
 			}
 			if allowedLanguage(cfg, detected) {
@@ -133,7 +133,11 @@ var templateFuncs = map[string]any{
 		switch {
 		case path == "/list" || path == "/server/healthz" || strings.HasSuffix(path, "/stats"):
 			return "container-lg"
-		case path == "/" || path == "/server/contact" || path == "/server/ccpa" || path == "/server/preferences" || path == "/server/preferences/tokens" || path == "/server/preferences/sync" || strings.HasPrefix(path, "/server/preferences/"):
+		case path == "/server/preferences/tokens":
+			return "container-sm"
+		case path == "/" || path == "/server/contact" || path == "/server/preferences" || path == "/server/preferences/sync":
+			return "container-md"
+		case path == "/server/ccpa" || strings.HasPrefix(path, "/server/preferences/"):
 			return "container-sm"
 		default:
 			return "container-md"
@@ -145,9 +149,12 @@ var templateFuncs = map[string]any{
 	"tf": func(lang, key string, kv ...any) string {
 		args := make(map[string]string, len(kv)/2)
 		for i := 0; i+1 < len(kv); i += 2 {
-			args[fmt.Sprint(kv[i])] = fmt.Sprint(kv[i+1])
+			args[fmt.Sprint(kv[i])] = formatLocalizedNumber(lang, kv[i+1])
 		}
 		return i18n.TranslateFormat(lang, key, args)
+	},
+	"formatInt": func(lang string, value any) string {
+		return formatLocalizedNumber(lang, value)
 	},
 	"tp": func(lang, key string, count int) string {
 		return i18n.TranslatePlural(lang, key, count)
@@ -157,12 +164,39 @@ var templateFuncs = map[string]any{
 		if i18n.Has(lang, translationKey) {
 			return i18n.Translate(lang, translationKey)
 		}
-		words := strings.ReplaceAll(strings.TrimPrefix(key, "blocklist_"), "_", " ")
-		if strings.HasPrefix(key, "blocklist_") {
-			return "Blocklist: " + words
-		}
-		return strings.ReplaceAll(key, "_", " ")
+		return i18n.TranslateFormat(lang, "health.check.unknown", map[string]string{"key": key})
 	},
+}
+
+func formatLocalizedNumber(lang string, value any) string {
+	switch number := value.(type) {
+	case int:
+		return i18n.FormatInt(int64(number), lang)
+	case int8:
+		return i18n.FormatInt(int64(number), lang)
+	case int16:
+		return i18n.FormatInt(int64(number), lang)
+	case int32:
+		return i18n.FormatInt(int64(number), lang)
+	case int64:
+		return i18n.FormatInt(number, lang)
+	case uint:
+		return i18n.FormatInt(int64(number), lang)
+	case uint8:
+		return i18n.FormatInt(int64(number), lang)
+	case uint16:
+		return i18n.FormatInt(int64(number), lang)
+	case uint32:
+		return i18n.FormatInt(int64(number), lang)
+	case uint64:
+		return i18n.FormatInt(int64(number), lang)
+	case float32:
+		return i18n.FormatNumber(float64(number), lang)
+	case float64:
+		return i18n.FormatNumber(number, lang)
+	default:
+		return fmt.Sprint(value)
+	}
 }
 
 func basePath(base, value string) string {
@@ -184,28 +218,6 @@ func assetWithBaseURL(base, value, stamp string) string {
 		separator = "&"
 	}
 	return path + separator + "v=" + url.QueryEscape(stamp)
-}
-
-// localesHandler serves the embedded locale files at /locales/{lang}.json,
-// per AI.md PART 30 "Translation File Location & Embedding" -> "WebUI
-// JavaScript". An unsupported language returns the English file rather than
-// a 404, so the frontend never has to handle a missing-locale case.
-func localesHandler(w http.ResponseWriter, r *http.Request) {
-	name := strings.TrimPrefix(r.URL.Path, "/locales/")
-	lang := i18n.Resolve(strings.TrimSuffix(name, ".json"))
-	body, err := i18n.RawLocale(lang)
-	if err != nil {
-		http.Error(w, t(r, "errors.server_error"), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Content-Language", lang)
-	w.Header().Set("Cache-Control", "public, max-age=3600")
-	if r.Method == http.MethodHead {
-		w.WriteHeader(http.StatusOK)
-		return
-	}
-	_, _ = w.Write(body)
 }
 
 // sendError renders translated HTML for browser requests to frontend routes

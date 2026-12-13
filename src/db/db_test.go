@@ -65,12 +65,70 @@ func openTestDB(t *testing.T) *Store {
 
 func TestOpenCreatesSchema(t *testing.T) {
 	sqlDB := openTestDB(t)
-	for _, table := range []string{"links", "clicks", "api_tokens", "app_secrets", "rate_limits"} {
+	for _, table := range []string{"links", "clicks", "api_tokens", "app_secrets", "rate_limits", "ip_blocks"} {
 		var name string
 		err := sqlDB.QueryRow(`SELECT name FROM sqlite_master WHERE type='table' AND name=?`, table).Scan(&name)
 		if err != nil {
 			t.Errorf("table %s missing: %v", table, err)
 		}
+	}
+}
+
+func TestEnsureSchemaRenamesCanonicalSchedulerColumnsWithoutChangingKeys(t *testing.T) {
+	store, err := OpenSQLite(filepath.Join(t.TempDir(), "legacy-scheduler.db"), 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := store.Close(); err != nil {
+			t.Errorf("close store: %v", err)
+		}
+	}()
+	ctx := context.Background()
+	for _, statement := range []string{
+		`CREATE TABLE scheduler_tasks (task_id TEXT PRIMARY KEY, task_name TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, schedule TEXT NOT NULL, last_run INTEGER, next_run INTEGER, last_status TEXT, last_error TEXT, run_count INTEGER NOT NULL DEFAULT 0, fail_count INTEGER NOT NULL DEFAULT 0)`,
+		`CREATE TABLE scheduler_history (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, ran_at INTEGER NOT NULL, status TEXT NOT NULL, error TEXT, duration_ms INTEGER)`,
+		`INSERT INTO scheduler_tasks(task_id,task_name,schedule) VALUES('daily','Daily','@daily')`,
+		`INSERT INTO scheduler_history(id,task_id,ran_at,status) VALUES('history-key','daily',123,'success')`,
+	} {
+		if _, err := store.ExecContext(ctx, statement); err != nil {
+			t.Fatalf("create legacy scheduler schema: %v", err)
+		}
+	}
+	if err := EnsureSchema(ctx, store); err != nil {
+		t.Fatalf("EnsureSchema: %v", err)
+	}
+	for table, columns := range map[string][]string{
+		"scheduler_tasks":   {"id", "name", "locked_by", "locked_at"},
+		"scheduler_history": {"started_at", "finished_at"},
+	} {
+		for _, column := range columns {
+			if !columnExists(ctx, store, table, column) {
+				t.Errorf("%s.%s missing after schema adoption", table, column)
+			}
+		}
+	}
+	for _, legacy := range []struct{ table, column string }{{"scheduler_tasks", "task_id"}, {"scheduler_tasks", "task_name"}, {"scheduler_history", "ran_at"}} {
+		if columnExists(ctx, store, legacy.table, legacy.column) {
+			t.Errorf("legacy column %s.%s remains after schema adoption", legacy.table, legacy.column)
+		}
+	}
+	var taskIDType, historyIDType, retainedValue string
+	if err := store.QueryRowContext(ctx, `SELECT type FROM pragma_table_info('scheduler_tasks') WHERE name='id'`).Scan(&taskIDType); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.QueryRowContext(ctx, `SELECT type FROM pragma_table_info('scheduler_history') WHERE name='id'`).Scan(&historyIDType); err != nil {
+		t.Fatal(err)
+	}
+	if taskIDType != "TEXT" || historyIDType != "TEXT" {
+		t.Fatalf("scheduler id types = %q and %q, want preserved TEXT keys", taskIDType, historyIDType)
+	}
+	if err := store.QueryRowContext(ctx, `SELECT id FROM scheduler_history WHERE task_id='daily'`).Scan(&retainedValue); err != nil || retainedValue != "history-key" {
+		t.Fatalf("history key = %q, err=%v", retainedValue, err)
+	}
+	history, err := SchedulerHistory(ctx, store, "daily", 10)
+	if err != nil || len(history) != 1 || history[0].ID != "history-key" {
+		t.Fatalf("SchedulerHistory() = %#v, err=%v; want opaque text key", history, err)
 	}
 }
 
@@ -871,6 +929,52 @@ func TestListLinks(t *testing.T) {
 		if item.ID == created[2].ID {
 			t.Fatal("restricted ID appeared in filtered links")
 		}
+	}
+}
+
+func TestListLinksFilteredExcludingIDs(t *testing.T) {
+	sqlDB := openTestDB(t)
+	ctx := context.Background()
+	past := time.Now().Add(-time.Hour)
+	future := time.Now().Add(time.Hour)
+	links := make([]*Link, 0, 3)
+	for _, item := range []struct {
+		destination string
+		expires     *time.Time
+	}{
+		{"https://example.test/alpha", nil},
+		{"https://example.test/beta", &past},
+		{"https://example.test/gamma", &future},
+	} {
+		link, err := CreateLinkAutoCode(ctx, sqlDB, item.destination, item.expires)
+		if err != nil {
+			t.Fatalf("CreateLinkAutoCode(): %v", err)
+		}
+		links = append(links, link)
+	}
+	if err := IncrementClickCount(ctx, sqlDB, links[1].ID); err != nil {
+		t.Fatalf("IncrementClickCount(): %v", err)
+	}
+
+	search, total, err := ListLinksFilteredExcludingIDs(ctx, sqlDB, 10, 0, nil, "ALPHA", "", "newest")
+	if err != nil || total != 1 || len(search) != 1 || search[0].ID != links[0].ID {
+		t.Fatalf("search results = (%+v, %d, %v), want alpha only", search, total, err)
+	}
+	active, activeTotal, err := ListLinksFilteredExcludingIDs(ctx, sqlDB, 10, 0, nil, "", "active", "newest")
+	if err != nil || activeTotal != 2 || len(active) != 2 {
+		t.Fatalf("active results = (%d items, total %d, %v), want 2", len(active), activeTotal, err)
+	}
+	expired, expiredTotal, err := ListLinksFilteredExcludingIDs(ctx, sqlDB, 10, 0, nil, "", "expired", "newest")
+	if err != nil || expiredTotal != 1 || len(expired) != 1 || expired[0].ID != links[1].ID {
+		t.Fatalf("expired results = (%+v, %d, %v), want beta only", expired, expiredTotal, err)
+	}
+	never, neverTotal, err := ListLinksFilteredExcludingIDs(ctx, sqlDB, 10, 0, nil, "", "never", "newest")
+	if err != nil || neverTotal != 1 || len(never) != 1 || never[0].ID != links[0].ID {
+		t.Fatalf("never-expiring results = (%+v, %d, %v), want alpha only", never, neverTotal, err)
+	}
+	popular, _, err := ListLinksFilteredExcludingIDs(ctx, sqlDB, 10, 0, nil, "", "", "clicks")
+	if err != nil || len(popular) != 3 || popular[0].ID != links[1].ID {
+		t.Fatalf("most-clicked order = %+v, %v", popular, err)
 	}
 }
 

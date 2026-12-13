@@ -166,7 +166,7 @@ build:linux-amd64:
       dotenv: release.env
     expire_in: 1 week
   rules:
-    - if: $CI_COMMIT_TAG =~ /^v?\d+\.\d+\.\d+/
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
 
 build:linux-arm64:
   <<: *go-build
@@ -182,7 +182,7 @@ build:linux-arm64:
       - ${PROJECT_NAME}-linux-arm64*
     expire_in: 1 week
   rules:
-    - if: $CI_COMMIT_TAG =~ /^v?\d+\.\d+\.\d+/
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
 
 build:darwin-amd64:
   <<: *go-build
@@ -198,7 +198,7 @@ build:darwin-amd64:
       - ${PROJECT_NAME}-darwin-amd64*
     expire_in: 1 week
   rules:
-    - if: $CI_COMMIT_TAG =~ /^v?\d+\.\d+\.\d+/
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
 
 build:darwin-arm64:
   <<: *go-build
@@ -214,7 +214,7 @@ build:darwin-arm64:
       - ${PROJECT_NAME}-darwin-arm64*
     expire_in: 1 week
   rules:
-    - if: $CI_COMMIT_TAG =~ /^v?\d+\.\d+\.\d+/
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
 
 build:windows-amd64:
   <<: *go-build
@@ -230,7 +230,7 @@ build:windows-amd64:
       - ${PROJECT_NAME}-windows-amd64*.exe
     expire_in: 1 week
   rules:
-    - if: $CI_COMMIT_TAG =~ /^v?\d+\.\d+\.\d+/
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
 
 build:windows-arm64:
   <<: *go-build
@@ -246,7 +246,7 @@ build:windows-arm64:
       - ${PROJECT_NAME}-windows-arm64*.exe
     expire_in: 1 week
   rules:
-    - if: $CI_COMMIT_TAG =~ /^v?\d+\.\d+\.\d+/
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
 
 build:freebsd-amd64:
   <<: *go-build
@@ -262,7 +262,7 @@ build:freebsd-amd64:
       - ${PROJECT_NAME}-freebsd-amd64*
     expire_in: 1 week
   rules:
-    - if: $CI_COMMIT_TAG =~ /^v?\d+\.\d+\.\d+/
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
 
 build:freebsd-arm64:
   <<: *go-build
@@ -278,7 +278,7 @@ build:freebsd-arm64:
       - ${PROJECT_NAME}-freebsd-arm64*
     expire_in: 1 week
   rules:
-    - if: $CI_COMMIT_TAG =~ /^v?\d+\.\d+\.\d+/
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
 
 # =============================================================================
 # TEST
@@ -298,7 +298,7 @@ test:
     - if [ "$PCT" -lt 60 ]; then echo "coverage ${PCT}% is below the 60% threshold"; exit 1; fi
     - if [ -d "$COVDIR" ]; then rm -r -- "$COVDIR"; fi
   rules:
-    - if: $CI_COMMIT_TAG =~ /^v?\d+\.\d+\.\d+/
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
     - if: $CI_COMMIT_BRANCH == "main"
     - if: $CI_COMMIT_TAG =~ /-beta$/
 
@@ -384,7 +384,7 @@ release:
         - name: "sha512.txt"
           url: "${CI_PROJECT_URL}/-/jobs/artifacts/${CI_COMMIT_TAG}/raw/sha512.txt?job=release"
   rules:
-    - if: $CI_COMMIT_TAG =~ /^v?\d+\.\d+\.\d+/
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
 
 # =============================================================================
 # BETA BUILDS (push of a YYYYMMDDHHMMSS-beta tag)
@@ -515,7 +515,7 @@ sbom:release:
       - ${PROJECT_NAME}-*-sbom.cdx.json
     expire_in: 1 week
   rules:
-    - if: $CI_COMMIT_TAG =~ /^v?\d+\.\d+\.\d+/
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
 
 sbom:beta:
   image: $BUILD_IMAGE
@@ -738,6 +738,10 @@ docker:build:
         --label "org.opencontainers.image.base.name=${PROJECT_NAME}" \
         --label "org.opencontainers.image.description=${PROJECT_NAME} - standard image (alpine)" \
         --label "org.opencontainers.image.licenses=MIT" \
+        --label "org.opencontainers.image.schema-version=${VERSION}" \
+        --label "org.opencontainers.image.vcs-type=Git" \
+        --label "com.github.containers.toolbox=false" \
+        --label "maintainer=casjay <casjay@yahoo.com>" \
         --label "org.opencontainers.image.version=${VERSION}" \
         --label "org.opencontainers.image.created=${BUILD_DATE}" \
         --label "org.opencontainers.image.revision=${CI_COMMIT_SHA:0:7}" \
@@ -750,6 +754,10 @@ docker:build:
         --annotation "manifest:org.opencontainers.image.base.name=${PROJECT_NAME}" \
         --annotation "manifest:org.opencontainers.image.description=${PROJECT_NAME} - standard image (alpine)" \
         --annotation "manifest:org.opencontainers.image.licenses=MIT" \
+        --annotation "manifest:org.opencontainers.image.schema-version=${VERSION}" \
+        --annotation "manifest:org.opencontainers.image.vcs-type=Git" \
+        --annotation "manifest:com.github.containers.toolbox=false" \
+        --annotation "manifest:maintainer=casjay <casjay@yahoo.com>" \
         --annotation "manifest:org.opencontainers.image.version=${VERSION}" \
         --annotation "manifest:org.opencontainers.image.created=${BUILD_DATE}" \
         --annotation "manifest:org.opencontainers.image.revision=${CI_COMMIT_SHA:0:7}" \
@@ -766,7 +774,7 @@ docker:build:
       export REQUIRE_OVERLAY
       timeout -k 30 3600 bash docker/verify-image.sh "$CI_REGISTRY_IMAGE:${CI_COMMIT_SHA:0:7}"
   rules:
-    - if: $CI_COMMIT_TAG =~ /^v?\d+\.\d+\.\d+/
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
     - if: $CI_COMMIT_BRANCH == "main"
     - if: $CI_COMMIT_TAG =~ /-beta$/
 
@@ -792,6 +800,7 @@ docker:devel:
     - timeout -k 30 60 docker buildx create --name multiarch-builder --use 2>/dev/null || timeout -k 30 60 docker buildx use multiarch-builder
   script:
     - |
+      VERSION="${CI_COMMIT_SHA:0:7}"
       BUILD_EPOCH="$(date -u +%s)"
       if [ -f site.txt ]; then OFFICIAL_SITE="$(cat site.txt)"; else OFFICIAL_SITE="${OFFICIAL_SITE:-}"; fi
       BUILD_DATE="$(date -u -d @${BUILD_EPOCH} +"%Y-%m-%dT%H:%M:%SZ")"
@@ -800,6 +809,7 @@ docker:devel:
         -f docker/Dockerfile.dev \
         --platform linux/amd64,linux/arm64 \
         --build-arg COMMIT_ID="${CI_COMMIT_SHA:0:7}" \
+        --build-arg VERSION="${VERSION}" \
         --build-arg OFFICIAL_SITE="${OFFICIAL_SITE}" \
         --build-arg BUILD_DATE="${BUILD_DATE}" \
         --build-arg BUILD_EPOCH="${BUILD_EPOCH}" \
@@ -808,7 +818,12 @@ docker:devel:
         --label "org.opencontainers.image.title=${PROJECT_NAME}" \
         --label "org.opencontainers.image.base.name=${PROJECT_NAME}" \
         --label "org.opencontainers.image.description=${PROJECT_NAME} - development image (alpine, debug mode)" \
+        --label "org.opencontainers.image.version=${VERSION}" \
         --label "org.opencontainers.image.licenses=MIT" \
+        --label "org.opencontainers.image.schema-version=${VERSION}" \
+        --label "org.opencontainers.image.vcs-type=Git" \
+        --label "com.github.containers.toolbox=false" \
+        --label "maintainer=casjay <casjay@yahoo.com>" \
         --label "org.opencontainers.image.created=${BUILD_DATE}" \
         --label "org.opencontainers.image.revision=${CI_COMMIT_SHA:0:7}" \
         --label "org.opencontainers.image.url=${CI_PROJECT_URL}" \
@@ -819,7 +834,12 @@ docker:devel:
         --annotation "manifest:org.opencontainers.image.title=${PROJECT_NAME}" \
         --annotation "manifest:org.opencontainers.image.base.name=${PROJECT_NAME}" \
         --annotation "manifest:org.opencontainers.image.description=${PROJECT_NAME} - development image (alpine, debug mode)" \
+        --annotation "manifest:org.opencontainers.image.version=${VERSION}" \
         --annotation "manifest:org.opencontainers.image.licenses=MIT" \
+        --annotation "manifest:org.opencontainers.image.schema-version=${VERSION}" \
+        --annotation "manifest:org.opencontainers.image.vcs-type=Git" \
+        --annotation "manifest:com.github.containers.toolbox=false" \
+        --annotation "manifest:maintainer=casjay <casjay@yahoo.com>" \
         --annotation "manifest:org.opencontainers.image.created=${BUILD_DATE}" \
         --annotation "manifest:org.opencontainers.image.revision=${CI_COMMIT_SHA:0:7}" \
         --annotation "manifest:org.opencontainers.image.url=${CI_PROJECT_URL}" \

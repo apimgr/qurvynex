@@ -66,7 +66,7 @@ func attachReadCache(remote *Store, path string, interval, maxAge, retryInterval
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	if err := prepareCache(ctx, local); err != nil {
 		_ = local.Close()

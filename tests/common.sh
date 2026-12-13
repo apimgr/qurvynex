@@ -109,8 +109,8 @@ __build_official_site() {
   fi
 }
 
-# Builds the Linux binaries used by the container suites in a temporary
-# directory under the project-scoped OS temp root.
+# Builds the Linux binaries used by a test run in its unique run directory
+# under the project-scoped OS temp root.
 # Runs inside casjaysdev/go:latest with CGO disabled, mirroring the
 # Makefile's GO_DOCKER recipe. Never builds on the host.
 __build_binaries() {
@@ -120,22 +120,25 @@ __build_binaries() {
     return 64
   fi
   version="$(__build_version)"
-  commit="$(git -C "$project_dir" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+  commit="$(git -C "$project_dir" rev-parse --short=7 HEAD 2>/dev/null || echo unknown)"
   epoch="$(date -u +%s)"
   site="$(__build_official_site)"
-  ldflags="-s -w"
+  ldflags=""
   ldflags="$ldflags -X 'github.com/$project_org/$project_name/src/common/version.Version=$version'"
   ldflags="$ldflags -X 'github.com/$project_org/$project_name/src/common/version.CommitID=$commit'"
   ldflags="$ldflags -X 'github.com/$project_org/$project_name/src/common/version.BuildEpoch=$epoch'"
   ldflags="$ldflags -X 'github.com/$project_org/$project_name/src/common/version.OfficialSite=$site'"
 
-  bin_dir="$project_tmp_dir/go/bin"
+  if [ -z "$bin_dir" ]; then
+    printf 'bin_dir must point to this test run\x27s temporary bin directory\n' >&2
+    return 64
+  fi
   mkdir -p "$bin_dir" "$go_cache" "$go_build_cache"
 
   local build_cmd
-  build_cmd="go run ./src/api-spec-check && GOOS=linux GOARCH=${TEST_GOARCH:-amd64} go build -buildvcs=false -trimpath -ldflags \"$ldflags\" -o $bin_dir/$project_name ./src"
+  build_cmd="go run ./src/api-spec-check && GOOS=linux GOARCH=${TEST_GOARCH:-amd64} go build -buildvcs=false -gcflags 'all=-N -l' -ldflags \"$ldflags\" -o $bin_dir/$project_name ./src"
   if __has_client_main; then
-    build_cmd="$build_cmd && GOOS=linux GOARCH=${TEST_GOARCH:-amd64} go build -buildvcs=false -trimpath -ldflags \"$ldflags\" -o $bin_dir/$project_name-cli ./src/client"
+    build_cmd="$build_cmd && GOOS=linux GOARCH=${TEST_GOARCH:-amd64} go build -buildvcs=false -gcflags 'all=-N -l' -ldflags \"$ldflags\" -o $bin_dir/$project_name-cli ./src/client"
   fi
 
   printf 'Building %s %s in %s...\n' "$project_name" "$version" "$go_image"

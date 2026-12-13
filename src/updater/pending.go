@@ -28,10 +28,56 @@ type RollbackNotice struct {
 	Audited          bool   `json:"audited,omitempty"`
 }
 
+// PendingUpdateDetails is the non-secret recovery information an elevated
+// updater needs when it resumes an interrupted Windows service update.
+type PendingUpdateDetails struct {
+	PreviousVersion  string
+	AttemptedVersion string
+}
+
+// CurrentPendingUpdate reads the protected pending record and matching ready
+// marker for the installed executable.
+func CurrentPendingUpdate(dataDir string) (*PendingUpdateDetails, bool, error) {
+	binary, err := os.Executable()
+	if err != nil {
+		return nil, false, err
+	}
+	binary, err = filepath.EvalSymlinks(binary)
+	if err != nil {
+		return nil, false, err
+	}
+	data, err := os.ReadFile(pendingPath(binary))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
+	var pending pendingUpdate
+	if err := json.Unmarshal(data, &pending); err != nil || pending.InstallPath != binary || pending.PreviousVersion == "" || pending.AttemptedVersion == "" || strings.ContainsAny(pending.AttemptedVersion, `/\\`) {
+		return nil, false, errors.New("updater: pending recovery record is invalid")
+	}
+	details := &PendingUpdateDetails{PreviousVersion: pending.PreviousVersion, AttemptedVersion: pending.AttemptedVersion}
+	ready, err := os.ReadFile(updateMarker(dataDir, pending.AttemptedVersion, ".ready"))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return details, false, nil
+		}
+		return nil, false, err
+	}
+	return details, strings.TrimSpace(string(ready)) == pending.AttemptedVersion, nil
+}
+
 func pendingPath(binaryPath string) string { return binaryPath + ".update-pending.json" }
 
 func updateMarker(dataDir, version, suffix string) string {
-	return filepath.Join(dataDir, "update", version+suffix)
+	markerVersion := strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("._-@", r) {
+			return r
+		}
+		return '_'
+	}, version)
+	return filepath.Join(dataDir, "update", markerVersion+suffix)
 }
 
 // PreparePendingUpdate preserves the current executable beside the install
@@ -44,6 +90,10 @@ func PreparePendingUpdate(binaryPath, dataDir, previousVersion, attemptedVersion
 		return errors.New("updater: a previous update is still pending")
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("updater: inspect pending update record: %w", err)
+	}
+	readyPath := updateMarker(dataDir, attemptedVersion, ".ready")
+	if err := os.Remove(readyPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("updater: clear stale readiness marker: %w", err)
 	}
 	info, err := os.Lstat(binaryPath)
 	if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
@@ -452,7 +502,18 @@ func FinalizeCurrentPendingUpdate(dataDir, version string) error {
 	if err != nil {
 		return err
 	}
-	return FinalizePendingUpdate(binary, dataDir, version)
+	if err := FinalizePendingUpdate(binary, dataDir, version); err != nil {
+		return err
+	}
+	statePath := StatePath(dataDir)
+	state := LoadState(statePath)
+	if state.PendingInstalledVersion == version {
+		state.PendingInstalledVersion = ""
+		state.PendingPreviousVersion = ""
+		state.PendingUpdateKey = ""
+		return SaveState(statePath, state)
+	}
+	return nil
 }
 
 // HasPendingUpdate reports whether the current executable has a matching

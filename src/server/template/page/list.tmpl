@@ -1,27 +1,75 @@
 {{define "content"}}{{$lang := .Base.Lang}}
-<header class="page-header"><h1 class="page-title">{{t .Base.Lang "list.title"}}</h1><p class="page-lead">{{tf .Base.Lang "list.intro" "site" .Base.SiteName}}</p></header>
+<header class="page-header"><h1 class="page-title">{{t $lang "list.title"}}</h1><p class="page-lead">{{tf $lang "list.intro" "site" .Base.SiteName}}</p></header>
+
+<form class="search-form" role="search" method="get" action="{{path "/list"}}">
+  <div class="search-form-row">
+    <label class="visually-hidden" for="list-q">{{t $lang "list.search_label"}}</label>
+    <input class="input search-form-input" id="list-q" name="q" type="search" enterkeyhint="search" value="{{.Query}}" placeholder="{{t $lang "list.search_placeholder"}}">
+  </div>
+  <div class="filter-bar">
+    <details class="filter-bar-toggle">
+      <summary>{{tf $lang "list.filter_summary" "count" .FilterCount}}</summary>
+      <div class="filter-bar-field">
+        <label class="form-group-label" for="list-expiry">{{t $lang "list.expiry_filter"}}</label>
+        <select class="input input-sm" id="list-expiry" name="expiry">
+          <option value=""{{if eq .Expiry ""}} selected{{end}}>{{t $lang "list.expiry_all"}}</option>
+          <option value="active"{{if eq .Expiry "active"}} selected{{end}}>{{t $lang "list.expiry_active"}}</option>
+          <option value="expired"{{if eq .Expiry "expired"}} selected{{end}}>{{t $lang "list.expiry_expired"}}</option>
+          <option value="never"{{if eq .Expiry "never"}} selected{{end}}>{{t $lang "list.expiry_never"}}</option>
+        </select>
+      </div>
+    </details>
+    <button class="btn btn-primary" type="submit" data-loading-text="{{t $lang "list.searching"}}">{{t $lang "list.apply"}}</button>
+    <a class="btn btn-ghost btn-sm" href="{{path .ResetURL}}">{{t $lang "list.reset"}}</a>
+  </div>
+  <div class="results-header">
+    <p class="text-muted" role="status">{{tf $lang "list.results_count" "count" .Pagination.Total}}</p>
+    <div class="filter-bar-field">
+      <label class="form-group-label" for="list-sort">{{t $lang "list.sort_label"}}</label>
+      <select class="input input-sm" id="list-sort" name="sort">
+        <option value="newest"{{if eq .Sort "newest"}} selected{{end}}>{{t $lang "list.sort_newest"}}</option>
+        <option value="oldest"{{if eq .Sort "oldest"}} selected{{end}}>{{t $lang "list.sort_oldest"}}</option>
+        <option value="clicks"{{if eq .Sort "clicks"}} selected{{end}}>{{t $lang "list.sort_clicks"}}</option>
+        <option value="slug"{{if eq .Sort "slug"}} selected{{end}}>{{t $lang "list.sort_slug"}}</option>
+      </select>
+    </div>
+    <div class="filter-bar-field">
+      <label class="form-group-label" for="list-limit">{{t $lang "list.limit_label"}}</label>
+      <select class="input input-sm" id="list-limit" name="limit">
+        <option value="25"{{if eq .Limit 25}} selected{{end}}>25</option>
+        <option value="50"{{if eq .Limit 50}} selected{{end}}>50</option>
+        <option value="100"{{if eq .Limit 100}} selected{{end}}>100</option>
+        <option value="250"{{if eq .Limit 250}} selected{{end}}>250</option>
+      </select>
+    </div>
+  </div>
+</form>
+
+{{if .HasFilters}}<ul class="tag-list" aria-label="{{t $lang "list.active_filters"}}">
+  {{if .HasQuery}}<li class="tag tag--removable"><span>{{tf $lang "list.active_search" "query" .Query}}</span><a class="tag-link" href="{{path .QueryTagURL}}" aria-label="{{t $lang "list.remove_search"}}">×</a></li>{{end}}
+  {{if .HasExpiry}}<li class="tag tag--removable"><span>{{tf $lang "list.active_expiry" "value" .ExpiryLabel}}</span><a class="tag-link" href="{{path .ExpiryTagURL}}" aria-label="{{t $lang "list.remove_expiry"}}">×</a></li>{{end}}
+</ul>{{end}}
 
 {{if .Links}}
-<div class="table-wrapper" role="region" tabindex="0" aria-label="{{t $lang "list.title"}}">
-<table class="table-wrapper-table">
-<thead><tr><th>{{t .Base.Lang "list.column_slug"}}</th><th>{{t .Base.Lang "list.column_target"}}</th><th>{{t .Base.Lang "list.column_clicks"}}</th><th>{{t .Base.Lang "list.column_created"}}</th></tr></thead>
-<tbody>
+<ol class="result-list result-list--grid" aria-label="{{t $lang "list.title"}}">
 {{range .Links}}
-<tr>
-<td><a href="{{path (printf "/%s" .ShortCode)}}">{{.ShortCode}}</a></td>
-<td class="long-string"><a href="{{.DestinationURL}}" rel="nofollow">{{.DestinationURL}}</a></td>
-<td>{{.ClickCount}}</td>
-<td>{{.CreatedAt}}</td>
-</tr>
+<li class="result-item">
+<a class="result-title" href="{{path (printf "/%s" .ShortCode)}}">{{.ShortCode}}</a>
+<p class="result-desc long-string"><a href="{{.DestinationURL}}" rel="nofollow">{{.DestinationURL}}</a></p>
+<ul class="tag-list">
+<li class="tag">{{t $lang "list.column_clicks"}}: {{.ClickCount}}</li>
+<li class="tag">{{t $lang "list.column_created"}}: {{.CreatedAt}}</li>
+<li class="tag">{{t $lang "list.column_expires"}}: {{if .ExpiresAt}}{{.ExpiresAt}}{{else}}{{t $lang "list.never_expires"}}{{end}}</li>
+</ul>
+</li>
 {{end}}
-</tbody>
-</table>
-</div>
-{{else}}<p>{{t .Base.Lang "list.empty"}}</p>{{end}}
+</ol>
+{{else if .HasFilters}}<div class="empty-state" role="status"><p class="empty-state-title">{{if .HasQuery}}{{tf $lang "list.no_results_query" "query" .Query}}{{else}}{{t $lang "list.no_results"}}{{end}}</p><p class="empty-state-message">{{t $lang "list.no_results_next"}} <a href="{{path .ResetURL}}">{{t $lang "list.reset"}}</a></p></div>
+{{else}}<p class="empty-state">{{t $lang "list.empty"}}</p>{{end}}
 
-<nav class="pagination" aria-label="{{t $lang "list.pagination"}}">
-{{if .HasPrev}}<a class="btn btn-secondary" href="{{path (printf "/list?page=%d" .PrevPage)}}">&laquo; {{t $lang "common.previous"}}</a>{{end}}
-<span>{{tf $lang "common.page_x_of_y" "current" .Pagination.Page "total" .Pagination.Pages}}</span>
-{{if .HasNext}}<a class="btn btn-secondary" href="{{path (printf "/list?page=%d" .NextPage)}}">{{t $lang "common.next"}} &raquo;</a>{{end}}
-</nav>
+{{if gt .Pagination.Pages 1}}<nav class="pagination" aria-label="{{t $lang "list.pagination"}}">
+{{if .HasPrev}}<a class="btn btn-secondary pagination-link" href="{{path .PrevURL}}" rel="prev">&laquo; {{t $lang "common.previous"}}</a>{{else}}<span class="btn btn-secondary pagination-link" aria-disabled="true">&laquo; {{t $lang "common.previous"}}</span>{{end}}
+<span class="pagination-info">{{tf $lang "common.page_x_of_y" "current" .Pagination.Page "total" .Pagination.Pages}}</span>
+{{if .HasNext}}<a class="btn btn-secondary pagination-link" href="{{path .NextURL}}" rel="next">{{t $lang "common.next"}} &raquo;</a>{{else}}<span class="btn btn-secondary pagination-link" aria-disabled="true">{{t $lang "common.next"}} &raquo;</span>{{end}}
+</nav>{{end}}
 {{end}}

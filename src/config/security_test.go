@@ -151,30 +151,11 @@ func TestValidateBlocklistSources(t *testing.T) {
 	}
 }
 
-func TestValidateSecurityAbuseDetectionDefaults(t *testing.T) {
-	cfg := Default("/db")
-	cfg.Server.Security.AbuseDetection.RequestFlood.Multiplier = 1
-	cfg.Server.Security.AbuseDetection.RequestFlood.BlockDuration = "bogus"
-
-	warnings := Validate(cfg)
-	if len(warnings) == 0 {
-		t.Fatal("Validate() returned no warnings, want warnings for invalid abuse detection settings")
-	}
-	def := Default("/db")
-	if cfg.Server.Security.AbuseDetection.RequestFlood.Multiplier != def.Server.Security.AbuseDetection.RequestFlood.Multiplier {
-		t.Errorf("Multiplier = %d, want default %d", cfg.Server.Security.AbuseDetection.RequestFlood.Multiplier, def.Server.Security.AbuseDetection.RequestFlood.Multiplier)
-	}
-	if cfg.Server.Security.AbuseDetection.RequestFlood.BlockDuration != def.Server.Security.AbuseDetection.RequestFlood.BlockDuration {
-		t.Errorf("BlockDuration = %q, want default %q", cfg.Server.Security.AbuseDetection.RequestFlood.BlockDuration, def.Server.Security.AbuseDetection.RequestFlood.BlockDuration)
-	}
-}
-
 func TestValidateSecurityNeverFailsStartup(t *testing.T) {
 	// Per the Config Validation Rule: invalid config warns and defaults,
 	// it never returns an error or panics.
 	cfg := Default("/db")
 	cfg.Server.Security.Allowlist = []AllowlistEntry{{CIDR: "totally invalid"}}
-	cfg.Server.Security.AbuseDetection.RequestFlood.Multiplier = -5
 	_ = Validate(cfg)
 }
 

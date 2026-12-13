@@ -21,6 +21,7 @@ const (
 	TTLBlocklist        = 1 * time.Hour
 	TTLPage             = 5 * time.Minute
 	TTLAPIResponse      = 30 * time.Second
+	TTLTokenOwnerLookup = 30 * time.Second
 	// TTLNoExpiry marks entries that never expire (e.g. API tokens),
 	// per AI.md PART 9 "Cache TTL Defaults".
 	TTLNoExpiry = time.Duration(0)

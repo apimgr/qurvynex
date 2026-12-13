@@ -52,7 +52,7 @@ func TestVersionedAPIRootAndTrailingSlashRedirect(t *testing.T) {
 	if root.Code != http.StatusOK {
 		t.Fatalf("versioned API root status = %d, want %d: %s", root.Code, http.StatusOK, root.Body.String())
 	}
-	if !strings.Contains(root.Body.String(), `"ok":true`) || !strings.Contains(root.Body.String(), `"api"`) {
+	if !strings.Contains(root.Body.String(), `"ok": true`) || !strings.Contains(root.Body.String(), `"api"`) {
 		t.Fatalf("versioned API root response = %s, want discovery envelope", root.Body.String())
 	}
 	trailing := httptest.NewRecorder()
@@ -105,6 +105,19 @@ func TestUnversionedAPIAliasesUseCanonicalHandlers(t *testing.T) {
 	}
 	if textHealth.Code != canonicalHealth.Code || !strings.HasPrefix(textHealth.Header().Get("Content-Type"), "text/plain") || !strings.Contains(textHealth.Body.String(), "status: ") || strings.Contains(textHealth.Body.String(), `"project"`) {
 		t.Fatalf("/api/v1/server/healthz.txt did not return plain health text: status=%d content-type=%q body=%s", textHealth.Code, textHealth.Header().Get("Content-Type"), textHealth.Body.String())
+	}
+	graphqlRequest := func(path string) *httptest.ResponseRecorder {
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"query":"{ versionedAPIRoot(apiVersion: \"v1\") { name } }"}`))
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Accept", "application/json")
+		server.httpServer.Handler.ServeHTTP(recorder, request)
+		return recorder
+	}
+	canonicalGraphQL := graphqlRequest("/api/v1/server/graphql")
+	graphqlAlias := graphqlRequest("/api/graphql")
+	if canonicalGraphQL.Code != graphqlAlias.Code || canonicalGraphQL.Header().Get("Content-Type") != graphqlAlias.Header().Get("Content-Type") || canonicalGraphQL.Body.String() != graphqlAlias.Body.String() {
+		t.Fatalf("GraphQL alias differs from canonical route: canonical=%d %q %s alias=%d %q %s", canonicalGraphQL.Code, canonicalGraphQL.Header().Get("Content-Type"), canonicalGraphQL.Body.String(), graphqlAlias.Code, graphqlAlias.Header().Get("Content-Type"), graphqlAlias.Body.String())
 	}
 }
 

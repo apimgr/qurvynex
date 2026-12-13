@@ -164,7 +164,8 @@ const DEFAULT_STRINGS = {
   dir: "ltr",
   title: "Offline",
   heading: "You are offline",
-  message: "This page could not be loaded and no cached copy is available. Check your connection and try again."
+  message: "This page could not be loaded and no cached copy is available. Check your connection and try again.",
+  reload: "Reload"
 };
 
 function escapeHtml(value) {
@@ -179,7 +180,7 @@ async function offlineFallbackResponse() {
   } catch (_) {
     strings = DEFAULT_STRINGS;
   }
-  return new Response("<!doctype html><html lang=\"" + escapeHtml(strings.lang) + "\" dir=\"" + escapeHtml(strings.dir) + "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" + escapeHtml(strings.title) + "</title></head><body><main><h1>" + escapeHtml(strings.heading) + "</h1><p>" + escapeHtml(strings.message) + "</p></main></body></html>", {
+  return new Response("<!doctype html><html lang=\"" + escapeHtml(strings.lang) + "\" dir=\"" + escapeHtml(strings.dir) + "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" + escapeHtml(strings.title) + "</title></head><body><main><h1>" + escapeHtml(strings.heading) + "</h1><p>" + escapeHtml(strings.message) + "</p><a href=\"./\">" + escapeHtml(strings.reload) + "</a></main></body></html>", {
     status: 503,
     statusText: "Service Unavailable",
     headers: { "Content-Type": "text/html; charset=utf-8" }

@@ -95,7 +95,7 @@ func (fd *frontendDeps) savePreferences(w http.ResponseWriter, r *http.Request) 
 	}
 	if r.FormValue("action") == "reset" {
 		resetPreferenceCookies(w, preferenceRequest(r, fd.resolver))
-		w.Header().Set("Clear-Site-Data", `"storage"`)
+		clearSiteData(w, fd.cfg, "consent_withdrawal")
 		w.Header().Set("Cache-Control", "no-store")
 		http.Redirect(w, r, preferenceRedirectTarget(r.FormValue("redirect"), r.Referer(), r), http.StatusSeeOther)
 		return
@@ -240,7 +240,12 @@ func applyPreferences(w http.ResponseWriter, r *http.Request, values url.Values,
 		accepted = append(accepted, acceptedPreference{key: key, name: name, value: canonical})
 	}
 	result.Valid = len(accepted)
-	if len(accepted) > 0 && !readConsent(r).Preferences {
+	if len(accepted) > 0 && EssentialCookiesOnly(r) {
+		for _, item := range accepted {
+			result.Ignored = append(result.Ignored, item.key)
+		}
+		result.State = readPreferences(r, configuredDefault...)
+	} else if len(accepted) > 0 && !readConsent(r).Preferences {
 		result.ConsentRequired = true
 		for _, item := range accepted {
 			result.Ignored = append(result.Ignored, item.key)
@@ -285,7 +290,7 @@ func preferenceRequestWithPreferenceConsent(r *http.Request, granted bool) *http
 	if granted {
 		choice := consentChoice{Essential: true, Preferences: true}
 		raw, _ := json.Marshal(choice)
-		kept = append(kept, consentCookieName+"="+url.QueryEscape(string(raw)))
+		kept = append(kept, consentCookieName+"="+url.PathEscape(string(raw)))
 	}
 	clone.Header.Del("Cookie")
 	if len(kept) > 0 {
@@ -377,6 +382,9 @@ func validPreferenceValue(value string) bool {
 }
 
 func setPreferenceCookie(w http.ResponseWriter, r *http.Request, name, value string) {
+	if EssentialCookiesOnly(r) {
+		return
+	}
 	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", MaxAge: preferenceCookieMaxAge, SameSite: http.SameSiteLaxMode, Secure: requestIsHTTPS(r)})
 }
 
@@ -472,7 +480,7 @@ func isThemeOnlyPost(values url.Values) bool {
 
 func readConsent(r *http.Request) consentChoice {
 	if cookie, err := r.Cookie(consentCookieName); err == nil {
-		if raw, err := url.QueryUnescape(cookie.Value); err == nil {
+		if raw, err := url.PathUnescape(cookie.Value); err == nil {
 			var choice consentChoice
 			if json.Unmarshal([]byte(raw), &choice) == nil {
 				choice.Essential = true
@@ -492,6 +500,13 @@ func (fd *frontendDeps) applyConsentPreferences(w http.ResponseWriter, r *http.R
 	previous := readConsent(r)
 	previousSet := hasConsentCookie(r)
 	choice := consentChoice{Essential: true, Preferences: lastValue(values, "consent_preferences") == "on" && fd.cfg.Server.Privacy.Cookies.Preferences.Enabled, Analytics: lastValue(values, "consent_analytics") == "on" && analyticsEnabled, Timestamp: time.Now().Unix()}
+	if EssentialCookiesOnly(r) {
+		choice.Preferences = false
+		choice.Analytics = false
+	}
+	if (!choice.Preferences && !choice.Analytics) || (previous.Preferences && !choice.Preferences) || (previous.Analytics && !choice.Analytics) {
+		clearSiteData(w, fd.cfg, "consent_withdrawal")
+	}
 	raw, err := json.Marshal(choice)
 	if err == nil {
 		setConsentCookie(w, r, raw)
@@ -513,7 +528,7 @@ func lastValue(values url.Values, key string) string {
 }
 
 func setConsentCookie(w http.ResponseWriter, r *http.Request, raw []byte) {
-	http.SetCookie(w, &http.Cookie{Name: consentCookieName, Value: url.QueryEscape(string(raw)), Path: "/", MaxAge: preferenceCookieMaxAge, SameSite: http.SameSiteLaxMode, Secure: requestIsHTTPS(r)})
+	http.SetCookie(w, &http.Cookie{Name: consentCookieName, Value: url.PathEscape(string(raw)), Path: "/", MaxAge: preferenceCookieMaxAge, SameSite: http.SameSiteLaxMode, Secure: requestIsHTTPS(r)})
 }
 
 func requestIsHTTPS(r *http.Request) bool {

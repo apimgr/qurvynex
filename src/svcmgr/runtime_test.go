@@ -157,7 +157,7 @@ func TestOwnPIDParentRejectsSharedDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := Params{PIDFile: filepath.Join(pidDir, "shortner.pid")}
-	if err := ownPIDParent(p, os.Getuid()); err == nil {
+	if err := ownPIDParent(p, os.Getuid(), os.Getgid()); err == nil {
 		t.Fatal("ownPIDParent accepted a directory containing another file")
 	}
 	info, err := os.Stat(pidDir)

@@ -29,6 +29,7 @@ func systemdUnit(p Params) string {
 	b.WriteString("Type=simple\n")
 	b.WriteString("ExecStart=" + p.BinaryPath + "\n")
 	b.WriteString("Restart=on-failure\n")
+	b.WriteString("# Exit code 75 after a staged update is a failure exit, so on-failure restarts the service as root to apply it\n")
 	b.WriteString("RestartSec=5\n")
 	b.WriteString("StandardOutput=journal\n")
 	b.WriteString("StandardError=journal\n")
@@ -59,6 +60,7 @@ func systemdUnit(p Params) string {
 	}
 	if !p.UserLevel {
 		b.WriteString("ReadWritePaths=-/mnt/Backups/" + p.InternalOrg + "/" + p.InternalName + "\n")
+		b.WriteString("ReadWritePaths=-/usr/local/bin\n")
 	}
 	b.WriteString("\n")
 	b.WriteString("[Install]\n")
@@ -99,6 +101,8 @@ func openrcScript(p Params) string {
 	b.WriteString("}\n")
 	b.WriteString("\n")
 	b.WriteString("start_pre() {\n")
+	b.WriteString("    checkpath -d -m 0755 /var/run/" + p.InternalOrg + "\n")
+	b.WriteString("    checkpath -d -m 0755 /var/log/" + p.InternalOrg + "\n")
 	b.WriteString("    checkpath -d -m 0755 -o " + p.InternalName + ":" + p.InternalName + " " + runDir + "\n")
 	b.WriteString("    checkpath -d -m 0755 -o " + p.InternalName + ":" + p.InternalName + " " + p.LogDir + "\n")
 	b.WriteString("}\n")
@@ -125,16 +129,16 @@ func sysvinitScript(p Params) string {
 	b.WriteString("NAME=" + p.InternalName + "\n")
 	b.WriteString("DAEMON=" + p.BinaryPath + "\n")
 	b.WriteString("DAEMON_USER=" + p.InternalName + "\n")
-	b.WriteString("PIDFILE=" + p.PIDFile + "\n")
+	b.WriteString("PIDFILE=" + sysvinitPIDFile(p) + "\n")
 	b.WriteString("LOGFILE=" + logFile + "\n")
 	b.WriteString("\n")
 	b.WriteString(`case "$1" in
     start)
         echo "Starting $NAME..."
-        mkdir -p $(dirname $PIDFILE) $(dirname $LOGFILE)
-        chown -R $DAEMON_USER:$DAEMON_USER $(dirname $PIDFILE) $(dirname $LOGFILE)
+        mkdir -p $(dirname $LOGFILE)
+        chown -R $DAEMON_USER:$DAEMON_USER $(dirname $LOGFILE)
         start-stop-daemon --start --quiet --background --make-pidfile \
-            --pidfile $PIDFILE --chuid $DAEMON_USER --exec $DAEMON \
+            --pidfile $PIDFILE --exec $DAEMON \
             --no-close >> $LOGFILE 2>&1
         ;;
     stop)
@@ -176,6 +180,16 @@ func runitRunScript(p Params) string {
 // (PART 24 "runit (Linux)").
 func runitLogRunScript(p Params) string {
 	return "#!/bin/sh\nexec svlogd -tt " + p.LogDir + "\n"
+}
+
+// s6RunScript renders /etc/s6/sv/{internal_name}/run.
+func s6RunScript(p Params) string {
+	return "#!/bin/sh\nexec " + p.BinaryPath + " 2>&1\n"
+}
+
+// s6LogRunScript renders /etc/s6/sv/{internal_name}/log/run.
+func s6LogRunScript(p Params) string {
+	return "#!/bin/sh\nexec s6-log n10 s1000000 " + p.LogDir + "\n"
 }
 
 // rcdScript renders /usr/local/etc/rc.d/{internal_name}

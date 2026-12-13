@@ -68,15 +68,16 @@ func TestDatabaseProbeErrorRedactsCredentials(t *testing.T) {
 func TestBuiltinTasksOmitsModeBoundTasksWhenDisabled(t *testing.T) {
 	cfg := config.Default("").Server.Scheduler
 	tasks := BuiltinTasks(cfg, Deps{})
-	if len(tasks) != 16 {
-		t.Fatalf("len(BuiltinTasks()) = %d, want 16 with overlay features disabled", len(tasks))
+	if len(tasks) != 17 {
+		t.Fatalf("len(BuiltinTasks()) = %d, want 17 with overlay features disabled", len(tasks))
 	}
 	want := map[string]bool{
 		"ssl_renewal": true, "geoip_update": true, "blocklist_update": true, "keyserver_retry": true,
 		"cve_update": true, "update_check": true, "token_cleanup": true,
 		"log_rotation": true, "disk_check": true, "backup_daily": true, "backup_hourly": true,
-		"healthcheck_self": true, "health_refresh": true, "security_cleanup": true, "public_ip_refresh": true,
-		"database_check": true,
+		"healthcheck_self": true, "health_probe": true, "security_cleanup": true, "public_ip_refresh": true,
+		"ip_block_cleanup": true,
+		"database_check":   true,
 	}
 	for _, task := range tasks {
 		if !want[task.ID] {
@@ -103,17 +104,17 @@ func TestHealthRefreshTaskInvokesCallback(t *testing.T) {
 		return nil
 	}})
 	for _, task := range tasks {
-		if task.ID == "health_refresh" {
+		if task.ID == "health_probe" {
 			if err := task.Run(context.Background()); err != nil {
-				t.Fatalf("health_refresh task error = %v", err)
+				t.Fatalf("health_probe task error = %v", err)
 			}
 			if !called {
-				t.Fatal("health_refresh task did not invoke its callback")
+				t.Fatal("health_probe task did not invoke its callback")
 			}
 			return
 		}
 	}
-	t.Fatal("health_refresh task was not registered")
+	t.Fatal("health_probe task was not registered")
 }
 
 func TestSecurityCleanupTaskDeletesOnlyExpiredClosedReports(t *testing.T) {

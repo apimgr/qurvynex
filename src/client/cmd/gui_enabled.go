@@ -15,3 +15,10 @@ func runGUI(r *runner) (int, bool) {
 	}
 	return ExitOK, true
 }
+
+func guiAvailable() bool { return true }
+
+func confirmGUIUpdate(lang, current, latest string) (bool, bool, error) {
+	confirmed, err := gui.ConfirmUpdate(lang, current, latest)
+	return confirmed, true, err
+}

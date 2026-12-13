@@ -56,7 +56,7 @@ func TestTrackingNoscriptFollowsToastAndDialogs(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	req.AddCookie(&http.Cookie{Name: consentCookieName, Value: url.QueryEscape(string(consent))})
+	req.AddCookie(&http.Cookie{Name: consentCookieName, Value: url.PathEscape(string(consent))})
 	rec := httptest.NewRecorder()
 	if err := renderPage(&requestAwareResponseWriter{ResponseWriter: rec, request: req}, http.StatusOK, "home", fd.homepageData(req)); err != nil {
 		t.Fatal(err)
@@ -85,7 +85,7 @@ func TestTrackingScriptHandlerRequiresConsentAndUsesNoCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	req = httptest.NewRequest(http.MethodGet, "/server/tracking.js", nil)
-	req.AddCookie(&http.Cookie{Name: consentCookieName, Value: url.QueryEscape(string(consent))})
+	req.AddCookie(&http.Cookie{Name: consentCookieName, Value: url.PathEscape(string(consent))})
 	fd.cfg.Server.Tracking = config.Tracking{Type: "google", ID: "G-ABC123"}
 	rec = httptest.NewRecorder()
 	fd.trackingScriptHandler(rec, req)

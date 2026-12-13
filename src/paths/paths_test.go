@@ -135,7 +135,8 @@ func TestBSDPathsFallsBackToLinuxWhenUnprivileged(t *testing.T) {
 // (it short-circuits on runtime.GOOS=="windows" before ever calling the
 // build-tag-gated probe), so this branch is the only one reachable from a
 // non-Windows test run; the ProgramData/Administrator branch is a
-// documented coverage gap (see final report).
+// service and administrator path selection is covered through the pure
+// windowsPathsWithPrivilege helper.
 func TestWindowsPathsNonAdminBranch(t *testing.T) {
 	t.Setenv("AppData", `C:\Users\tester\AppData\Roaming`)
 	t.Setenv("LocalAppData", `C:\Users\tester\AppData\Local`)
@@ -171,6 +172,15 @@ func TestWindowsPathsAdministratorBranch(t *testing.T) {
 	}
 	if p != want {
 		t.Errorf("administrator windowsPaths() = %+v, want %+v", p, want)
+	}
+}
+
+func TestWindowsPathsVirtualServiceAccountBranch(t *testing.T) {
+	programData := `C:\ProgramData`
+	p := windowsPathsWithPrivilege(programData, "", "", false, true)
+	want := filepath.Join(programData, internalOrg, internalName, "data")
+	if p.Data != want {
+		t.Errorf("service windows Data = %q, want %q", p.Data, want)
 	}
 }
 

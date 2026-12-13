@@ -110,6 +110,22 @@ func rotateInstallationSecret(sqlDB db.Handle, configDir string, audit *applog.A
 }
 
 func rotateEncryptionKey(sqlDB db.Handle, configPath string, cfg *config.Config, audit *applog.AuditLogger) error {
+	return rotateEncryptionKeyWithOps(sqlDB, configPath, cfg, audit, encryptionRotationOps{
+		stageSecrets:    config.StageSecrets,
+		persistPrevious: db.SetGraceSecret,
+		activateSecrets: config.ActivateStagedSecrets,
+		reencryptData:   db.ReencryptStoredData,
+	})
+}
+
+type encryptionRotationOps struct {
+	stageSecrets    func(string, *config.Config) error
+	persistPrevious func(context.Context, db.Handle, string, string, time.Time, ...[]byte) error
+	activateSecrets func(string) error
+	reencryptData   func(context.Context, db.Handle, []byte, []byte) error
+}
+
+func rotateEncryptionKeyWithOps(sqlDB db.Handle, configPath string, cfg *config.Config, audit *applog.AuditLogger, ops encryptionRotationOps) error {
 	ctx := context.Background()
 	active, err := db.HasPreviousSecret(ctx, sqlDB, "encryption_key")
 	if err != nil {
@@ -129,17 +145,36 @@ func rotateEncryptionKey(sqlDB db.Handle, configPath string, cfg *config.Config,
 	newEncoded := base64.StdEncoding.EncodeToString(raw)
 	newKey := raw
 	oldEncoded := cfg.Server.Security.EncryptionKey
-	if err := db.SetGraceSecret(ctx, sqlDB, "encryption_key", oldEncoded, time.Now().UTC().Add(30*24*time.Hour), newKey); err != nil {
-		return err
+	oldDNSCredentials := make(map[string]string, len(cfg.Server.TLS.LetsEncrypt.DNSCredentials))
+	for name, value := range cfg.Server.TLS.LetsEncrypt.DNSCredentials {
+		oldDNSCredentials[name] = value
+	}
+	restoreActiveConfig := func() {
+		cfg.Server.Security.EncryptionKey = oldEncoded
+		cfg.Server.TLS.LetsEncrypt.DNSCredentials = oldDNSCredentials
 	}
 	if err := config.ReencryptDNSCredentials(cfg, oldKey, newKey); err != nil {
-		return errors.Join(err, db.DeletePreviousSecret(ctx, sqlDB, "encryption_key"))
+		restoreActiveConfig()
+		return err
 	}
 	cfg.Server.Security.EncryptionKey = newEncoded
-	if err := config.Save(configPath, cfg); err != nil {
-		return errors.Join(err, db.DeletePreviousSecret(ctx, sqlDB, "encryption_key"))
+	if err := ops.stageSecrets(configPath, cfg); err != nil {
+		restoreActiveConfig()
+		return err
 	}
-	if err := db.ReencryptStoredData(ctx, sqlDB, oldKey, newKey); err != nil {
+	if err := ops.persistPrevious(ctx, sqlDB, "encryption_key", oldEncoded, time.Now().UTC().Add(30*24*time.Hour), newKey); err != nil {
+		removeErr := os.Remove(filepath.Join(filepath.Dir(configPath), "secrets.yml.new"))
+		restoreActiveConfig()
+		if os.IsNotExist(removeErr) {
+			removeErr = nil
+		}
+		return errors.Join(err, removeErr)
+	}
+	if err := ops.activateSecrets(configPath); err != nil {
+		restoreActiveConfig()
+		return err
+	}
+	if err := ops.reencryptData(ctx, sqlDB, oldKey, newKey); err != nil {
 		return errors.Join(err, writeDecryptFailure(audit, err))
 	}
 	return audit.Write(applog.Entry{Event: "security.encryption_key_rotated", Category: "security", Severity: applog.SeverityWarn, Details: map[string]any{"operator_reason": "manual rotation"}, Result: applog.ResultSuccess})

@@ -10,18 +10,18 @@
   data-status-invalid-json="{{t .Base.Lang "api_docs.invalid_variables"}}"
   data-status-failed="{{t .Base.Lang "api_docs.query_failed"}}">
 <input type="hidden" name="csrf_token" value="{{.Base.CSRFToken}}">
-<label for="graphql-query">{{t .Base.Lang "api_docs.query"}}</label>
-<textarea id="graphql-query" name="query" rows="10" required>{{printf "{ links(apiVersion: \"v1\", limit: 10, page: 1) { data { shortCode shortUrl destinationUrl createdAt clickCount } } health(apiVersion: \"v1\") { status } }"}}</textarea>
-<label for="graphql-operation-name">{{t .Base.Lang "api_docs.operation_name"}}</label>
-<input id="graphql-operation-name" name="operationName" autocomplete="off">
-<label for="graphql-variables">{{t .Base.Lang "api_docs.variables"}}</label>
-<textarea id="graphql-variables" name="variables" rows="4">{}</textarea>
-<label for="graphql-token">{{t .Base.Lang "api_docs.api_token"}}</label>
-<input id="graphql-token" type="password" autocomplete="off" spellcheck="false">
-<button type="submit">{{t .Base.Lang "api_docs.run_query"}}</button>
+<div class="form-group"><label class="form-group-label" for="graphql-query">{{t .Base.Lang "api_docs.query"}}</label>
+<textarea class="input" id="graphql-query" name="query" rows="10" required>{{printf "{ links(apiVersion: \"v1\", limit: 10, page: 1) { data { shortCode shortUrl destinationUrl createdAt clickCount } } health(apiVersion: \"v1\") { status } }"}}</textarea></div>
+<div class="form-group"><label class="form-group-label" for="graphql-operation-name">{{t .Base.Lang "api_docs.operation_name"}}</label>
+<input class="input" id="graphql-operation-name" name="operationName" autocomplete="off"></div>
+<div class="form-group"><label class="form-group-label" for="graphql-variables">{{t .Base.Lang "api_docs.variables"}}</label>
+<textarea class="input" id="graphql-variables" name="variables" rows="4">{}</textarea></div>
+<div class="form-group"><label class="form-group-label" for="graphql-token">{{t .Base.Lang "api_docs.api_token"}}</label>
+<input class="input" id="graphql-token" type="password" autocomplete="off" spellcheck="false"></div>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{t .Base.Lang "api_docs.run_query"}}</button></div>
 </form>
 <p id="graphql-status" role="status" aria-live="polite">{{t .Base.Lang "api_docs.html_form_note"}}</p>
-<pre id="graphql-result" tabindex="0" role="region" aria-label="{{t .Base.Lang "api_docs.graphql_response"}}"></pre>
+<pre id="graphql-result" class="code-block" tabindex="0" role="region" aria-label="{{t .Base.Lang "api_docs.graphql_response"}}"></pre>
  </section>
 <section class="section-card" aria-labelledby="graphql-queries-title"><h2 class="section-card-title" id="graphql-queries-title">{{t .Base.Lang "api_docs.available_queries"}}</h2>
 <ul>
@@ -30,7 +30,7 @@
 <p>{{t .Base.Lang "api_docs.rest_graphql_note"}}</p></section>
 <section class="section-card" aria-labelledby="graphql-schema-title"><h2 class="section-card-title" id="graphql-schema-title">{{t .Base.Lang "api_docs.schema_summary"}}</h2><details>
 <summary>{{t .Base.Lang "api_docs.schema_summary"}}</summary>
-<pre id="graphql-schema" tabindex="0" aria-label="{{t .Base.Lang "api_docs.graphql_schema_sdl"}}">{{.GraphQLSchema}}</pre>
+<pre id="graphql-schema" class="code-block" tabindex="0" aria-label="{{t .Base.Lang "api_docs.graphql_schema_sdl"}}">{{.GraphQLSchema}}</pre>
 </details></section>
 <script src="{{asset "/static/js/graphql-docs.js" .Base.AssetStamp}}" defer></script>
 </div>

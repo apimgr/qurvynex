@@ -12,7 +12,7 @@
 
 <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
 <div class="form-group"><label class="form-group-label" for="preferences-sync-code-input">{{t .Base.Lang "preferences.sync_paste_label"}}</label><textarea class="input" id="preferences-sync-code-input" name="code" maxlength="2048" rows="3"></textarea><p>{{t .Base.Lang "preferences.sync_paste_help"}}</p></div>
-<button class="btn btn-primary" type="submit">{{t .Base.Lang "preferences.sync_import"}}</button>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{t .Base.Lang "preferences.sync_import"}}</button></div>
 </form>
 </section>
 {{end}}

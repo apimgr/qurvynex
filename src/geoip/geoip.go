@@ -61,6 +61,19 @@ type Result struct {
 	ASOrg       string
 }
 
+// DatabaseMetadata is the public-safe metadata cached for one loaded MMDB.
+type DatabaseMetadata struct {
+	File         string `json:"file"`
+	DatabaseType string `json:"database_type"`
+	BuildEpoch   uint   `json:"build_epoch"`
+	Size         int64  `json:"size"`
+}
+
+// DatabaseInfo is the metadata summary for the currently loaded MMDB files.
+type DatabaseInfo struct {
+	Databases []DatabaseMetadata `json:"databases"`
+}
+
 // countryRecord/cityRecord/asnRecord mirror the ip-location-db field tables
 // in AI.md PART 19. Field names/types match the mmdb schema, decoded
 // directly by maxminddb (NOT the incompatible geoip2-golang decoder).
@@ -145,14 +158,11 @@ func closeAndClear(r **maxminddb.Reader) {
 }
 
 func openIfExists(path string) *maxminddb.Reader {
-	if _, err := os.Stat(path); err != nil {
-		return nil
-	}
-	r, err := maxminddb.Open(path)
+	reader, err := openValidatedMMDB(path, filepath.Base(path))
 	if err != nil {
 		return nil
 	}
-	return r
+	return reader
 }
 
 // Reload closes and reopens every database file, picking up any datasets
@@ -220,6 +230,34 @@ func (m *Manager) DatasetStatus(name string) string {
 		return "degraded"
 	}
 	return "ok"
+}
+
+// Info returns metadata for loaded databases without exposing database data.
+func (m *Manager) Info() DatabaseInfo {
+	result := DatabaseInfo{Databases: make([]DatabaseMetadata, 0, 4)}
+	if m == nil || !m.enabled {
+		return result
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, dataset := range []struct {
+		file   string
+		reader *maxminddb.Reader
+	}{{asnFile, m.asn}, {countryFile, m.country}, {cityV4File, m.cityV4}, {cityV6File, m.cityV6}} {
+		if dataset.reader == nil {
+			continue
+		}
+		info, err := os.Stat(filepath.Join(m.dir, dataset.file))
+		if err != nil {
+			continue
+		}
+		metadata := dataset.reader.Metadata
+		result.Databases = append(result.Databases, DatabaseMetadata{
+			File: dataset.file, DatabaseType: metadata.DatabaseType,
+			BuildEpoch: metadata.BuildEpoch, Size: info.Size(),
+		})
+	}
+	return result
 }
 
 // RegisterHealth adds one fail-open check for each enabled GeoIP database.
@@ -564,33 +602,47 @@ func installMMDB(dir, name string, data []byte) (resultErr error) {
 		return fmt.Errorf("geoip: close %s: %w", name, err)
 	}
 
-	expected, ok := expectedDatabaseType(name)
+	_, ok := expectedDatabaseType(name)
 	if !ok {
 		return fmt.Errorf("geoip: no expected database type for %s", name)
 	}
 	// Validate type and structural metadata, then exercise a known public IP
 	// lookup before replacing the existing database.
-	if r, err := maxminddb.Open(tmpPath); err != nil {
-		return fmt.Errorf("geoip: downloaded %s is not a valid MMDB: %w", name, err)
-	} else {
-		if !validMetadata(r.Metadata, expected) {
-			_ = r.Close()
-			return fmt.Errorf("geoip: downloaded %s has invalid MMDB metadata (database_type=%q)", name, r.Metadata.DatabaseType)
-		}
-		knownIP := net.ParseIP("8.8.8.8")
-		if name == cityV6File {
-			knownIP = net.ParseIP("2001:4860:4860::8888")
-		}
-		var record map[string]interface{}
-		if err := r.Lookup(knownIP, &record); err != nil {
-			_ = r.Close()
-			return fmt.Errorf("geoip: downloaded %s failed known-address lookup: %w", name, err)
-		}
-		_ = r.Close()
+	r, err := openValidatedMMDB(tmpPath, name)
+	if err != nil {
+		return fmt.Errorf("geoip: downloaded %s validation failed: %w", name, err)
+	}
+	if err := r.Close(); err != nil {
+		return fmt.Errorf("geoip: close validated %s: %w", name, err)
 	}
 
 	if err := os.Rename(tmpPath, filepath.Join(dir, name)); err != nil {
 		return fmt.Errorf("geoip: install %s: %w", name, err)
 	}
 	return nil
+}
+
+func openValidatedMMDB(path, name string) (*maxminddb.Reader, error) {
+	expected, ok := expectedDatabaseType(name)
+	if !ok {
+		return nil, fmt.Errorf("geoip: no expected database type for %s", name)
+	}
+	r, err := maxminddb.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("open MMDB: %w", err)
+	}
+	if !validMetadata(r.Metadata, expected) {
+		_ = r.Close()
+		return nil, fmt.Errorf("invalid MMDB metadata (database_type=%q)", r.Metadata.DatabaseType)
+	}
+	knownIP := net.ParseIP("8.8.8.8")
+	if name == cityV6File {
+		knownIP = net.ParseIP("2001:4860:4860::8888")
+	}
+	var record map[string]interface{}
+	if err := r.Lookup(knownIP, &record); err != nil {
+		_ = r.Close()
+		return nil, fmt.Errorf("known-address lookup failed: %w", err)
+	}
+	return r, nil
 }

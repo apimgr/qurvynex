@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
@@ -297,8 +298,35 @@ func TestApplyPreferencesRequiresConsent(t *testing.T) {
 	}
 }
 
+func TestApplyPreferencesHonorsGPCWithoutWritingNonEssentialCookies(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "/server/preferences", nil)
+	addPreferenceConsent(req)
+	req = req.WithContext(context.WithValue(req.Context(), ctxKeyGPCOptOut, true))
+	rec := httptest.NewRecorder()
+	result := applyPreferences(rec, req, url.Values{"theme": {"light"}, "lang": {"fr"}})
+	if len(result.Applied) != 0 || len(result.Ignored) != 2 {
+		t.Fatalf("GPC preference result = %+v, want changes ignored", result)
+	}
+	if cookies := rec.Result().Cookies(); len(cookies) != 0 {
+		t.Fatalf("GPC request wrote non-essential cookies: %+v", cookies)
+	}
+}
+
 func addPreferenceConsent(r *http.Request) {
-	r.AddCookie(&http.Cookie{Name: consentCookieName, Value: url.QueryEscape(`{"essential":true,"preferences":true,"analytics":false,"timestamp":1}`)})
+	r.AddCookie(&http.Cookie{Name: consentCookieName, Value: url.PathEscape(`{"essential":true,"preferences":true,"analytics":false,"timestamp":1}`)})
+}
+
+func TestMalformedConsentCookieIsTreatedAsNoConsent(t *testing.T) {
+	for _, value := range []string{"%", "not-json", url.PathEscape(`{"essential":false}`)} {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.AddCookie(&http.Cookie{Name: consentCookieName, Value: value})
+		if got := hasConsentCookie(r); got {
+			t.Errorf("hasConsentCookie(%q) = true, want false", value)
+		}
+		if got := readConsent(r); !got.Essential || got.Preferences || got.Analytics {
+			t.Errorf("readConsent(%q) = %+v, want essential-only default", value, got)
+		}
+	}
 }
 
 func TestLanguageQueryRequiresConsentAndLanguageCookieIsReadable(t *testing.T) {
@@ -329,6 +357,24 @@ func TestLanguageQueryRequiresConsentAndLanguageCookieIsReadable(t *testing.T) {
 		}
 	}
 	t.Fatal("accepted language query did not set lang cookie")
+}
+
+func TestLanguageMiddlewareDoesNotPersistLanguageWithGPC(t *testing.T) {
+	deps := &deps{i18n: config.Default("").Server.I18N, resolver: NewProxyResolver(nil)}
+	handler := deps.languageMiddleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	req := httptest.NewRequest(http.MethodGet, "/server/help?lang=fr", nil)
+	addPreferenceConsent(req)
+	req = req.WithContext(context.WithValue(req.Context(), ctxKeyGPCOptOut, true))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("GPC language query status = %d, want current-request language without redirect", rec.Code)
+	}
+	for _, cookie := range rec.Result().Cookies() {
+		if cookie.Name == i18n.CookieName {
+			t.Fatalf("GPC request persisted non-essential language cookie: %+v", cookie)
+		}
+	}
 }
 
 func TestPreferenceCookieSecureUsesResolvedProxyScheme(t *testing.T) {

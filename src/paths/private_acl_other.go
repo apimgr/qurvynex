@@ -6,3 +6,7 @@ package paths
 func EnforcePrivateACL(string) error {
 	return nil
 }
+
+func EnforceServiceACL(string, string) error {
+	return nil
+}

@@ -1,88 +1,89 @@
 {{define "content"}}
-<div>
 <nav class="breadcrumb" aria-label="{{t .Base.Lang "common.breadcrumb"}}"><a class="breadcrumb-link" href="{{path "/server/preferences"}}">← {{t .Base.Lang "token_page.back_preferences"}}</a></nav>
 <header class="page-header"><h1 class="page-title">{{t .Base.Lang "token_page.title"}}</h1><p class="page-lead">{{t .Base.Lang "preferences.tokens_description"}}</p></header>
-{{if .Notice}}<p role="status">{{.Notice}}</p>{{end}}
+{{if .Notice}}<p class="alert {{if eq .NoticeKind "error"}}alert-error{{else}}alert-success{{end}}" role="{{if eq .NoticeKind "error"}}alert{{else}}status{{end}}">{{.Notice}}</p>{{end}}
 {{if .Restore}}
 <section class="section-card" aria-labelledby="token-new-heading">
 <h2 class="section-card-title" id="token-new-heading">{{t .Base.Lang "token_page.new_title"}}</h2>
 <form method="post" action="{{path "/server/preferences/token/create"}}">
 <input type="hidden" name="csrf_token" value="{{.Base.CSRFToken}}">
-<button type="submit">{{t .Base.Lang "token_page.create"}}</button>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{t .Base.Lang "token_page.create"}}</button></div>
 </form>
 </section>
 <section class="section-card" aria-labelledby="token-restore-heading">
 <h2 class="section-card-title" id="token-restore-heading">{{t .Base.Lang "token_page.restore_title"}}</h2>
 <form method="post" action="{{path "/server/preferences/token/restore"}}">
 <input type="hidden" name="csrf_token" value="{{.Base.CSRFToken}}">
-<label for="restore-token">{{t .Base.Lang "token_page.primary_token"}}</label>
-<input id="restore-token" name="token" type="password" autocomplete="off" required>
-<button type="submit">{{t .Base.Lang "token_page.restore"}}</button>
+<div class="form-group"><label class="form-group-label" for="restore-token">{{t .Base.Lang "token_page.primary_token"}}</label><input class="input" id="restore-token" name="token" type="password" autocomplete="off" required></div>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{t .Base.Lang "token_page.restore"}}</button></div>
 </form>
-{{if .NewToken}}<p role="alert">{{.NewToken}}</p>{{end}}
 </section>
 {{else}}
-<div class="token-card-grid">
+<div class="page-grid">
 <section class="section-card" id="primary" aria-labelledby="primary-heading">
 <h2 class="section-card-title" id="primary-heading">{{t .Base.Lang "token_page.primary_title"}}</h2>
-<p><span class="token-status token-status-active">{{t .Base.Lang "token_page.active"}}</span></p>
-{{if .Primary.Last4Available}}<code class="copy-value">{{if .Primary.Revealed}}{{.Primary.Revealed}}{{else}}{{.Primary.Masked}}{{end}}</code>{{else}}<p role="status">{{t .Base.Lang "token_page.last4_unavailable"}}</p>{{end}}{{if .Primary.Revealed}} <button type="button" data-js-copy-visible-token hidden>{{t .Base.Lang "common.copy"}}</button>{{end}}
-<p>{{t .Base.Lang "token_page.primary_help"}}</p>
-{{if .Primary.Revealed}}<p>{{t .Base.Lang "token_page.revealed_once"}}</p>{{end}}
-<div class="token-actions">
-{{if .Primary.RevealAvailable}}<form class="token-action-form" method="post" action="{{path "/server/preferences/token/reveal"}}"><input type="hidden" name="csrf_token" value="{{.Base.CSRFToken}}"><button class="token-action-button" type="submit">{{t .Base.Lang "token_page.reveal"}}</button></form>{{else}}<p role="status">{{t .Base.Lang "token_page.reveal_unavailable"}}</p>{{end}}
-<button class="token-action-button" type="button" popovertarget="rotate-primary-confirm">{{t .Base.Lang "token_page.rotate"}}</button><div id="rotate-primary-confirm" popover><p>{{t .Base.Lang "token_page.rotate_confirmation"}}</p><form class="token-action-form" method="post" action="{{path "/server/preferences/token/rotate"}}"><input type="hidden" name="csrf_token" value="{{.Base.CSRFToken}}"><input type="hidden" name="confirm" value="rotate"><button class="token-action-button" type="submit">{{t .Base.Lang "token_page.rotate"}}</button></form><button class="token-action-button" type="button" popovertarget="rotate-primary-confirm" popovertargetaction="hide">{{t .Base.Lang "common.cancel"}}</button></div>
-</div>
+<p><span class="badge badge-success">{{t .Base.Lang "token_page.active"}}</span></p>
+{{if .Primary.Last4Available}}<code class="copy-value">{{if .Primary.Revealed}}{{.Primary.Revealed}}{{else}}{{.Primary.Masked}}{{end}}</code>{{else}}<p role="status">{{t .Base.Lang "token_page.last4_unavailable"}}</p>{{end}}
+{{if .Primary.Revealed}}<button class="btn btn-secondary" type="button" data-js-copy-visible-token hidden>{{t .Base.Lang "common.copy"}}</button><p>{{t .Base.Lang "token_page.revealed_once"}}</p>{{end}}
+<p>{{tf .Base.Lang "token_page.primary_help" "resources" .ResourceLabel}}</p>
+{{if not .Primary.IsOperator}}<div class="form-actions">
+{{if .Primary.RevealAvailable}}<form method="post" action="{{path "/server/preferences/token/reveal"}}"><input type="hidden" name="csrf_token" value="{{.Base.CSRFToken}}"><button class="btn btn-secondary" type="submit">{{t .Base.Lang "token_page.reveal"}}</button></form>{{else}}<p role="status">{{t .Base.Lang "token_page.reveal_unavailable"}}</p>{{end}}
+<button class="btn btn-secondary" type="button" popovertarget="rotate-primary-confirm">{{t .Base.Lang "token_page.rotate"}}</button>
+<div id="rotate-primary-confirm" popover><p>{{t .Base.Lang "token_page.rotate_confirmation"}}</p><form method="post" action="{{path "/server/preferences/token/rotate"}}"><input type="hidden" name="csrf_token" value="{{.Base.CSRFToken}}"><input type="hidden" name="confirm" value="rotate"><button class="btn btn-primary" type="submit">{{t .Base.Lang "token_page.rotate"}}</button></form><button class="btn btn-secondary" type="button" popovertarget="rotate-primary-confirm" popovertargetaction="hide">{{t .Base.Lang "common.cancel"}}</button></div>
+</div>{{else}}<p>{{t .Base.Lang "token_page.operator_token_notice"}}</p>{{end}}
 </section>
 
-<section class="section-card" id="linked" aria-labelledby="linked-heading">
+<section class="section-card" id="linked-tokens" aria-labelledby="linked-heading">
 <h2 class="section-card-title" id="linked-heading">{{t .Base.Lang "token_page.linked_title"}} ({{len .Linked}})</h2>
 {{if .Linked}}
-<div class="linked-token-list">
+<ul class="hub-list">
 {{range .Linked}}
-<article class="linked-token-card" id="token-{{.ID}}">
-<h3 class="section-card-title">{{.Name}}</h3><p><span class="token-status token-status-{{.Status}}">{{if eq .Status "active"}}{{t $.Base.Lang "token_page.active"}}{{else if eq .Status "expired"}}{{t $.Base.Lang "token_page.expired"}}{{else}}{{t $.Base.Lang "token_page.revoked"}}{{end}}</span></p>
-{{if .Last4Available}}<code class="copy-value">{{if .Revealed}}{{.Revealed}}{{else}}{{.Masked}}{{end}}</code>{{else}}<p role="status">{{t $.Base.Lang "token_page.last4_unavailable"}}</p>{{end}}{{if .Revealed}} <button type="button" data-js-copy-visible-token hidden>{{t $.Base.Lang "common.copy"}}</button>{{end}}
-<dl><dt>{{t $.Base.Lang "token_page.scope"}}</dt><dd>{{.Scope}}</dd><dt>{{t $.Base.Lang "token_page.created"}}</dt><dd>{{.Created}}</dd><dt>{{t $.Base.Lang "token_page.last_used"}}</dt><dd>{{.LastUsed}}</dd><dt>{{t $.Base.Lang "token_page.expires"}}</dt><dd>{{.Expires}}</dd></dl>
-<div class="token-actions">
-{{if .RevealAvailable}}<form class="token-action-form" method="post" action="{{path (printf "/server/preferences/tokens/%s/reveal" .ID)}}"><input type="hidden" name="csrf_token" value="{{$.Base.CSRFToken}}"><button class="token-action-button" type="submit">{{t $.Base.Lang "token_page.reveal"}}</button></form>{{else}}<p role="status">{{t $.Base.Lang "token_page.reveal_unavailable"}}</p>{{end}}
-<button class="token-action-button" type="button" popovertarget="rotate-token-{{.ID}}-confirm">{{t $.Base.Lang "token_page.rotate"}}</button><div id="rotate-token-{{.ID}}-confirm" popover><p>{{t $.Base.Lang "token_page.rotate_confirmation"}}</p><form class="token-action-form" method="post" action="{{path (printf "/server/preferences/tokens/%s/rotate" .ID)}}"><input type="hidden" name="csrf_token" value="{{$.Base.CSRFToken}}"><input type="hidden" name="confirm" value="rotate"><button class="token-action-button" type="submit">{{t $.Base.Lang "token_page.rotate"}}</button></form><button class="token-action-button" type="button" popovertarget="rotate-token-{{.ID}}-confirm" popovertargetaction="hide">{{t $.Base.Lang "common.cancel"}}</button></div>
-<details><summary>{{t $.Base.Lang "token_page.edit"}}</summary><form method="post" action="{{path (printf "/server/preferences/tokens/%s/update" .ID)}}"><input type="hidden" name="csrf_token" value="{{$.Base.CSRFToken}}"><label>{{t $.Base.Lang "token_page.name"}}<input name="name" value="{{.Name}}" maxlength="64" required></label><label>{{t $.Base.Lang "token_page.expiry"}}<select name="expiry"><option value="never">{{t $.Base.Lang "token_page.never"}}</option><option value="7d">7 {{t $.Base.Lang "token_page.days"}}</option><option value="30d">30 {{t $.Base.Lang "token_page.days"}}</option><option value="90d">90 {{t $.Base.Lang "token_page.days"}}</option><option value="1y">1 {{t $.Base.Lang "token_page.year"}}</option><option value="custom">{{t $.Base.Lang "token_page.custom_date"}}</option></select></label><details><summary>{{t $.Base.Lang "token_page.custom_date"}}</summary><label>{{t $.Base.Lang "token_page.expires_on"}}<input type="date" name="expires_on"></label></details><button type="submit">{{t $.Base.Lang "common.save"}}</button></form></details>
-<button class="token-action-button" type="button" popovertarget="revoke-token-{{.ID}}-confirm">{{t $.Base.Lang "token_page.revoke"}}</button><div id="revoke-token-{{.ID}}-confirm" popover><p>{{t $.Base.Lang "token_page.revoke_confirmation"}}</p><form class="token-action-form" method="post" action="{{path (printf "/server/preferences/tokens/%s/revoke" .ID)}}"><input type="hidden" name="csrf_token" value="{{$.Base.CSRFToken}}"><input type="hidden" name="confirm" value="revoke"><button class="token-action-button" type="submit">{{t $.Base.Lang "token_page.revoke"}}</button></form><button class="token-action-button" type="button" popovertarget="revoke-token-{{.ID}}-confirm" popovertargetaction="hide">{{t $.Base.Lang "common.cancel"}}</button></div>
+<li class="hub-item" id="token-{{.ID}}">
+<h3>{{.Name}}</h3><p><span class="badge badge-{{if eq .Status "active"}}success{{else}}warning{{end}}">{{if eq .Status "active"}}{{t $.Base.Lang "token_page.active"}}{{else if eq .Status "expired"}}{{t $.Base.Lang "token_page.expired"}}{{else}}{{t $.Base.Lang "token_page.revoked"}}{{end}}</span></p>
+{{if .Last4Available}}<code class="copy-value">{{if .Revealed}}{{.Revealed}}{{else}}{{.Masked}}{{end}}</code>{{else}}<p role="status">{{t $.Base.Lang "token_page.last4_unavailable"}}</p>{{end}}
+{{if .Revealed}}<button class="btn btn-secondary" type="button" data-js-copy-visible-token hidden>{{t $.Base.Lang "common.copy"}}</button><p>{{t $.Base.Lang "token_page.revealed_once"}}</p>{{end}}
+<dl><dt>{{t $.Base.Lang "token_page.scope"}}</dt><dd>{{if eq .Scope "read"}}{{t $.Base.Lang "token_page.scope_read"}}{{else}}{{t $.Base.Lang "token_page.scope_read_write"}}{{end}}</dd><dt>{{t $.Base.Lang "token_page.created"}}</dt><dd>{{.Created}}</dd><dt>{{t $.Base.Lang "token_page.last_used"}}</dt><dd>{{.LastUsed}}</dd><dt>{{t $.Base.Lang "token_page.expires"}}</dt><dd>{{.Expires}}</dd></dl>
+<div class="form-actions">
+{{if .RevealAvailable}}<form method="post" action="{{path (printf "/server/preferences/tokens/%s/reveal" .ID)}}"><input type="hidden" name="csrf_token" value="{{$.Base.CSRFToken}}"><button class="btn btn-secondary" type="submit">{{t $.Base.Lang "token_page.reveal"}}</button></form>{{else}}<p role="status">{{t $.Base.Lang "token_page.reveal_unavailable"}}</p>{{end}}
+<button class="btn btn-secondary" type="button" popovertarget="rotate-token-{{.ID}}-confirm">{{t $.Base.Lang "token_page.rotate"}}</button>
+<div id="rotate-token-{{.ID}}-confirm" popover><p>{{t $.Base.Lang "token_page.rotate_confirmation"}}</p><form method="post" action="{{path (printf "/server/preferences/tokens/%s/rotate" .ID)}}"><input type="hidden" name="csrf_token" value="{{$.Base.CSRFToken}}"><input type="hidden" name="confirm" value="rotate"><button class="btn btn-primary" type="submit">{{t $.Base.Lang "token_page.rotate"}}</button></form><button class="btn btn-secondary" type="button" popovertarget="rotate-token-{{.ID}}-confirm" popovertargetaction="hide">{{t $.Base.Lang "common.cancel"}}</button></div>
+<details><summary>{{t $.Base.Lang "token_page.edit"}}</summary><form method="post" action="{{path (printf "/server/preferences/tokens/%s/update" .ID)}}"><input type="hidden" name="csrf_token" value="{{$.Base.CSRFToken}}"><div class="form-group"><label class="form-group-label" for="token-name-{{.ID}}">{{t $.Base.Lang "token_page.name"}}</label><input class="input" id="token-name-{{.ID}}" name="name" value="{{.Name}}" maxlength="64" required></div><div class="form-group"><label class="form-group-label" for="token-expiry-{{.ID}}">{{t $.Base.Lang "token_page.expiry"}}</label><select class="input" id="token-expiry-{{.ID}}" name="expiry"><option value="" selected>{{t $.Base.Lang "token_page.keep_current"}}</option><option value="never">{{t $.Base.Lang "token_page.never"}}</option><option value="7d">7 {{t $.Base.Lang "token_page.days"}}</option><option value="30d">30 {{t $.Base.Lang "token_page.days"}}</option><option value="90d">90 {{t $.Base.Lang "token_page.days"}}</option><option value="1y">1 {{t $.Base.Lang "token_page.year"}}</option><option value="custom">{{t $.Base.Lang "token_page.custom_date"}}</option></select></div><details><summary>{{t $.Base.Lang "token_page.custom_date"}}</summary><div class="form-group"><label class="form-group-label" for="token-expires-on-{{.ID}}">{{t $.Base.Lang "token_page.expires_on"}}</label><input class="input" id="token-expires-on-{{.ID}}" type="date" name="expires_on"></div></details><div class="form-actions"><button class="btn btn-primary" type="submit">{{t $.Base.Lang "common.save"}}</button></div></form></details>
+<button class="btn btn-danger" type="button" popovertarget="revoke-token-{{.ID}}-confirm">{{t $.Base.Lang "token_page.revoke"}}</button>
+<div id="revoke-token-{{.ID}}-confirm" popover><p>{{t $.Base.Lang "token_page.revoke_confirmation"}}</p><form method="post" action="{{path (printf "/server/preferences/tokens/%s/revoke" .ID)}}"><input type="hidden" name="csrf_token" value="{{$.Base.CSRFToken}}"><input type="hidden" name="confirm" value="revoke"><button class="btn btn-danger" type="submit">{{t $.Base.Lang "token_page.revoke"}}</button></form><button class="btn btn-secondary" type="button" popovertarget="revoke-token-{{.ID}}-confirm" popovertargetaction="hide">{{t $.Base.Lang "common.cancel"}}</button></div>
 </div>
-</article>
+</li>
 {{end}}
-</div>
-{{else}}<p>{{t .Base.Lang "token_page.no_linked_tokens"}}</p>{{end}}
+</ul>
+{{else}}<p class="empty-state">{{t .Base.Lang "token_page.no_linked_tokens"}}</p>{{end}}
 </section>
 
 <section class="section-card" id="create-linked" aria-labelledby="create-heading">
 <h2 class="section-card-title" id="create-heading">{{t .Base.Lang "token_page.create_title"}}</h2>
 <form method="post" action="{{path "/server/preferences/tokens"}}">
 <input type="hidden" name="csrf_token" value="{{.Base.CSRFToken}}">
-<label>{{t .Base.Lang "token_page.name"}}<input name="name" maxlength="64" required></label>
-<label>{{t .Base.Lang "token_page.scope"}}<select name="scope"><option value="read-write">{{t .Base.Lang "token_page.scope_read_write"}}</option><option value="read">{{t .Base.Lang "token_page.scope_read"}}</option></select></label>
-<label>{{t .Base.Lang "token_page.expiry"}}<select name="expiry"><option value="never">{{t .Base.Lang "token_page.never"}}</option><option value="7d">7 {{t .Base.Lang "token_page.days"}}</option><option value="30d">30 {{t .Base.Lang "token_page.days"}}</option><option value="90d">90 {{t .Base.Lang "token_page.days"}}</option><option value="1y">1 {{t .Base.Lang "token_page.year"}}</option><option value="custom">{{t .Base.Lang "token_page.custom_date"}}</option></select></label>
-<details><summary>{{t .Base.Lang "token_page.custom_date"}}</summary><label>{{t .Base.Lang "token_page.expires_on"}}<input type="date" name="expires_on"></label></details>
-<button type="submit">{{t .Base.Lang "token_page.create"}}</button>
+<div class="form-grid"><div class="form-group"><label class="form-group-label" for="token-create-name">{{t .Base.Lang "token_page.name"}}</label><input class="input" id="token-create-name" name="name" maxlength="64" required><p class="form-group-help">{{t .Base.Lang "token_page.name_help"}}</p></div><div class="form-group"><label class="form-group-label" for="token-create-scope">{{t .Base.Lang "token_page.scope"}}</label><select class="input" id="token-create-scope" name="scope"><option value="read-write" selected>{{t .Base.Lang "token_page.scope_read_write"}}</option><option value="read">{{t .Base.Lang "token_page.scope_read"}}</option></select></div><div class="form-group"><label class="form-group-label" for="token-create-expiry">{{t .Base.Lang "token_page.expiry"}}</label><select class="input" id="token-create-expiry" name="expiry"><option value="never" selected>{{t .Base.Lang "token_page.never"}}</option><option value="7d">7 {{t .Base.Lang "token_page.days"}}</option><option value="30d">30 {{t .Base.Lang "token_page.days"}}</option><option value="90d">90 {{t .Base.Lang "token_page.days"}}</option><option value="1y">1 {{t .Base.Lang "token_page.year"}}</option><option value="custom">{{t .Base.Lang "token_page.custom_date"}}</option></select></div></div>
+<details><summary>{{t .Base.Lang "token_page.custom_date"}}</summary><div class="form-group"><label class="form-group-label" for="token-create-expires-on">{{t .Base.Lang "token_page.expires_on"}}</label><input class="input" id="token-create-expires-on" type="date" name="expires_on"></div></details>
+<div class="form-actions"><button class="btn btn-primary" type="submit">{{t .Base.Lang "token_page.create"}}</button></div>
 </form>
-{{if .NewToken}}<p>{{t .Base.Lang "token_page.new_token"}}</p><code class="copy-value">{{.NewToken}}</code><p>{{t .Base.Lang "token_page.revealed_once"}}</p>{{end}}
 </section>
 
 <section class="section-card" id="token-browser" aria-labelledby="browser-heading">
 <h2 class="section-card-title" id="browser-heading">{{t .Base.Lang "token_page.this_browser"}}</h2>
-<p>{{tf .Base.Lang "token_page.resources_kept" "resources" .ResourceLabel}}</p>
-<button type="button" popovertarget="forget-token-confirm">{{t .Base.Lang "token_page.forget"}}</button>
-<div id="forget-token-confirm" popover><p>{{t .Base.Lang "token_page.forget_confirmation"}}</p><form method="post" action="{{path "/server/preferences/token/forget"}}"><input type="hidden" name="csrf_token" value="{{.Base.CSRFToken}}"><button type="submit">{{t .Base.Lang "token_page.forget"}}</button></form><button type="button" popovertarget="forget-token-confirm" popovertargetaction="hide">{{t .Base.Lang "common.cancel"}}</button></div>
+<p>{{t .Base.Lang "token_page.saved_in_browser"}}</p><p>{{tf .Base.Lang "token_page.resources_kept" "resources" .ResourceLabel}}</p>
+<button type="button" class="btn btn-danger" popovertarget="forget-token-confirm">{{t .Base.Lang "token_page.forget"}}</button>
+<div id="forget-token-confirm" popover><p>{{t .Base.Lang "token_page.forget_confirmation"}}</p><form method="post" action="{{path "/server/preferences/token/forget"}}"><input type="hidden" name="csrf_token" value="{{.Base.CSRFToken}}"><button class="btn btn-danger" type="submit">{{t .Base.Lang "token_page.forget"}}</button></form><button class="btn btn-secondary" type="button" popovertarget="forget-token-confirm" popovertargetaction="hide">{{t .Base.Lang "common.cancel"}}</button></div>
+<details id="token-restore-browser"><summary>{{t .Base.Lang "token_page.restore_title"}}</summary>
+<p>{{t .Base.Lang "token_page.restore_link_notice"}}</p><form method="post" action="{{path "/server/preferences/token/restore"}}"><input type="hidden" name="csrf_token" value="{{.Base.CSRFToken}}"><div class="form-group"><label class="form-group-label" for="restore-browser-token">{{t .Base.Lang "token_page.primary_token"}}</label><input class="input" id="restore-browser-token" name="token" type="password" autocomplete="off" required></div><div class="form-actions"><button class="btn btn-primary" type="submit">{{t .Base.Lang "token_page.restore"}}</button></div></form>
+</details>
 </section>
 
-<section class="section-card" id="revoke-primary" aria-labelledby="revoke-primary-heading">
+{{if not .Primary.IsOperator}}<section class="section-card" id="revoke-primary" aria-labelledby="revoke-primary-heading">
 <h2 class="section-card-title" id="revoke-primary-heading">{{t .Base.Lang "token_page.revoke_primary_title"}}</h2>
-<p>{{tf .Base.Lang "token_page.revoke_primary_summary" "linked" (printf "%d" (len .Linked)) "resources" (printf "%d" .ResourceCount)}}</p>
-<button type="button" class="btn-danger" popovertarget="revoke-primary-confirm">{{t .Base.Lang "token_page.revoke_primary"}}</button>
-<div id="revoke-primary-confirm" popover><p>{{tf .Base.Lang "token_page.revoke_primary_prompt" "last4" .Primary.Last4}}</p><form method="post" action="{{path "/server/preferences/token/revoke"}}"><input type="hidden" name="csrf_token" value="{{.Base.CSRFToken}}"><label>{{t .Base.Lang "token_page.primary_token_last4"}}<input name="confirm" minlength="4" maxlength="4" pattern="[A-Za-z0-9]{4}" required autocomplete="off"></label><button type="submit" class="btn-danger">{{t .Base.Lang "token_page.revoke_primary"}}</button></form><button type="button" popovertarget="revoke-primary-confirm" popovertargetaction="hide">{{t .Base.Lang "common.cancel"}}</button></div>
+<p>{{tf .Base.Lang "token_page.revoke_primary_summary" "linked" (printf "%d" (len .Linked)) "resource_count" (printf "%d" .ResourceCount) "resources" .ResourceLabel}}</p>
+<button type="button" class="btn btn-danger" popovertarget="revoke-primary-confirm">{{t .Base.Lang "token_page.revoke_primary"}}</button>
+<div id="revoke-primary-confirm" popover><p>{{tf .Base.Lang "token_page.revoke_primary_prompt" "last4" .Primary.Last4}}</p><form method="post" action="{{path "/server/preferences/token/revoke"}}"><input type="hidden" name="csrf_token" value="{{.Base.CSRFToken}}"><div class="form-group"><label class="form-group-label" for="confirm-primary-last4">{{t .Base.Lang "token_page.primary_token_last4"}}</label><input class="input" id="confirm-primary-last4" name="confirm" minlength="4" maxlength="4" pattern="[A-Za-z0-9]{4}" required autocomplete="off"></div><div class="form-actions"><button type="submit" class="btn btn-danger">{{t .Base.Lang "token_page.revoke_primary"}}</button><button class="btn btn-secondary" type="button" popovertarget="revoke-primary-confirm" popovertargetaction="hide">{{t .Base.Lang "common.cancel"}}</button></div></form></div>
 </section>
-</div>
 {{end}}
 </div>
+{{end}}
 {{end}}

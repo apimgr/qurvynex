@@ -10,10 +10,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/apimgr/shortner/src/apperr"
 	"github.com/apimgr/shortner/src/applog"
+	"github.com/apimgr/shortner/src/cache"
 	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/shortner/src/db"
 	"github.com/apimgr/shortner/src/security"
 )
 
@@ -233,7 +236,7 @@ func testDeps(t *testing.T) *deps {
 		privacy:         &privacyDeps{cfg: cfg, resolver: resolver},
 		allowlist:       NewAllowlistLookup(cfg.Server.Security.Allowlist),
 		blocks:          NewBlockStore(cfg.Server.Security.BlockedIPs, nil),
-		abuse:           NewAbuseDetector(cfg.Server.Security.AbuseDetection, cfg.Server.RateLimit.Read.Requests),
+		abuse:           NewAbuseDetector(cfg.Server.RateLimit),
 	}
 }
 
@@ -254,6 +257,89 @@ func TestRateLimitIdentityUsesValidTokensAndFallsBackToIPForInvalidTokens(t *tes
 	invalidSecond, _, failed := d.rateLimitIdentities(t.Context(), "198.51.100.2", "own_invalid")
 	if !failed || invalidSecond != "ip:198.51.100.2" || invalidFirst == invalidSecond {
 		t.Fatalf("invalid token identities = (%q, %q), failed=%t; want independent IP identities", invalidFirst, invalidSecond, failed)
+	}
+}
+
+func TestRateLimitIdentityCachesOwnerLookupUntilTokenExpiry(t *testing.T) {
+	ld, sqlDB := testLinkDeps(t)
+	ownerID, err := db.CreateOwner(t.Context(), sqlDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expiry := time.Now().Add(time.Hour)
+	raw, _, err := db.CreateLinkedToken(t.Context(), sqlDB, ownerID, "cached-owner", &expiry, 25, ld.tokenKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerCache := cache.NewMemory()
+	d := &deps{sqlDB: sqlDB, tokenCache: ownerCache}
+	identity, ownerIdentity, failed := d.rateLimitIdentities(t.Context(), "192.0.2.10", raw)
+	if failed || identity != "token:"+security.HashToken(raw) || ownerIdentity != "owner:"+ownerID {
+		t.Fatalf("initial token identity = %q, %q, failed=%t", identity, ownerIdentity, failed)
+	}
+	cacheKey := ownerTokenLookupCacheKey(security.HashToken(raw))
+	cached, ok := ownerCache.Get(t.Context(), cacheKey)
+	if !ok {
+		t.Fatal("owner token lookup was not cached")
+	}
+	value, ok := cached.(map[string]any)
+	if !ok || value["owner_id"] != ownerID || value["expires_at"] != float64(expiry.Unix()) {
+		t.Fatalf("cached token owner value = %#v; want owner and expiry", cached)
+	}
+	d.sqlDB = nil
+	identity, ownerIdentity, failed = d.rateLimitIdentities(t.Context(), "198.51.100.10", raw)
+	if failed || identity != "token:"+security.HashToken(raw) || ownerIdentity != "owner:"+ownerID {
+		t.Fatalf("cached token identity = %q, %q, failed=%t", identity, ownerIdentity, failed)
+	}
+	ownerCache.Set(t.Context(), cacheKey, map[string]any{"owner_id": ownerID, "expires_at": float64(time.Now().Add(-time.Second).Unix())}, cache.TTLTokenOwnerLookup)
+	_, _, failed = d.rateLimitIdentities(t.Context(), "203.0.113.10", raw)
+	if !failed {
+		t.Fatal("expired cached owner token was accepted")
+	}
+}
+
+func TestAbuseFloodCountsRateLimitedRequestsAndAuditsBlock(t *testing.T) {
+	d := testDeps(t)
+	limits := config.RateLimit{
+		Read:        config.RateLimitClass{Requests: 1, Window: 60},
+		Write:       config.RateLimitClass{Requests: 1, Window: 60},
+		Health:      config.RateLimitClass{Requests: 1, Window: 60},
+		GlobalBurst: 100,
+	}
+	d.rateLimiter = NewRateLimiter(limits)
+	d.abuse = NewAbuseDetector(limits)
+	d.blocks = NewBlockStore(nil, nil)
+	auditPath := filepath.Join(t.TempDir(), "audit.log")
+	audit, err := applog.NewAuditLogger(auditPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := audit.Close(); err != nil {
+			t.Errorf("close audit logger: %v", err)
+		}
+	})
+	d.audit = audit
+	handler := d.allowlistMiddleware(d.blocklistMiddleware(d.rateLimitMiddleware(okHandler())))
+	for i := 0; i < 10; i++ {
+		req := httptest.NewRequest(http.MethodGet, "/links", nil)
+		req.RemoteAddr = "203.0.113.99:1234"
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+	}
+	request := httptest.NewRequest(http.MethodGet, "/links", nil)
+	request.RemoteAddr = "203.0.113.99:1234"
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusForbidden {
+		t.Fatalf("threshold request status = %d, want %d", recorder.Code, http.StatusForbidden)
+	}
+	contents, err := os.ReadFile(auditPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(contents), `"event":"abuse.request_flood"`) {
+		t.Fatalf("audit log omitted abuse.request_flood: %s", contents)
 	}
 }
 

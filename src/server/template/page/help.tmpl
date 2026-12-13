@@ -139,7 +139,7 @@ curl -q -LSsf -X DELETE {{.APIBaseURL}}/links/my-link \
 <h3 class="section-card-title">{{t $lang "help.ts_409_q"}}</h3>
 <p>{{t $lang "help.ts_409_a"}}</p>
 </section>
-{{if .HelpContent}}<div>{{.HelpContent}}</div>{{end}}
+{{if .HelpContent}}<section class="section-card" aria-labelledby="help-operator-content"><h2 class="section-card-title" id="help-operator-content">{{t $lang "help.operator_content_title"}}</h2>{{.HelpContent}}</section>{{end}}
 <section class="section-card" aria-labelledby="more-help">
 <h2 class="section-card-title" id="more-help">{{t $lang "help.more_help"}}</h2>
 <ul class="hub-list">

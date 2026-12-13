@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bufio"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -17,7 +18,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/apimgr/shortner/src/applog"
 	"github.com/apimgr/shortner/src/client/api"
+	"github.com/apimgr/shortner/src/common/display"
 	"github.com/apimgr/shortner/src/common/i18n"
 	"github.com/apimgr/shortner/src/common/version"
 )
@@ -107,12 +110,27 @@ func (r *runner) installUpdate(ctx context.Context, entry api.CLIVersion) error 
 		return fmt.Errorf("%s", i18n.TranslateFormat(r.lang, "client.update.permission", map[string]string{"path": currentPath}))
 	}
 
-	tmpRoot := filepath.Join(os.TempDir(), "apimgr")
-	if err := os.MkdirAll(tmpRoot, 0o700); err != nil {
+	tmpRoot := os.Getenv("TMPDIR")
+	if tmpRoot == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		tmpRoot = filepath.Join(home, ".local", "tmp")
+	}
+	runsDir := filepath.Join(tmpRoot, InternalOrg, InternalName, "runs")
+	if err := os.MkdirAll(runsDir, 0o700); err != nil {
 		return err
 	}
-	tmpDir, err := os.MkdirTemp(tmpRoot, "shortner-")
+	if err := os.Chmod(runsDir, 0o700); err != nil {
+		return err
+	}
+	tmpDir, err := os.MkdirTemp(runsDir, "run-")
 	if err != nil {
+		return err
+	}
+	if err := os.Chmod(tmpDir, 0o700); err != nil {
+		_ = os.RemoveAll(tmpDir)
 		return err
 	}
 	defer func() {
@@ -135,6 +153,9 @@ func (r *runner) installUpdate(ctx context.Context, entry api.CLIVersion) error 
 	}
 
 	if err := verifyChecksum(tmpPath, entry.SHA256); err != nil {
+		if logErr := r.recordUpdateEvent("cli.update_checksum_invalid", "current="+version.Version+" published="+entry.Version+" os_arch="+platformKey()); logErr != nil {
+			return logErr
+		}
 		return err
 	}
 
@@ -142,8 +163,28 @@ func (r *runner) installUpdate(ctx context.Context, entry api.CLIVersion) error 
 		return err
 	}
 	r.printer.Message(i18n.TranslateFormat(r.lang, "client.update.updated", map[string]string{"binary": r.binaryName, "version": entry.Version}))
+	if err := r.recordUpdateEvent("cli.update_completed", "old_version="+version.Version+" new_version="+entry.Version+" os_arch="+platformKey()); err != nil {
+		return err
+	}
 
 	return reexec(currentPath)
+}
+
+// recordUpdateEvent writes the CLI's local audit-format update event to both
+// cli.log and stderr. Fields are assembled from version/platform values, never
+// from credentials or a request body.
+func (r *runner) recordUpdateEvent(event, fields string) error {
+	line := time.Now().UTC().Format(time.RFC3339) + " " + event + " " + fields
+	if r.logger != nil {
+		if err := r.logger.WriteLine(applog.LevelWarn, line+"\n"); err != nil {
+			return err
+		}
+	}
+	if r.io.Err == nil {
+		return nil
+	}
+	_, err := fmt.Fprintln(r.io.Err, line)
+	return err
 }
 
 // verifyChecksum compares a downloaded file against the published SHA-256.
@@ -269,31 +310,83 @@ func writeAutodiscoverCache(path string, cached cachedAutodiscover) {
 // publish autodiscover, or any transport failure, leaves the gate open —
 // an update check must never break an otherwise working command.
 func (r *runner) updateGate(ctx context.Context) bool {
-	if r.cfg.Update.CheckInterval == "never" {
-		return true
-	}
-
-	doc, err := r.fetchAutodiscover(ctx, false)
+	doc, err := r.fetchAutodiscover(ctx, true)
 	if err != nil || doc == nil {
 		return true
 	}
 
 	if doc.CLIMinVersion != "" && compareVersions(version.Version, doc.CLIMinVersion) < 0 {
+		if err := r.recordUpdateEvent("cli.update_forced", "current="+version.Version+" minimum="+doc.CLIMinVersion); err != nil {
+			r.printer.Error("%s", err.Error())
+		}
 		r.printer.Error("%s", i18n.TranslateFormat(r.lang, "client.update.too_old", map[string]string{"minimum": doc.CLIMinVersion, "binary": r.binaryName}))
 		return false
 	}
 
 	entry, ok := doc.CLIVersions[platformKey()]
 	if ok && compareVersions(version.Version, entry.Version) < 0 {
-		if r.cfg.Update.Auto {
+		mode := r.displayMode()
+		if len(r.flags.Args) > 0 {
+			env := display.DetectDisplayEnv()
+			mode = "plain"
+			if env.IsTerminal && env.TerminalType != "dumb" {
+				mode = "tui"
+			}
+		}
+		if r.cfg.Update.Auto && mode == "plain" {
 			if err := r.installUpdate(ctx, entry); err != nil {
 				r.printer.Warn("%s", i18n.TranslateFormat(r.lang, "client.update.auto_failed", map[string]string{"error": err.Error()}))
 			}
 			return true
 		}
-		r.printer.Warn("%s", i18n.TranslateFormat(r.lang, "client.update.available", map[string]string{"current": version.Version, "latest": entry.Version, "binary": r.binaryName}))
+		available := i18n.TranslateFormat(r.lang, "client.update.available", map[string]string{"current": version.Version, "latest": entry.Version, "binary": r.binaryName})
+		switch mode {
+		case "gui":
+			confirmed, supported, err := confirmGUIUpdate(r.lang, version.Version, entry.Version)
+			if err != nil {
+				r.printer.Warn("%s", err.Error())
+			} else if supported && confirmed {
+				if err := r.installUpdate(ctx, entry); err != nil {
+					r.printer.Warn("%s", i18n.TranslateFormat(r.lang, "client.update.auto_failed", map[string]string{"error": err.Error()}))
+				}
+			} else {
+				r.printer.Warn("%s", available)
+			}
+		case "tui":
+			confirmed, err := r.confirmUpdate()
+			if err != nil {
+				r.printer.Warn("%s", err.Error())
+			} else if confirmed {
+				if err := r.installUpdate(ctx, entry); err != nil {
+					r.printer.Warn("%s", i18n.TranslateFormat(r.lang, "client.update.auto_failed", map[string]string{"error": err.Error()}))
+				}
+			} else {
+				r.printer.Warn("%s", available)
+			}
+		default:
+			r.printer.Warn("%s", available)
+		}
 	}
 	return true
+}
+
+// confirmUpdate asks for consent before installing an update during an
+// interactive terminal run. Non-interactive consent comes only from
+// update.auto; explicit --update yes is handled separately.
+func (r *runner) confirmUpdate() (bool, error) {
+	if _, err := fmt.Fprint(r.io.Err, i18n.Translate(r.lang, "client.update.confirm")); err != nil {
+		return false, err
+	}
+	answer, err := bufio.NewReader(r.io.In).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return false, err
+	}
+	switch strings.ToLower(strings.TrimSpace(answer)) {
+	case "y", "yes", "s", "sí", "si", "j", "o", "oui", "ja", "はい", "是", "نعم":
+		return true, nil
+	default:
+		return false, nil
+	}
 }
 
 var (

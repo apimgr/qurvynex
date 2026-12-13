@@ -4,10 +4,12 @@ package server
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/apimgr/shortner/src/apperr"
 	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/shortner/src/security"
 )
 
 // stateChangingMethod reports whether the method mutates server state and
@@ -31,7 +33,24 @@ func stateChangingMethod(method string) bool {
 // way, per the spec's defense-in-depth note.
 func (d *deps) secFetchMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !frontendRequestPath(r.URL.Path) || !d.cfgHeaders.SecFetchValidation || !stateChangingMethod(r.Method) {
+		if !frontendRequestPath(r.URL.Path) || !d.cfgHeaders.SecFetchValidation {
+			next.ServeHTTP(w, r)
+			return
+		}
+		site := r.Header.Get("Sec-Fetch-Site")
+		dest := r.Header.Get("Sec-Fetch-Dest")
+		if dest == "iframe" && site != "same-origin" && site != "none" && !d.frameAncestorAllows(r) {
+			sendError(w, r, apperr.New(apperr.CodeForbidden))
+			return
+		}
+		if stateChangingMethod(r.Method) && r.Header.Get("Sec-Fetch-User") == "?0" {
+			token := ExtractToken(r)
+			if token != "" && security.CompareServerToken(token, d.operatorToken()) {
+				sendError(w, r, apperr.New(apperr.CodeForbidden))
+				return
+			}
+		}
+		if !stateChangingMethod(r.Method) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -41,13 +60,56 @@ func (d *deps) secFetchMiddleware(next http.Handler) http.Handler {
 		// defends against.
 		hasToken := ExtractToken(r) != ""
 
-		if site := r.Header.Get("Sec-Fetch-Site"); site == "cross-site" && !hasToken && !isCSRFExempt(r.URL.Path, d.currentCSRFConfig()) {
+		if site == "cross-site" && !hasToken && !isCSRFExempt(r.URL.Path, d.currentCSRFConfig()) {
 			sendError(w, r, apperr.New(apperr.CodeForbidden))
 			return
 		}
 
 		next.ServeHTTP(w, r)
 	})
+}
+
+func (d *deps) frameAncestorAllows(r *http.Request) bool {
+	cfg := d.currentConfig()
+	if cfg == nil && d.headers != nil {
+		cfg = d.headers.cfg
+	}
+	if cfg == nil {
+		return false
+	}
+	csp := cfg.Web.CSP
+	sources := strings.TrimSpace(csp.Override("frame-ancestors"))
+	if sources == "" {
+		sources = "'self' " + csp.Extra("frame-ancestors")
+	}
+	if sources == "" {
+		return false
+	}
+	ancestor := r.Header.Get("Origin")
+	if ancestor == "" {
+		if ref, err := url.Parse(r.Header.Get("Referer")); err == nil && ref.Scheme != "" && ref.Host != "" {
+			ancestor = ref.Scheme + "://" + ref.Host
+		}
+	}
+	if ancestor == "" {
+		return false
+	}
+	parsedAncestor, err := url.Parse(ancestor)
+	if err != nil || parsedAncestor.Scheme == "" || parsedAncestor.Host == "" {
+		return false
+	}
+	for _, source := range strings.Fields(sources) {
+		if source == "*" || source == ancestor {
+			return true
+		}
+		if strings.HasPrefix(source, "https://*.") || strings.HasPrefix(source, "http://*.") {
+			parts := strings.SplitN(source, "://*.", 2)
+			if len(parts) == 2 && strings.EqualFold(parsedAncestor.Scheme, parts[0]) && strings.HasSuffix(strings.ToLower(parsedAncestor.Hostname()), "."+strings.ToLower(parts[1])) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // isCSRFExempt reports whether path is covered by the CSRF exempt-path

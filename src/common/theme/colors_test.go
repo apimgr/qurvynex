@@ -81,8 +81,8 @@ func TestThemePaletteMatchesCSSVariables(t *testing.T) {
 	}
 	text := string(css)
 	sections := map[string]string{
-		"dark":  extractCSSBlock(t, text, `:root\s*,\s*html\.theme-dark`),
-		"light": extractCSSBlock(t, text, `html\.theme-light`),
+		"dark":  extractCSSBlock(t, text, `:root\s*,\s*html\.theme-dark\s*,\s*\[data-theme="dark"\]`),
+		"light": extractCSSBlock(t, text, `html\.theme-light\s*,\s*\[data-theme="light"\]`),
 	}
 	palettes := map[string]ThemePalette{"dark": ThemePaletteDark, "light": ThemePaletteLight}
 	for name, section := range sections {

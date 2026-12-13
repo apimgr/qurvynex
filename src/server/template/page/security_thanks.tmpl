@@ -1,15 +1,14 @@
 {{define "content"}}{{$lang := .Base.Lang}}
+<nav class="breadcrumb" aria-label="{{t $lang "common.breadcrumb"}}"><a class="breadcrumb-link" href="{{path "/server/security"}}">← {{t $lang "security.title"}}</a></nav>
 <header class="page-header"><h1 class="page-title">{{t $lang "security.acknowledgments_title"}}</h1><p class="page-lead">{{t $lang "security.thanks_intro"}}</p></header>
 
-{{if .Submitted}}<p class="alert alert-success" role="status">{{t $lang "security_report.received"}}</p><p><strong>{{t $lang "security_report.tracking_id"}}</strong> <code>{{.TrackingID}}</code></p>{{end}}
+{{if .Submitted}}<section class="section-card" aria-labelledby="security-report-status"><h2 class="section-card-title" id="security-report-status">{{t $lang "security.thanks_intro"}}</h2><p class="alert alert-success" role="status">{{t $lang "security_report.received"}}</p><p><strong>{{t $lang "security_report.tracking_id"}}</strong> <code>{{.TrackingID}}</code></p></section>{{end}}
 
 {{if .Thanks}}
 <section class="section-card" aria-labelledby="security-thanks-title"><h2 class="section-card-title" id="security-thanks-title">{{t $lang "security.thanks_intro"}}</h2><ul class="security-thanks-list">
 {{range .Thanks}}<li><strong>{{.Credit}}</strong> &mdash; {{.Date}} ({{.Severity}})</li>
 {{end}}</ul></section>
 {{else}}
-<p>{{t $lang "security.no_acknowledgments"}}</p>
+<section class="section-card empty-state" aria-labelledby="security-thanks-empty"><h2 class="section-card-title" id="security-thanks-empty">{{t $lang "security.no_acknowledgments"}}</h2></section>
 {{end}}
-
-<p><a href="{{path "/server/security"}}">{{t $lang "security.back_to_security"}}</a></p>
 {{end}}

@@ -49,7 +49,9 @@ type Params struct {
 	// UserLevel selects the unprivileged fallback (systemd --user,
 	// launchd LaunchAgent, or the Windows Task Scheduler task) described
 	// in PART 23 "Service Installation Logic" step 2.
-	UserLevel bool
+	UserLevel     bool
+	Scandir       string
+	S6ServiceRoot string
 }
 
 // UserServiceSupported reports whether the detected platform has the
@@ -112,6 +114,10 @@ type Manager interface {
 // for the running platform.
 var ErrUnsupported = fmt.Errorf("service: no supported service manager detected on this system")
 
+func virtualServiceAccountName(name string) string {
+	return "NT SERVICE\\" + name
+}
+
 // New returns the Manager for the detected init system.
 func New(p Params) (Manager, error) {
 	return newForInit(Detect(), p)
@@ -130,6 +136,8 @@ func newForInit(init InitSystem, p Params) (Manager, error) {
 		return &sysvinitManager{p: p}, nil
 	case Runit:
 		return &runitManager{p: p}, nil
+	case S6:
+		return &s6Manager{p: p}, nil
 	case RCd:
 		return &rcdManager{p: p}, nil
 	case Launchd:
@@ -156,9 +164,11 @@ func Install(m Manager) error {
 // Disable performs PART 23 "Service Disable Logic": stop the service and
 // remove it from auto-start, keeping the service file, data, and user.
 func Disable(m Manager) error {
-	// A stop failure on an already-stopped service must not abort the
-	// disable — the end state is what matters.
-	_ = m.Stop()
+	if m.Status().State == "running" {
+		if err := m.Stop(); err != nil {
+			return fmt.Errorf("service: stop before disable: %w", err)
+		}
+	}
 	return m.Disable()
 }
 
@@ -180,8 +190,14 @@ type PurgeResult struct {
 func Uninstall(m Manager, p Params) (PurgeResult, error) {
 	var result PurgeResult
 
-	_ = m.Stop()
-	_ = m.Disable()
+	if m.Status().State == "running" {
+		if err := m.Stop(); err != nil {
+			return result, fmt.Errorf("service: stop before uninstall: %w", err)
+		}
+	}
+	if err := m.Disable(); err != nil {
+		return result, fmt.Errorf("service: disable before uninstall: %w", err)
+	}
 	if err := m.Remove(); err != nil {
 		return result, err
 	}

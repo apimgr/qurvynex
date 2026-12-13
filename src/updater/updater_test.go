@@ -66,7 +66,7 @@ func TestCreateUpdateTempDirIsProjectScoped(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 
-	wantPrefix := filepath.Join(tempRoot, repoOwner, repoName+"-")
+	wantPrefix := filepath.Join(tempRoot, repoOwner, repoName, "runs", repoName+"-")
 	if !strings.HasPrefix(dir, wantPrefix) {
 		t.Errorf("temp dir = %q, want prefix %q", dir, wantPrefix)
 	}
@@ -106,7 +106,7 @@ func TestReleaseVersionAndKey(t *testing.T) {
 
 func TestMatchesBranch(t *testing.T) {
 	stable := Release{TagName: "v1.0.0"}
-	beta := Release{TagName: "202512051430-beta", Prerelease: true}
+	beta := Release{TagName: "20251205143022-beta", Prerelease: true}
 	devel := Release{TagName: DevelTag, Prerelease: true}
 	other := Release{TagName: "v2.0.0-rc1", Prerelease: true}
 
@@ -146,7 +146,8 @@ func TestEligible(t *testing.T) {
 	}{
 		{"no window", Release{PublishedAt: ago(0)}, 0, true},
 		{"negative window", Release{PublishedAt: ago(0)}, -5, true},
-		{"no publish date", Release{}, 30, true},
+		{"no publish date without window", Release{}, 0, true},
+		{"no publish date with window", Release{}, 30, false},
 		{"aged past window", Release{PublishedAt: ago(40)}, 30, true},
 		{"exactly at window", Release{PublishedAt: ago(30)}, 30, true},
 		{"inside window", Release{PublishedAt: ago(5)}, 30, false},
@@ -166,7 +167,7 @@ func TestSelect(t *testing.T) {
 	// "Defer Semantics" worked example.
 	releases := []Release{
 		{TagName: "v1.2.4", PublishedAt: ago(5)},
-		{TagName: "202608100000-beta", Prerelease: true, PublishedAt: ago(10)},
+		{TagName: "20260810000000-beta", Prerelease: true, PublishedAt: ago(10)},
 		{TagName: "v1.2.3", PublishedAt: ago(40)},
 		{TagName: "v1.2.2", PublishedAt: ago(90)},
 	}
@@ -200,6 +201,39 @@ func TestSelect(t *testing.T) {
 				t.Errorf("Select = %q, want %q", got.TagName, tt.want)
 			}
 		})
+	}
+}
+
+func TestSelectUsesVersionOrderingAndStrictReleaseTags(t *testing.T) {
+	now := time.Now().UTC()
+	olderPublished := now.Add(-30 * 24 * time.Hour)
+	newerPublished := now.Add(-2 * 24 * time.Hour)
+	releases := []Release{
+		{TagName: "v1.9.9", PublishedAt: newerPublished},
+		{TagName: "v1.10.0", PublishedAt: olderPublished},
+		{TagName: "v1.9.0", PublishedAt: now.Add(-60 * 24 * time.Hour)},
+		{TagName: "v1.11.0-rc1", PublishedAt: now},
+		{TagName: "20261213060000-beta", Prerelease: true, PublishedAt: now.Add(-time.Hour)},
+		{TagName: "20261213600000-beta", Prerelease: true, PublishedAt: now},
+	}
+	if got := Select(releases, "v1.9.0", BranchStable, 0, 0, now); got == nil || got.TagName != "v1.10.0" {
+		t.Fatalf("stable candidate = %v, want highest strict SemVer v1.10.0", got)
+	}
+	if got := Select(releases, "v1.9.0", BranchBeta, 0, 0, now); got == nil || got.TagName != "20261213060000-beta" {
+		t.Fatalf("beta candidate = %v, want valid timestamp beta", got)
+	}
+}
+
+func TestSelectCrossFormatRequiresRunningMetadataAndStableWinsPublishTie(t *testing.T) {
+	when := time.Date(2026, 12, 13, 6, 0, 0, 0, time.UTC)
+	current := Release{TagName: "20261212060000-beta", Prerelease: true, PublishedAt: when.Add(-24 * time.Hour)}
+	stable := Release{TagName: "v2.0.0", PublishedAt: when}
+	beta := Release{TagName: "20261213060000-beta", Prerelease: true, PublishedAt: when}
+	if got := Select([]Release{beta, stable, current}, current.TagName, BranchBeta, 0, 0, when); got == nil || got.TagName != stable.TagName {
+		t.Fatalf("publish-time tie candidate = %v, want stable %s", got, stable.TagName)
+	}
+	if got := Select([]Release{stable}, current.TagName, BranchStable, 0, 0, when); got != nil {
+		t.Fatalf("cross-format candidate without current metadata = %v, want nil", got)
 	}
 }
 
@@ -269,11 +303,11 @@ func TestCheckForUpdateNotFoundMeansCurrent(t *testing.T) {
 	}
 }
 
-func TestCheckForUpdateStableUsesLatestEndpoint(t *testing.T) {
+func TestCheckForUpdateStableUsesFullListForSemVerOrdering(t *testing.T) {
 	var gotPath string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.Path
-		if _, err := fmt.Fprint(w, `{"tag_name":"v1.5.0","prerelease":false,"published_at":"2026-01-01T00:00:00Z"}`); err != nil {
+		if _, err := fmt.Fprint(w, `[{"tag_name":"v1.5.0","prerelease":false,"published_at":"2026-01-01T00:00:00Z"}]`); err != nil {
 			t.Errorf("writing release response: %v", err)
 		}
 	}))
@@ -284,8 +318,8 @@ func TestCheckForUpdateStableUsesLatestEndpoint(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CheckForUpdate error = %v", err)
 	}
-	if gotPath != "/repos/apimgr/shortner/releases/latest" {
-		t.Errorf("path = %q, want the latest-release endpoint", gotPath)
+	if gotPath != "/repos/apimgr/shortner/releases" {
+		t.Errorf("path = %q, want the full release-list endpoint", gotPath)
 	}
 	if release == nil || release.TagName != "v1.5.0" {
 		t.Fatalf("CheckForUpdate = %+v, want v1.5.0", release)
@@ -359,6 +393,7 @@ func TestFetchExpectedChecksum(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
+	withAPI(t, srv)
 
 	release := &Release{Assets: []Asset{{Name: "sha256.txt", BrowserDownloadURL: srv.URL + "/sha256.txt"}}}
 	got, err := fetchExpectedChecksum(context.Background(), release, "shortner-darwin-arm64")
@@ -398,6 +433,9 @@ func TestStageAndApplyUpdateVerifiesOfficialRelease(t *testing.T) {
 			_, _ = w.Write(payload)
 		case "/sha256.txt":
 			_, _ = fmt.Fprintf(w, "%s  %s\n", digest, assetName)
+		case "/repos/apimgr/shortner/releases":
+			_, _ = fmt.Fprintf(w, `[{"tag_name":"v2.0.0","published_at":"2026-01-01T00:00:00Z","assets":[{"name":%q,"browser_download_url":%q,"size":%d},{"name":"sha256.txt","browser_download_url":%q}]}]`,
+				assetName, srvURL(r), len(payload), srvURLPath(r, "/sha256.txt"))
 		case "/repos/apimgr/shortner/releases/tags/v2.0.0", "/repos/apimgr/shortner/releases/latest":
 			_, _ = fmt.Fprintf(w, `{"tag_name":"v2.0.0","assets":[{"name":%q,"browser_download_url":%q,"size":%d},{"name":"sha256.txt","browser_download_url":%q}]}`,
 				assetName, srvURL(r), len(payload), srvURLPath(r, "/sha256.txt"))
@@ -449,6 +487,45 @@ func TestStageAndApplyUpdateVerifiesOfficialRelease(t *testing.T) {
 	}
 }
 
+func TestRemoveStagedUpdateFilesPreservesAttemptAndReadinessMarkers(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"shortner.new", "shortner.new.sha256", "release.json", "v2.attempt", "v2.ready"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("marker"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := removeStagedUpdateFiles(dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"shortner.new", "shortner.new.sha256", "release.json"} {
+		if _, err := os.Lstat(filepath.Join(dir, name)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("staged file %q remains (err=%v)", name, err)
+		}
+	}
+	for _, name := range []string{"v2.attempt", "v2.ready"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Errorf("update marker %q was removed: %v", name, err)
+		}
+	}
+}
+
+func TestVerifiedStagedCopyRequiresExpectedOwner(t *testing.T) {
+	dir := t.TempDir()
+	payload := []byte("candidate binary")
+	stagedPath := filepath.Join(dir, "candidate")
+	if err := os.WriteFile(stagedPath, payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(payload)
+	protected, err := verifiedStagedCopy(stagedPath, dir, hex.EncodeToString(sum[:]), int64(len(payload)), dir)
+	if err != nil {
+		t.Fatalf("verifiedStagedCopy() error = %v", err)
+	}
+	if err := os.Remove(protected); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestApplyStagedSurfacesReplaceAndRestartFailures(t *testing.T) {
 	payload := []byte("verified staged release")
 	sum := sha256.Sum256(payload)
@@ -460,6 +537,9 @@ func TestApplyStagedSurfacesReplaceAndRestartFailures(t *testing.T) {
 			_, _ = w.Write(payload)
 		case "/sha256.txt":
 			_, _ = fmt.Fprintf(w, "%s  %s\n", digest, assetName)
+		case "/repos/apimgr/shortner/releases":
+			_, _ = fmt.Fprintf(w, `[{"tag_name":"v2.0.0","published_at":"2026-01-01T00:00:00Z","assets":[{"name":%q,"browser_download_url":%q,"size":%d},{"name":"sha256.txt","browser_download_url":%q}]}]`,
+				assetName, srvURL(r), len(payload), srvURLPath(r, "/sha256.txt"))
 		case "/repos/apimgr/shortner/releases/tags/v2.0.0", "/repos/apimgr/shortner/releases/latest":
 			_, _ = fmt.Fprintf(w, `{"tag_name":"v2.0.0","assets":[{"name":%q,"browser_download_url":%q,"size":%d},{"name":"sha256.txt","browser_download_url":%q}]}`,
 				assetName, srvURL(r), len(payload), srvURLPath(r, "/sha256.txt"))
@@ -558,7 +638,7 @@ func TestVerifiedStagedCopyRejectsSymlinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256([]byte("official bytes"))
-	if _, err := verifiedStagedCopy(link, dir, hex.EncodeToString(sum[:]), int64(len("official bytes"))); err == nil {
+	if _, err := verifiedStagedCopy(link, dir, hex.EncodeToString(sum[:]), int64(len("official bytes")), ""); err == nil {
 		t.Fatal("verifiedStagedCopy followed a staged symlink")
 	}
 }
@@ -592,10 +672,10 @@ func TestVerifiedStagedCopyRejectsSizeMismatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(payload)
-	if _, err := verifiedStagedCopy(stagedPath, dir, hex.EncodeToString(sum[:]), int64(len(payload)+1)); err == nil {
+	if _, err := verifiedStagedCopy(stagedPath, dir, hex.EncodeToString(sum[:]), int64(len(payload)+1), ""); err == nil {
 		t.Fatal("verifiedStagedCopy() accepted a staged binary with the wrong size")
 	}
-	if _, err := verifiedStagedCopy(stagedPath, dir, hex.EncodeToString(sum[:]), maxUpdateBinarySize+1); err == nil {
+	if _, err := verifiedStagedCopy(stagedPath, dir, hex.EncodeToString(sum[:]), maxUpdateBinarySize+1, ""); err == nil {
 		t.Fatal("verifiedStagedCopy() accepted a release size above the hard limit")
 	}
 }

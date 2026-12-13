@@ -79,6 +79,24 @@ func TestDocumentIncludesRegisteredAliasesAndContractDetails(t *testing.T) {
 	if _, ok := document.Paths["/api/{api_version}/links"]["post"]["requestBody"]; !ok {
 		t.Error("request body is not documented")
 	}
+	listParameters, ok := document.Paths["/api/{api_version}/links"]["get"]["parameters"].([]any)
+	if !ok {
+		t.Fatal("list parameters are missing")
+	}
+	listParameterNames := make(map[string]bool, len(listParameters))
+	for _, raw := range listParameters {
+		parameter, ok := raw.(map[string]any)
+		if ok {
+			if name, ok := parameter["name"].(string); ok {
+				listParameterNames[name] = true
+			}
+		}
+	}
+	for _, name := range []string{"q", "expiry", "sort", "page", "limit"} {
+		if !listParameterNames[name] {
+			t.Errorf("list endpoint is missing documented %q query parameter", name)
+		}
+	}
 	if _, ok := document.Paths["/api/{api_version}/server/preferences/tokens"]["get"]["security"]; !ok {
 		t.Error("token authorization is not documented")
 	}
@@ -153,6 +171,34 @@ func TestDocumentIncludesRegisteredAliasesAndContractDetails(t *testing.T) {
 	if err := checkSchemaReferences(body); err != nil {
 		t.Fatal(err)
 	}
+	health := document.Components.Schemas["Health"].(map[string]any)
+	healthProperties := health["properties"].(map[string]any)
+	for _, field := range []string{"db_type", "db_locality", "degraded_reasons"} {
+		if _, ok := healthProperties[field]; !ok {
+			t.Errorf("Health schema is missing %q", field)
+		}
+	}
+	requiredHealthFields := map[string]bool{}
+	for _, value := range health["required"].([]any) {
+		requiredHealthFields[value.(string)] = true
+	}
+	if !requiredHealthFields["db_type"] || !requiredHealthFields["db_locality"] {
+		t.Error("Health schema must require db_type and db_locality")
+	}
+	features := healthProperties["features"].(map[string]any)["properties"].(map[string]any)
+	if got := features["geoip"].(map[string]any)["type"]; got != "string" {
+		t.Errorf("Health features.geoip type = %v, want string", got)
+	}
+	if _, ok := features["cache"].(map[string]any)["properties"].(map[string]any)["fallback"]; !ok {
+		t.Error("Health schema is missing features.cache.fallback")
+	}
+	if _, ok := features["database"].(map[string]any)["properties"].(map[string]any)["fallback"]; !ok {
+		t.Error("Health schema is missing optional features.database.fallback")
+	}
+	checks := healthProperties["checks"].(map[string]any)
+	if _, ok := checks["additionalProperties"].(map[string]any); !ok {
+		t.Error("Health checks schema must allow dynamically registered dataset checks")
+	}
 	links := document.Paths["/api/{api_version}/links"]
 	createResponses := links["post"]["responses"].(map[string]any)
 	if _, ok := createResponses["201"]; !ok {
@@ -166,9 +212,9 @@ func TestDocumentIncludesRegisteredAliasesAndContractDetails(t *testing.T) {
 	if createSchema["$ref"] != "#/components/schemas/CreateLinkRequest" {
 		t.Errorf("create schema ref = %v", createSchema["$ref"])
 	}
-	listParameters := links["get"]["parameters"].([]any)
+	linkListParameters := links["get"]["parameters"].([]any)
 	queryParameters := map[string]bool{}
-	for _, parameter := range listParameters {
+	for _, parameter := range linkListParameters {
 		item := parameter.(map[string]any)
 		if item["in"] == "query" {
 			queryParameters[item["name"].(string)] = true

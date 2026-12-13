@@ -16,6 +16,7 @@ import (
 	"github.com/apimgr/shortner/src/common/pidfile"
 	"github.com/apimgr/shortner/src/common/version"
 	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/shortner/src/db"
 	"github.com/apimgr/shortner/src/paths"
 	"github.com/apimgr/shortner/src/updater"
 )
@@ -111,17 +112,35 @@ func checkForUpdate(p paths.Paths) (*updater.Release, string, error) {
 
 // recordUpdateState caches what the check found so `--status` and
 // `--update --help` can report it without repeating the network call.
-func recordUpdateState(p paths.Paths, branch string, release *updater.Release) {
+func recordUpdateState(p paths.Paths, branch string, release *updater.Release) (resultErr error) {
 	state := updater.LoadState(updater.StatePath(p.Data))
 	state.Branch = branch
 	state.CheckedAt = time.Now().UTC()
+	latest := version.String()
+	available := false
 	if release == nil {
 		state.AvailableVersion = ""
 	} else {
 		state.AvailableVersion = release.Version()
-		state.NotifiedKey = release.Key()
+		latest = release.Version()
+		available = true
 	}
-	_ = updater.SaveState(updater.StatePath(p.Data), state)
+	if err := updater.SaveState(updater.StatePath(p.Data), state); err != nil {
+		return err
+	}
+	cfg, err := loadUpdateConfig(p)
+	if err != nil {
+		return err
+	}
+	store, err := db.OpenAt(cfg.Server.Database.URL, p.DB, db.DefaultPool(), nil, cfg.Server.Database.Token)
+	if err != nil {
+		return err
+	}
+	defer func() { resultErr = errors.Join(resultErr, store.Close()) }()
+	return db.SaveUpdateCheckState(context.Background(), store, db.UpdateCheckState{
+		Channel: branch, CurrentVersion: version.String(), LatestVersion: latest,
+		Available: available, CheckedAt: state.CheckedAt,
+	})
 }
 
 // runUpdateCheck implements `--update check`: report whether a newer
@@ -133,7 +152,10 @@ func runUpdateCheck(binaryName string, p paths.Paths) int {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 		return 1
 	}
-	recordUpdateState(p, branch, release)
+	if err := recordUpdateState(p, branch, release); err != nil {
+		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
+		return 1
+	}
 
 	fmt.Println(cliTF("cli.update.check_current", map[string]string{"version": version.String(), "branch": branch}))
 	if release == nil {
@@ -152,12 +174,20 @@ func runUpdateInstall(binaryName string, p paths.Paths) int {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 		return 1
 	}
+	if updater.WindowsServiceInstall() {
+		if code := recoverInterruptedWindowsUpdate(binaryName, p); code >= 0 {
+			return code
+		}
+	}
 	release, branch, err := checkForUpdate(p)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 		return 1
 	}
-	recordUpdateState(p, branch, release)
+	if err := recordUpdateState(p, branch, release); err != nil {
+		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
+		return 1
+	}
 
 	if release == nil {
 		fmt.Println(cliTF("cli.update.already_current", map[string]string{"binary_name": binaryName, "version": version.String(), "branch": branch}))
@@ -172,8 +202,6 @@ func runUpdateInstall(binaryName string, p paths.Paths) int {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 		return 1
 	}
-	fmt.Println(cliTF("cli.update.installed", map[string]string{"version": release.Version()}))
-
 	// The new binary is only live once whatever is running the old one is
 	// restarted. This process is the CLI, not the server, so re-executing
 	// here would just re-run `--update`.
@@ -219,6 +247,10 @@ func runUpdateInstall(binaryName string, p paths.Paths) int {
 				_ = writeUpdateAudit(p, "update.rollback_failed", applog.SeverityError, map[string]any{"previous_version": version.String(), "attempted_version": release.Version(), "failure_stage": "cleanup", "reason": "pending update cleanup failed"}, applog.ResultFailure)
 				return 1
 			}
+			if stateErr := updater.MarkFailedUpdate(updater.StatePath(p.Data), release.Version()); stateErr != nil {
+				fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": stateErr.Error()}))
+				return 1
+			}
 			restartErr := error(nil)
 			if windowsService {
 				restartErr = updater.StartUpdateService()
@@ -242,8 +274,74 @@ func runUpdateInstall(binaryName string, p paths.Paths) int {
 			return 1
 		}
 	}
+	fmt.Println(cliTF("cli.update.installed", map[string]string{"version": release.Version()}))
 	fmt.Println(cliT("cli.update.restarted"))
 	return 0
+}
+
+func recoverInterruptedWindowsUpdate(binaryName string, p paths.Paths) int {
+	pending, ready, err := updater.CurrentPendingUpdate(p.Data)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
+		return 1
+	}
+	if pending == nil {
+		return -1
+	}
+	details := map[string]any{
+		"previous_version":  pending.PreviousVersion,
+		"attempted_version": pending.AttemptedVersion,
+	}
+	if ready {
+		if err := updater.FinalizeCurrentPendingUpdate(p.Data, pending.AttemptedVersion); err != nil {
+			fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
+			return 1
+		}
+		if err := writeUpdateAudit(p, "update.installed", applog.SeverityInfo, details, applog.ResultSuccess); err != nil {
+			fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
+			return 1
+		}
+		fmt.Println(cliTF("cli.update.installed", map[string]string{"version": pending.AttemptedVersion}))
+		return 0
+	}
+	details["failure_stage"] = "readiness"
+	details["reason"] = "candidate exited before readiness"
+	auditStarted := writeUpdateAudit(p, "update.rollback_started", applog.SeverityError, details, applog.ResultFailure)
+	if err := updater.RestoreCurrentPendingUpdate(); err != nil {
+		details["failure_stage"], details["reason"] = "rollback", "previous binary could not be restored"
+		_ = writeUpdateAudit(p, "update.rollback_failed", applog.SeverityError, details, applog.ResultFailure)
+		_ = updater.StartUpdateService()
+		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
+		return 1
+	}
+	if err := writeUpdateAudit(p, "update.rollback_completed", applog.SeverityWarn, details, applog.ResultSuccess); err != nil {
+		auditStarted = errors.Join(auditStarted, err)
+	}
+	notice := updater.RollbackNotice{
+		PreviousVersion: pending.PreviousVersion, AttemptedVersion: pending.AttemptedVersion,
+		FailureStage: "readiness", Reason: "candidate exited before readiness", Audited: auditStarted == nil,
+	}
+	if err := updater.WriteRollbackNotice(p.Data, notice); err != nil {
+		_ = updater.StartUpdateService()
+		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
+		return 1
+	}
+	if err := updater.ClearPendingAfterRollbackForCurrent(p.Data, pending.AttemptedVersion); err != nil {
+		_ = updater.StartUpdateService()
+		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
+		return 1
+	}
+	if err := updater.MarkFailedUpdate(updater.StatePath(p.Data), pending.AttemptedVersion); err != nil {
+		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
+		return 1
+	}
+	if err := updater.StartUpdateService(); err != nil {
+		details["failure_stage"], details["reason"] = "restart", "restored service could not be restarted"
+		_ = writeUpdateAudit(p, "update.rollback_failed", applog.SeverityError, details, applog.ResultFailure)
+		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
+		return 1
+	}
+	return 1
 }
 
 func writeUpdateAudit(p paths.Paths, event string, severity applog.Severity, details map[string]any, result applog.Result) error {

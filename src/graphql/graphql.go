@@ -126,7 +126,7 @@ func Handler(resolve ResolverFactory) http.Handler {
 		}
 		result := graphql.Do(graphql.Params{Schema: schema, RequestString: req.Query, VariableValues: req.Variables, OperationName: req.OperationName, Context: contextWithResolver(r, resolve(r))})
 		w.Header().Set("Content-Type", "application/graphql-response+json")
-		_ = json.NewEncoder(w).Encode(result)
+		writeIndentedJSON(w, result)
 	})
 }
 
@@ -137,7 +137,13 @@ func writeMissingQuery(w http.ResponseWriter) {
 func writeGraphQLError(w http.ResponseWriter, status int, message string) {
 	w.Header().Set("Content-Type", "application/graphql-response+json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]any{"errors": []map[string]string{{"message": message}}})
+	writeIndentedJSON(w, map[string]any{"errors": []map[string]string{{"message": message}}})
+}
+
+func writeIndentedJSON(w http.ResponseWriter, value any) {
+	encoder := json.NewEncoder(w)
+	encoder.SetIndent("", "  ")
+	_ = encoder.Encode(value)
 }
 
 func exceedsQueryComplexity(query string) bool {

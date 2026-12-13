@@ -86,6 +86,23 @@ func TestTier1ServerSideRendering(t *testing.T) {
 			t.Errorf("GET %s is missing title, language, UTF-8 charset, or viewport metadata", path)
 		}
 	}
+	arabicRequest, err := http.NewRequest(http.MethodGet, httpBaseURL+"/", nil)
+	if err != nil {
+		t.Fatalf("build Arabic SSR request: %v", err)
+	}
+	arabicRequest.Header.Set("Accept-Language", "ar")
+	arabicResponse, err := client.Do(arabicRequest)
+	if err != nil {
+		t.Fatalf("request Arabic SSR page: %v", err)
+	}
+	arabicHTML, err := io.ReadAll(arabicResponse.Body)
+	_ = arabicResponse.Body.Close()
+	if err != nil {
+		t.Fatalf("read Arabic SSR page: %v", err)
+	}
+	if arabicResponse.StatusCode != http.StatusOK || !strings.Contains(string(arabicHTML), `lang="ar" dir="rtl"`) {
+		t.Errorf("Arabic page status=%d did not render lang=ar and dir=rtl", arabicResponse.StatusCode)
+	}
 	swaggerResp, swaggerBody := get(t, client, "/server/docs/swagger")
 	if swaggerResp.StatusCode != http.StatusOK {
 		t.Fatalf("GET /server/docs/swagger = %d, want 200", swaggerResp.StatusCode)
@@ -107,6 +124,10 @@ func TestTier1ServerSideRendering(t *testing.T) {
 	serverResp, _ := get(t, client, "/server")
 	if serverResp.StatusCode >= http.StatusMultipleChoices && serverResp.StatusCode < http.StatusBadRequest {
 		t.Errorf("GET /server unexpectedly redirected with %d Location %q", serverResp.StatusCode, serverResp.Header.Get("Location"))
+	}
+	localeResp, _ := get(t, client, "/locales/en.json")
+	if localeResp.StatusCode != http.StatusNotFound {
+		t.Errorf("GET /locales/en.json = %d, want 404 because locale catalogs are never served to JavaScript", localeResp.StatusCode)
 	}
 
 	_, body := get(t, client, "/")

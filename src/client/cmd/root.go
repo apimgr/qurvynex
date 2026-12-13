@@ -531,6 +531,12 @@ func (r *runner) runInteractive(ctx context.Context) int {
 			return ExitError
 		}
 		return ExitUsage
+	case "gui-unavailable":
+		r.printer.Error("%s", i18n.Translate(r.lang, "client.gui_unavailable"))
+		return ExitUsage
+	case "tui-unavailable":
+		r.printer.Error("%s", i18n.Translate(r.lang, "client.tui_unavailable"))
+		return ExitUsage
 	case "gui":
 		if !clientconfig.ValidateServerURL(r.cfg.Server.Primary) {
 			if code := r.runSetup(ctx); code != ExitOK {
@@ -540,7 +546,7 @@ func (r *runner) runInteractive(ctx context.Context) int {
 		if code, handled := runGUI(r); handled {
 			return code
 		}
-		fallthrough
+		return ExitError
 	default:
 		if !clientconfig.ValidateServerURL(r.cfg.Server.Primary) {
 			if code := r.runSetup(ctx); code != ExitOK {
@@ -557,13 +563,13 @@ func (r *runner) displayMode() string {
 	env := display.DetectDisplayEnv()
 	switch strings.ToLower(r.cfg.Display.Mode) {
 	case "gui":
-		if !env.HasDisplay {
-			return "plain"
+		if !env.HasDisplay || !guiAvailable() {
+			return "gui-unavailable"
 		}
 		return "gui"
 	case "tui":
-		if !env.IsTerminal {
-			return "plain"
+		if !env.IsTerminal || env.TerminalType == "dumb" {
+			return "tui-unavailable"
 		}
 		return "tui"
 	default:
@@ -573,10 +579,13 @@ func (r *runner) displayMode() string {
 			}
 			return "plain"
 		}
-		if env.HasDisplay {
+		if env.HasDisplay && guiAvailable() {
 			return "gui"
 		}
 		if env.IsTerminal {
+			if env.TerminalType == "dumb" {
+				return "plain"
+			}
 			return "tui"
 		}
 		return "plain"

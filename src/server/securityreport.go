@@ -303,17 +303,7 @@ func (fd *frontendDeps) renderSecurityContactFailure(w http.ResponseWriter, r *h
 
 func (fd *frontendDeps) securityReportAPIPost(w http.ResponseWriter, r *http.Request) {
 	writeError := func(status int, message string, refresh bool) {
-		payload := map[string]any{"ok": false, "error": message}
-		if refresh {
-			payload["form_token"] = fd.contactToken(time.Now())
-			descriptor, err := fd.issueCaptcha(r)
-			if err != nil {
-				writeJSON(w, http.StatusServiceUnavailable, map[string]any{"ok": false, "error": "captcha unavailable"})
-				return
-			}
-			payload["captcha"] = descriptor
-		}
-		writeJSON(w, status, payload)
+		fd.writeAPIContactFailure(w, r, status, message, refresh)
 	}
 	step := r.FormValue("step")
 	if step == "" {
@@ -327,7 +317,7 @@ func (fd *frontendDeps) securityReportAPIPost(w http.ResponseWriter, r *http.Req
 	if step == "edit" {
 		challenge, err := fd.issueCaptcha(r)
 		if err != nil {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"ok": false, "error": "captcha unavailable"})
+			fd.writeAPIContactFailure(w, r, http.StatusServiceUnavailable, "Service unavailable", false)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "data": map[string]any{"fields": contactReviewValues(r.PostForm), "form_token": fd.contactToken(time.Now()), "captcha": challenge}})
@@ -389,7 +379,7 @@ func (fd *frontendDeps) securityReportAPIPost(w http.ResponseWriter, r *http.Req
 	if strings.Contains(r.FormValue("review_token"), ".d.") {
 		trackingID, err := db.NewTrackingID()
 		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "unable to complete submission"})
+			fd.writeAPIContactFailure(w, r, http.StatusInternalServerError, "Internal server error", false)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "data": map[string]string{"tracking_id": trackingID}})

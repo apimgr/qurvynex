@@ -80,6 +80,15 @@ func (s *Server) applyReloadedConfig(loaded *config.Config) {
 		previousConfig = previous.Config
 	}
 	s.brandingState.store(loaded)
+	if s.healthDeps != nil && previousConfig != nil && !reflect.DeepEqual(previousConfig.Server.Scheduler, loaded.Server.Scheduler) {
+		if reloader, ok := s.healthDeps.scheduler.(interface {
+			ReloadConfig(context.Context, config.Scheduler) error
+		}); ok {
+			if err := reloader.ReloadConfig(context.Background(), loaded.Server.Scheduler); err != nil && s.runtimeDeps != nil && s.runtimeDeps.serverLog != nil {
+				_ = s.runtimeDeps.serverLog.WriteLocalLine(applog.LevelWarn, "scheduler configuration reload failed: "+err.Error()+"\n")
+			}
+		}
+	}
 	if s.resolver != nil && (previousConfig == nil || !reflect.DeepEqual(previousConfig.Server.URLDetection, loaded.Server.URLDetection)) {
 		var logger func(string)
 		if s.runtimeDeps != nil && s.runtimeDeps.serverLog != nil {
@@ -114,32 +123,48 @@ func (s *Server) applyReloadedConfig(loaded *config.Config) {
 				s.logRuntimeConfigReloadError("server.tor", "overlay_restart")
 			}
 		}
-		restartRequired := make([]string, 0, 6)
-		if previousConfig.Server.Port != loaded.Server.Port {
-			restartRequired = append(restartRequired, "server.port")
+		if !reflect.DeepEqual(previousConfig.Server.I2P, loaded.Server.I2P) && s.i2pConfigUpdater != nil {
+			if err := s.i2pConfigUpdater.UpdateConfig(loaded.Server.I2P); err != nil {
+				s.logRuntimeConfigReloadError("server.i2p", "overlay_restart")
+			}
 		}
-		if previousConfig.Server.Listen != loaded.Server.Listen {
-			restartRequired = append(restartRequired, "server.address")
-		}
-		if !reflect.DeepEqual(previousConfig.Server.Database, loaded.Server.Database) {
-			restartRequired = append(restartRequired, "server.database.*")
-		}
-		previousTLS, nextTLS := previousConfig.Server.TLS, loaded.Server.TLS
-		previousTLS.LetsEncrypt = config.LetsEncryptTLS{}
-		nextTLS.LetsEncrypt = config.LetsEncryptTLS{}
-		if !reflect.DeepEqual(previousTLS, nextTLS) {
-			restartRequired = append(restartRequired, "server.ssl.*")
-		}
-		if previousConfig.Server.Daemonize != loaded.Server.Daemonize {
-			restartRequired = append(restartRequired, "server.daemonize")
-		}
-		if previousConfig.Server.PIDFile != loaded.Server.PIDFile {
-			restartRequired = append(restartRequired, "server.pidfile")
-		}
+		restartRequired := restartRequiredSettings(previousConfig, loaded)
 		if len(restartRequired) > 0 {
 			s.logRestartRequiredConfig(restartRequired)
 		}
+		if s.healthDeps != nil {
+			s.healthDeps.setRestartSettings(restartRequiredSettings(s.healthDeps.cfg, loaded))
+		}
 	}
+}
+
+func restartRequiredSettings(previous, next *config.Config) []string {
+	if previous == nil || next == nil {
+		return nil
+	}
+	settings := make([]string, 0, 6)
+	if previous.Server.Port != next.Server.Port {
+		settings = append(settings, "server.port")
+	}
+	if previous.Server.Listen != next.Server.Listen {
+		settings = append(settings, "server.address")
+	}
+	if !reflect.DeepEqual(previous.Server.Database, next.Server.Database) {
+		settings = append(settings, "server.database.*")
+	}
+	previousTLS, nextTLS := previous.Server.TLS, next.Server.TLS
+	previousTLS.LetsEncrypt = config.LetsEncryptTLS{}
+	nextTLS.LetsEncrypt = config.LetsEncryptTLS{}
+	if !reflect.DeepEqual(previousTLS, nextTLS) {
+		settings = append(settings, "server.ssl.*")
+	}
+	if previous.Server.Daemonize != next.Server.Daemonize {
+		settings = append(settings, "server.daemonize")
+	}
+	if previous.Server.PIDFile != next.Server.PIDFile {
+		settings = append(settings, "server.pidfile")
+	}
+	return settings
 }
 
 func (s *Server) logRuntimeConfigReloadError(area, category string) {

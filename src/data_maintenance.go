@@ -242,6 +242,9 @@ func boolIndex(value bool) int {
 }
 
 func runDataDelete(binaryName string, p paths.Paths, cfg *config.Config, h db.Handle, ownerID string, yes bool) int {
+	if ownerID == "system" {
+		return maintenanceError(binaryName, errors.New("the system owner cannot be deleted"))
+	}
 	requestID, err := applog.GenerateULID()
 	if err != nil {
 		return maintenanceError(binaryName, err)

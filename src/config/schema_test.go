@@ -45,6 +45,11 @@ contact:
   admin:
     webhooks_discord: https://discord.example/hook?token=endpoint
     webhooks_discord_secret: signing-secret
+privacy:
+  consent:
+    policy_text: "Privacy information"
+    policy_url: /server/privacy
+    policy_version: v2
 notify:
   email:
     smtp_host: smtp.example.test
@@ -84,6 +89,9 @@ notify:
 	}
 	if loki := cfg.Server.Logs.Remote.Loki; !loki.Enabled || loki.PushURL != "https://logs.example/api/push" || loki.TenantID != "north" || loki.Auth.BearerToken != "push-token" {
 		t.Fatalf("canonical Loki config = %+v", loki)
+	}
+	if consent := cfg.Server.Privacy.Consent; consent.PolicyText != "Privacy information" || consent.PolicyURL != "/server/privacy" || consent.PolicyVersion != "v2" {
+		t.Fatalf("canonical privacy consent policy = %+v", consent)
 	}
 	if cfg.Server.Limits.MaxBodySize != "2MB" || cfg.Server.RateLimit.Read.Requests != 90 {
 		t.Fatalf("limit config = limits %+v, rates %+v", cfg.Server.Limits, cfg.Server.RateLimit)

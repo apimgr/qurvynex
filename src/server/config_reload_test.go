@@ -54,6 +54,35 @@ func TestApplyReloadedConfigReconfiguresRemoteLogSink(t *testing.T) {
 	}
 }
 
+type testI2PConfigUpdater struct {
+	calls int
+	last  config.I2P
+}
+
+func (u *testI2PConfigUpdater) UpdateConfig(cfg config.I2P) error {
+	u.calls++
+	u.last = cfg
+	return nil
+}
+
+func TestApplyReloadedConfigRestartsI2PWhenSettingsChange(t *testing.T) {
+	initial := config.Default("/db")
+	updater := &testI2PConfigUpdater{}
+	s := &Server{brandingState: newBrandingStateStore(initial), i2pConfigUpdater: updater}
+
+	updated := config.Default("/db")
+	updated.Server.I2P.Enabled = true
+	updated.Server.I2P.EnabledExplicit = true
+	s.applyReloadedConfig(updated)
+
+	if updater.calls != 1 {
+		t.Fatalf("I2P UpdateConfig calls = %d, want 1", updater.calls)
+	}
+	if !updater.last.Enabled || !updater.last.EnabledExplicit {
+		t.Fatalf("I2P config passed to updater = %+v, want explicit enabled config", updater.last)
+	}
+}
+
 func TestApplyReloadedConfigUpdatesLiveRateLimitAndRequestLimits(t *testing.T) {
 	initial := config.Default("/db")
 	initial.Server.RateLimit = testRateLimitConfig()

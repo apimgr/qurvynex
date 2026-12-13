@@ -22,6 +22,16 @@ func allDBs() config.GeoIPDatabases {
 	return config.GeoIPDatabases{ASN: true, Country: true, City: true}
 }
 
+func TestInfoReportsOnlyLoadedMetadata(t *testing.T) {
+	manager := Open(t.TempDir(), true, allDBs())
+	if got := manager.Info(); len(got.Databases) != 0 {
+		t.Fatalf("Info() for empty data directory = %#v, want no database metadata", got)
+	}
+	if got := (*Manager)(nil).Info(); len(got.Databases) != 0 {
+		t.Fatalf("Info() on nil manager = %#v, want empty metadata", got)
+	}
+}
+
 func TestDatasetStatusDegradesWithoutDataAndOnFailedUpdates(t *testing.T) {
 	dir := t.TempDir()
 	manager := Open(dir, true, allDBs())

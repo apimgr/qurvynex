@@ -30,7 +30,7 @@ func TestDatabaseMaintenanceKeepsHealthAvailableAndRejectsWrites(t *testing.T) {
 
 	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	handler := databaseMaintenanceMiddleware(store)(next)
-	for _, path := range []string{"/server/healthz", "/api/v1/server/healthz", "/healthz.txt", "/static/css/public.css", "/locales/en.json"} {
+	for _, path := range []string{"/server/healthz", "/api/v1/server/healthz", "/healthz.txt", "/static/css/public.css"} {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		if rec.Code != http.StatusNoContent {
@@ -47,6 +47,12 @@ func TestDatabaseMaintenanceKeepsHealthAvailableAndRejectsWrites(t *testing.T) {
 	}
 	if rec.Body.String() == "" {
 		t.Fatal("maintenance response body is empty")
+	}
+}
+
+func TestLocaleCatalogIsNotExemptFromMaintenanceMode(t *testing.T) {
+	if maintenanceStaticPath("/locales/en.json") {
+		t.Fatal("locale catalog path is still treated as a static asset")
 	}
 }
 

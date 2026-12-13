@@ -130,6 +130,12 @@ type Health {
   build: HealthBuild!
   "Public API response field: checks."
   checks: [HealthCheck!]!
+  "Public API response field: dbLocality."
+  dbLocality: String!
+  "Public API response field: dbType."
+  dbType: String!
+  "Public API response field: degradedReasons."
+  degradedReasons: [String!]
   "Public API response field: features."
   features: HealthFeatures!
   "Public API response field: goVersion."
@@ -176,12 +182,28 @@ type HealthCheck {
 
 "Typed result of a documented public API read."
 type HealthFeatures {
+  "Public API response field: cache."
+  cache: HealthFeaturesCache!
+  "Public API response field: database."
+  database: HealthFeaturesDatabase
   "Public API response field: geoip."
-  geoip: Boolean!
+  geoip: String!
   "Public API response field: i2p."
   i2p: HealthFeaturesI2p!
   "Public API response field: tor."
   tor: HealthFeaturesTor!
+}
+
+"Typed result of a documented public API read."
+type HealthFeaturesCache {
+  "Public API response field: fallback."
+  fallback: Boolean!
+}
+
+"Typed result of a documented public API read."
+type HealthFeaturesDatabase {
+  "Public API response field: fallback."
+  fallback: Boolean!
 }
 
 "Typed result of a documented public API read."
@@ -529,7 +551,7 @@ type Query {
   "Read click statistics for a link."
   linkStats(apiVersion: String!, slug: String!): LinkStats
   "List links ordered by the REST API default ordering."
-  links(apiVersion: String!, limit: Int, page: Int): LinkList
+  links(apiVersion: String!, expiry: String, limit: Int, page: Int, q: String, sort: String): LinkList
   "Read-only REST operation."
   mcpHelp(apiVersion: String!): MCPHelp
   "Read-only REST operation."

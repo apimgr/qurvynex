@@ -5,16 +5,16 @@
 {{end}}
 {{if .Base.TorOnionAddress}}
 <p class="footer-onion site-footer-line">
-<a class="footer-link" href="{{path "/server/help#tor-access"}}" aria-label="{{t .Base.Lang "footer.tor_support"}}">&#129483;</a>
+<a class="footer-link" href="{{path "/server/help#tor-access"}}" aria-label="{{t .Base.Lang "footer.tor_support"}}" title="{{t .Base.Lang "footer.tor_support"}}">&#129483;</a>
 <code class="onion-address long-string monospace-data">{{.Base.TorOnionAddress}}</code>
-<button type="button" class="copy-btn" data-js-copy data-copy="{{.Base.TorOnionAddress}}" aria-label="{{t .Base.Lang "footer.copy_onion_address"}}"><span aria-hidden="true">&#128203;</span></button>
+<button type="button" class="copy-btn" data-js-copy data-copy="{{.Base.TorOnionAddress}}" aria-label="{{t .Base.Lang "footer.copy_onion_address"}}" title="{{t .Base.Lang "footer.copy_onion_address"}}"><span aria-hidden="true">&#128203;</span></button>
 </p>
 {{end}}
 {{if .Base.I2PAddress}}
 <p class="footer-i2p site-footer-line">
-<a class="footer-link" href="{{path "/server/help#i2p-access"}}" aria-label="{{t .Base.Lang "footer.i2p_support"}}">&#127760;</a>
+<a class="footer-link" href="{{path "/server/help#i2p-access"}}" aria-label="{{t .Base.Lang "footer.i2p_support"}}" title="{{t .Base.Lang "footer.i2p_support"}}">&#127760;</a>
 <code class="i2p-address long-string monospace-data">{{.Base.I2PAddress}}</code>
-<button type="button" class="copy-btn" data-js-copy data-copy="{{.Base.I2PAddress}}" aria-label="{{t .Base.Lang "footer.copy_i2p_address"}}"><span aria-hidden="true">&#128203;</span></button>
+<button type="button" class="copy-btn" data-js-copy data-copy="{{.Base.I2PAddress}}" aria-label="{{t .Base.Lang "footer.copy_i2p_address"}}" title="{{t .Base.Lang "footer.copy_i2p_address"}}"><span aria-hidden="true">&#128203;</span></button>
 </p>
 {{end}}
 <p class="footer-links site-footer-line">

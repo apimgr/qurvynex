@@ -82,7 +82,7 @@ func TestMCPAcceptsModernInitializeMetadata(t *testing.T) {
 	req.Header.Set("Mcp-Method", "initialize")
 	rec := httptest.NewRecorder()
 	mcpHandler(fd, httpNotFoundHandler()).ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"protocolVersion":"2026-07-28"`) {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"protocolVersion": "2026-07-28"`) {
 		t.Fatalf("modern initialize status=%d body=%s", rec.Code, rec.Body.String())
 	}
 }
@@ -188,7 +188,7 @@ func TestMCPValidationOrderAndUnknownMethod(t *testing.T) {
 	unknown.Header.Set("Accept", "application/json")
 	rec = httptest.NewRecorder()
 	mcpHandler(fd, httpNotFoundHandler()).ServeHTTP(rec, unknown)
-	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), `"id":7`) || !strings.Contains(rec.Body.String(), `"code":-32601`) {
+	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), `"id": 7`) || !strings.Contains(rec.Body.String(), `"code": -32601`) {
 		t.Fatalf("unknown method status=%d body=%s", rec.Code, rec.Body.String())
 	}
 }
@@ -229,7 +229,7 @@ func TestMCPMethodNotAllowedRouterHandlerReturnsJSON(t *testing.T) {
 	req := httptest.NewRequest("DELETE", "/api/v1/server/mcp", nil)
 	rec := httptest.NewRecorder()
 	mcpMethodNotAllowed(rec, req)
-	if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Content-Type") != "application/json" || !strings.Contains(rec.Body.String(), `"type":"MethodNotAllowed"`) {
+	if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Content-Type") != "application/json" || !strings.Contains(rec.Body.String(), `"type": "MethodNotAllowed"`) {
 		t.Fatalf("unexpected method-not-allowed response: status=%d headers=%v body=%s", rec.Code, rec.Header(), rec.Body.String())
 	}
 }
@@ -349,6 +349,22 @@ func TestMCPHelpPageRendersLiveEndpointAndClientSetup(t *testing.T) {
 	fd.mcpHelpPage(rec, req)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "http://shortner.test/api/v1/server/mcp") || !strings.Contains(rec.Body.String(), "claude mcp add --transport http") || !strings.Contains(rec.Body.String(), "getLinkStats") {
 		t.Fatalf("MCP help page status=%d, body missing required content: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestMCPHelpPageSanitizesProjectMarkdown(t *testing.T) {
+	cfg := config.Default("unused")
+	cfg.Server.Pages.Help.MCP = "**Safe description** <script>alert(1)</script>"
+	fd := &frontendDeps{cfg: cfg, resolver: NewProxyResolver(nil)}
+	req := httptest.NewRequest(http.MethodGet, "http://shortner.test/server/help/mcp", nil)
+	rec := httptest.NewRecorder()
+	fd.mcpHelpPage(rec, req)
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK || !strings.Contains(body, "<strong>Safe description</strong>") {
+		t.Fatalf("MCP project description was not rendered as Markdown: status=%d body=%s", rec.Code, body)
+	}
+	if strings.Contains(body, "<script>") {
+		t.Fatalf("MCP project description retained executable markup: %s", body)
 	}
 }
 

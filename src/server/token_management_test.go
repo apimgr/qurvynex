@@ -4,14 +4,19 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/apimgr/shortner/src/cache"
 	"github.com/apimgr/shortner/src/config"
 	"github.com/apimgr/shortner/src/db"
+	"github.com/apimgr/shortner/src/metrics"
+	"github.com/apimgr/shortner/src/security"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 )
 
 func TestTokenRestoreRevealAndPrimaryOnlyAPI(t *testing.T) {
@@ -131,6 +136,204 @@ func TestTokenRestoreRevealAndPrimaryOnlyAPI(t *testing.T) {
 
 	if primary.OwnerID != linked.OwnerID {
 		t.Fatal("test tokens do not share an owner")
+	}
+}
+
+func TestTokenRestoreMergesSavedOwnerAndKeepsNoScriptPageControls(t *testing.T) {
+	fd, ld := testFrontendDeps(t)
+	fd.resolver = NewProxyResolver(nil)
+	ctx := context.Background()
+	sourceOwner, err := db.CreateOwner(ctx, ld.sqlDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	targetOwner, err := db.CreateOwner(ctx, ld.sqlDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sourceRaw, _, err := db.CreatePrimaryToken(ctx, ld.sqlDB, sourceOwner, ld.tokenKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	targetRaw, _, err := db.CreatePrimaryToken(ctx, ld.sqlDB, targetOwner, ld.tokenKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	linkedRaw, _, err := db.CreateLinkedToken(ctx, ld.sqlDB, sourceOwner, "automation", nil, 25, ld.tokenKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fd.tokenCache = cache.NewMemory()
+	for _, tokenRaw := range []string{sourceRaw, linkedRaw} {
+		fd.tokenCache.Set(ctx, ownerTokenLookupCacheKey(security.HashToken(tokenRaw)), map[string]any{"owner_id": sourceOwner, "expires_at": float64(0)}, cache.TTLTokenOwnerLookup)
+	}
+	if _, err := db.CreateLinkAutoCodeOwned(ctx, ld.sqlDB, sourceOwner, "https://example.com", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	restoreRequest := httptest.NewRequest(http.MethodPost, "/server/preferences/token/restore", strings.NewReader("token="+targetRaw))
+	restoreRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	restoreRequest.AddCookie(&http.Cookie{Name: ownerTokenCookieName, Value: sourceRaw})
+	restoreResponse := httptest.NewRecorder()
+	fd.tokenRestoreHandler(restoreResponse, restoreRequest)
+	if restoreResponse.Code != http.StatusSeeOther || !strings.Contains(restoreResponse.Header().Get("Location"), "#primary") {
+		t.Fatalf("restore response = %d, %q; want redirect to primary", restoreResponse.Code, restoreResponse.Header().Get("Location"))
+	}
+	if _, err := db.GetOwner(ctx, ld.sqlDB, sourceOwner); err == nil {
+		t.Fatal("previous owner still exists after restore merge")
+	}
+	for _, tokenRaw := range []string{sourceRaw, linkedRaw} {
+		if _, ok := fd.tokenCache.Get(ctx, ownerTokenLookupCacheKey(security.HashToken(tokenRaw))); ok {
+			t.Fatal("merged token owner lookup remained cached")
+		}
+	}
+	merged, err := db.LookupTokenByRaw(ctx, ld.sqlDB, sourceRaw)
+	if err != nil || merged.OwnerID != targetOwner || merged.Kind != "linked" {
+		t.Fatalf("previous primary after merge = %#v, %v; want linked token of pasted owner", merged, err)
+	}
+	noticeCookieSet := false
+	for _, cookie := range restoreResponse.Result().Cookies() {
+		if cookie.Name == tokenPageNoticeCookieName {
+			noticeCookieSet = true
+		}
+	}
+	if !noticeCookieSet {
+		t.Fatal("merge redirect did not set the one-use page notice")
+	}
+
+	pageRequest := httptest.NewRequest(http.MethodGet, "/server/preferences/tokens", nil)
+	pageRequest.AddCookie(&http.Cookie{Name: ownerTokenCookieName, Value: targetRaw})
+	for _, cookie := range restoreResponse.Result().Cookies() {
+		if cookie.Name == tokenPageNoticeCookieName {
+			pageRequest.AddCookie(cookie)
+		}
+	}
+	pageResponse := httptest.NewRecorder()
+	fd.tokenPageHandler(pageResponse, pageRequest)
+	body := pageResponse.Body.String()
+	if !strings.Contains(html.UnescapeString(body), "This browser's previous token is now linked to this one") {
+		t.Error("token page omitted the owner-merge notice")
+	}
+	for _, required := range []string{"<ul class=\"hub-list\"", "<li class=\"hub-item\"", "name=\"csrf_token\"", "Use an existing token", "class=\"alert alert-success\""} {
+		if !strings.Contains(body, required) {
+			t.Errorf("token page missing %q", required)
+		}
+	}
+	if strings.Contains(body, sourceRaw) || strings.Contains(body, targetRaw) {
+		t.Error("ordinary merged token page exposed a raw token")
+	}
+}
+
+func TestOperatorTokenRestoresSystemOwnerWithoutPersistence(t *testing.T) {
+	fd, ld := testFrontendDeps(t)
+	fd.resolver = NewProxyResolver(nil)
+	ctx := context.Background()
+	operator, err := security.GenerateTokenWithPrefix("adm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fd.operatorToken = func() string { return operator }
+	previousOwner, err := db.CreateOwner(ctx, ld.sqlDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previousToken, _, err := db.CreatePrimaryToken(ctx, ld.sqlDB, previousOwner, ld.tokenKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restore := httptest.NewRequest(http.MethodPost, "/server/preferences/token/restore", strings.NewReader("token="+operator))
+	restore.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	restore.AddCookie(&http.Cookie{Name: ownerTokenCookieName, Value: previousToken})
+	restored := httptest.NewRecorder()
+	fd.tokenRestoreHandler(restored, restore)
+	if restored.Code != http.StatusSeeOther {
+		t.Fatalf("operator restore status = %d, body = %q", restored.Code, restored.Body.String())
+	}
+	if _, err := db.GetOwner(ctx, ld.sqlDB, previousOwner); err != nil {
+		t.Fatalf("operator restore merged or removed previous owner: %v", err)
+	}
+	var persisted int
+	if err := ld.sqlDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM api_tokens WHERE token_hash=?`, security.HashToken(operator)).Scan(&persisted); err != nil {
+		t.Fatal(err)
+	}
+	if persisted != 0 {
+		t.Fatal("operator credential was persisted in api_tokens")
+	}
+	var systemCount int
+	if err := ld.sqlDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM owners WHERE id='system'`).Scan(&systemCount); err != nil || systemCount != 1 {
+		t.Fatalf("system owner count = %d, err = %v; want 1", systemCount, err)
+	}
+	page := httptest.NewRequest(http.MethodGet, "/server/preferences/tokens", nil)
+	page.AddCookie(&http.Cookie{Name: ownerTokenCookieName, Value: operator})
+	response := httptest.NewRecorder()
+	fd.tokenPageHandler(response, page)
+	body := response.Body.String()
+	for _, required := range []string{"adm_••••", "Linked tokens remain available here"} {
+		if !strings.Contains(body, required) {
+			t.Errorf("operator token page missing %q", required)
+		}
+	}
+	for _, forbidden := range []string{"/server/preferences/token/reveal", "/server/preferences/token/rotate", "revoke-primary-confirm"} {
+		if strings.Contains(body, forbidden) {
+			t.Errorf("operator token page exposed primary management control %q", forbidden)
+		}
+	}
+	if strings.Contains(body, operator) {
+		t.Error("operator token page exposed the raw operator credential")
+	}
+	issue := httptest.NewRequest(http.MethodPost, "/api/v1/server/preferences/tokens/primary", nil)
+	issue.Header.Set("Authorization", "Bearer "+operator)
+	issueResponse := httptest.NewRecorder()
+	fd.tokenAPIIssueHandler(issueResponse, issue)
+	if issueResponse.Code != http.StatusConflict {
+		t.Errorf("operator token issue status = %d, want conflict", issueResponse.Code)
+	}
+	create := httptest.NewRequest(http.MethodPost, "/api/v1/tokens/linked", strings.NewReader(`{"name":"system-client","scope":"read"}`))
+	create.Header.Set("Authorization", "Bearer "+operator)
+	create.Header.Set("Content-Type", "application/json")
+	created := httptest.NewRecorder()
+	fd.tokenAPICreateHandler(created, create)
+	if created.Code != http.StatusCreated {
+		t.Fatalf("operator linked-token create status = %d, body = %q", created.Code, created.Body.String())
+	}
+	var createdResponse struct {
+		Data struct {
+			LinkedToken string `json:"linked_token"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(created.Body.Bytes(), &createdResponse); err != nil || createdResponse.Data.LinkedToken == "" {
+		t.Fatalf("operator linked-token response = %q, err %v", created.Body.String(), err)
+	}
+	var owner string
+	if err := ld.sqlDB.QueryRowContext(ctx, `SELECT owner_id FROM api_tokens WHERE name='system-client'`).Scan(&owner); err != nil || owner != "system" {
+		t.Fatalf("operator linked token owner = %q, err = %v; want system", owner, err)
+	}
+	blockedCreate := httptest.NewRequest(http.MethodPost, "/api/v1/server/preferences/tokens", strings.NewReader(`{"name":"must-not-create","scope":"read-write"}`))
+	blockedCreate.Header.Set("Authorization", "Bearer "+createdResponse.Data.LinkedToken)
+	blockedCreate.Header.Set("Content-Type", "application/json")
+	blocked := httptest.NewRecorder()
+	fd.tokenAPICreateHandler(blocked, blockedCreate)
+	if blocked.Code != http.StatusForbidden {
+		t.Errorf("system linked-token management status = %d, want forbidden", blocked.Code)
+	}
+	targetOwner, err := db.CreateOwner(ctx, ld.sqlDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	targetToken, _, err := db.CreatePrimaryToken(ctx, ld.sqlDB, targetOwner, ld.tokenKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restoreOwner := httptest.NewRequest(http.MethodPost, "/server/preferences/token/restore", strings.NewReader("token="+targetToken))
+	restoreOwner.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	restoreOwner.AddCookie(&http.Cookie{Name: ownerTokenCookieName, Value: operator})
+	restoredOwner := httptest.NewRecorder()
+	fd.tokenRestoreHandler(restoredOwner, restoreOwner)
+	if restoredOwner.Code != http.StatusSeeOther {
+		t.Fatalf("restore owner while using operator cookie status = %d", restoredOwner.Code)
+	}
+	if _, err := db.GetOwner(ctx, ld.sqlDB, "system"); err != nil {
+		t.Errorf("restoring another owner removed the reserved system owner: %v", err)
 	}
 }
 
@@ -282,13 +485,14 @@ func TestPrimaryRevokeRequiresLastFourAndClearsOwnerCookies(t *testing.T) {
 	if _, err := db.RecordClick(context.Background(), ld.sqlDB, link.ID, "192.0.2.1", "test", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
+	fd.tokenCache = cache.NewMemory()
 	badReq := httptest.NewRequest(http.MethodPost, "/server/preferences/token/revoke", strings.NewReader("confirm=!!!!"))
 	badReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	badReq.AddCookie(&http.Cookie{Name: ownerTokenCookieName, Value: raw})
 	badRec := httptest.NewRecorder()
 	fd.tokenPrimaryRevokeHandler(badRec, badReq)
-	if badRec.Code != http.StatusSeeOther {
-		t.Fatalf("bad revoke status = %d", badRec.Code)
+	if badRec.Code != http.StatusBadRequest {
+		t.Fatalf("bad revoke status = %d, want 400", badRec.Code)
 	}
 	if _, err := db.LookupTokenByRaw(context.Background(), ld.sqlDB, raw); err != nil {
 		t.Fatalf("wrong last4 revoked token: %v", err)
@@ -296,10 +500,14 @@ func TestPrimaryRevokeRequiresLastFourAndClearsOwnerCookies(t *testing.T) {
 	goodReq := httptest.NewRequest(http.MethodPost, "/server/preferences/token/revoke", strings.NewReader("confirm="+token.TokenLast4))
 	goodReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	goodReq.AddCookie(&http.Cookie{Name: ownerTokenCookieName, Value: raw})
+	fd.tokenCache.Set(context.Background(), ownerTokenLookupCacheKey(token.TokenHash), map[string]any{"owner_id": ownerID, "expires_at": float64(0)}, cache.TTLTokenOwnerLookup)
 	goodRec := httptest.NewRecorder()
 	fd.tokenPrimaryRevokeHandler(goodRec, goodReq)
 	if goodRec.Code != http.StatusSeeOther {
 		t.Fatalf("valid revoke status = %d", goodRec.Code)
+	}
+	if _, ok := fd.tokenCache.Get(context.Background(), ownerTokenLookupCacheKey(token.TokenHash)); ok {
+		t.Fatal("revoked owner token lookup remained cached")
 	}
 	if _, err := db.LookupTokenByRaw(context.Background(), ld.sqlDB, raw); err == nil {
 		t.Fatal("primary token remained valid after owner deletion")
@@ -443,6 +651,7 @@ func TestAPIPrimaryRevokeRequiresBearerAndIgnoresCookies(t *testing.T) {
 
 func TestUnconfiguredLegacyOwnerCookieIsIgnored(t *testing.T) {
 	fd, ld := testFrontendDeps(t)
+	fd.metrics = metrics.New(config.Default("").Server.Metrics)
 	ownerID, err := db.CreateOwner(context.Background(), ld.sqlDB)
 	if err != nil {
 		t.Fatal(err)
@@ -457,6 +666,9 @@ func TestUnconfiguredLegacyOwnerCookieIsIgnored(t *testing.T) {
 	if _, _, ok := fd.webPrimaryOwner(rec, req); ok {
 		t.Fatal("unconfigured legacy cookie was accepted")
 	}
+	if got := testutil.ToFloat64(fd.metrics.AuthAttemptsTotal.WithLabelValues("owner_token", "failed")); got != 0 {
+		t.Errorf("failed owner token attempts = %v, want 0 for an unrecognized cookie name", got)
+	}
 }
 
 func TestPrimaryRotationIssuesOnlyCurrentCookieName(t *testing.T) {
@@ -466,10 +678,12 @@ func TestPrimaryRotationIssuesOnlyCurrentCookieName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	primaryRaw, _, err := db.CreatePrimaryToken(context.Background(), ld.sqlDB, ownerID, ld.tokenKey)
+	primaryRaw, primary, err := db.CreatePrimaryToken(context.Background(), ld.sqlDB, ownerID, ld.tokenKey)
 	if err != nil {
 		t.Fatal(err)
 	}
+	fd.tokenCache = cache.NewMemory()
+	fd.tokenCache.Set(context.Background(), ownerTokenLookupCacheKey(primary.TokenHash), map[string]any{"owner_id": ownerID, "expires_at": float64(0)}, cache.TTLTokenOwnerLookup)
 	req := httptest.NewRequest(http.MethodPost, "/server/preferences/token/rotate", strings.NewReader("confirm=rotate"))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.AddCookie(&http.Cookie{Name: ownerTokenCookieName, Value: primaryRaw})
@@ -477,6 +691,9 @@ func TestPrimaryRotationIssuesOnlyCurrentCookieName(t *testing.T) {
 	fd.tokenPrimaryRotateHandler(rec, req)
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/server/preferences/tokens#primary" {
 		t.Fatalf("rotation status = %d, body = %q", rec.Code, rec.Body.String())
+	}
+	if _, ok := fd.tokenCache.Get(context.Background(), ownerTokenLookupCacheKey(primary.TokenHash)); ok {
+		t.Fatal("rotated token owner lookup remained cached")
 	}
 	var rotatedRaw string
 	for _, line := range rec.Header().Values("Set-Cookie") {

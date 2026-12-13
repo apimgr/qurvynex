@@ -1,6 +1,8 @@
 {{define "content"}}
 <div>
 <header class="page-header"><h1 class="page-title">{{t .Base.Lang "common.preferences"}}</h1><p class="page-lead">{{t .Base.Lang "preferences.page_description"}}</p></header>
+{{if .Base.PrivacySignalGPC}}<div class="alert alert-info" role="status">{{t .Base.Lang "privacy.gpc_notice"}}</div>{{end}}
+{{if .Base.PrivacySignalDNT}}<div class="alert alert-info" role="status">{{t .Base.Lang "privacy.dnt_notice"}}</div>{{end}}
 <form method="POST" action="{{path "/server/preferences"}}">
 
 <input type="hidden" name="csrf_token" value="{{.Base.CSRFToken}}">
@@ -8,14 +10,14 @@
 <input type="hidden" name="redirect" value="{{.Base.CurrentPath}}">
 <section class="section-card" aria-labelledby="preferences-appearance">
 <h2 class="section-card-title" id="preferences-appearance">{{t .Base.Lang "theme.toggle"}}</h2>
-<fieldset><legend>{{t .Base.Lang "theme.toggle"}}</legend>
-<label><input type="radio" name="theme" value="dark"{{if eq .State.Theme "dark"}} checked{{end}}> {{t .Base.Lang "theme.dark"}}</label>
-<label><input type="radio" name="theme" value="light"{{if eq .State.Theme "light"}} checked{{end}}> {{t .Base.Lang "theme.light"}}</label>
-<label><input type="radio" name="theme" value="auto"{{if eq .State.Theme "auto"}} checked{{end}}> {{t .Base.Lang "theme.auto"}}</label>
+<fieldset class="form-group"><legend class="form-group-label">{{t .Base.Lang "theme.toggle"}}</legend>
+<label class="check"><input type="radio" name="theme" value="dark"{{if eq .State.Theme "dark"}} checked{{end}}> {{t .Base.Lang "theme.dark"}}</label>
+<label class="check"><input type="radio" name="theme" value="light"{{if eq .State.Theme "light"}} checked{{end}}> {{t .Base.Lang "theme.light"}}</label>
+<label class="check"><input type="radio" name="theme" value="auto"{{if eq .State.Theme "auto"}} checked{{end}}> {{t .Base.Lang "theme.auto"}}</label>
 </fieldset></section>
 <section class="section-card" aria-labelledby="preferences-language"><h2 class="section-card-title" id="preferences-language">{{t .Base.Lang "common.select_language"}}</h2>
-<label for="preferences-lang">{{t .Base.Lang "common.select_language"}}</label>
-<select id="preferences-lang" name="lang"><option value="auto" lang="{{.Base.Lang}}"{{if .State.LangAutomatic}} selected{{end}}>{{tf .Base.Lang "preferences.language_automatic" "language" .State.LangName}}</option>{{range .Base.AvailableLanguages}}<option value="{{.Code}}" lang="{{.Code}}"{{if and (not $.State.LangAutomatic) (eq .Code $.State.Lang)}} selected{{end}}>{{.NativeName}}</option>{{end}}</select></section>
+<div class="form-group"><label class="form-group-label" for="preferences-lang">{{t .Base.Lang "common.select_language"}}</label>
+<select class="input" id="preferences-lang" name="lang"><option value="auto" lang="{{.Base.Lang}}"{{if .State.LangAutomatic}} selected{{end}}>{{tf .Base.Lang "common.language_automatic" "language" .State.LangName}}</option>{{range .Base.AvailableLanguages}}<option value="{{.Code}}" lang="{{.Code}}"{{if and (not $.State.LangAutomatic) (eq .Code $.State.Lang)}} selected{{end}}>{{.NativeName}}</option>{{end}}</select></div></section>
 <section class="section-card" aria-labelledby="preferences-privacy"><h2 class="section-card-title" id="preferences-privacy">{{t .Base.Lang "privacy.cookie_policy"}}</h2>
 <p><strong>{{t .Base.Lang "cookie_consent.essential"}}</strong> — {{t .Base.Lang "cookie_consent.essential_description"}}</p>
 {{if .Base.CookiePreferencesEnabled}}<input type="hidden" name="consent_preferences" value="off"><label><input type="checkbox" name="consent_preferences" value="on"{{if .Preferences}} checked{{end}}> {{t .Base.Lang "privacy.preference_cookies"}}</label>{{end}}

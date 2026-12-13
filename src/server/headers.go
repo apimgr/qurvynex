@@ -118,10 +118,10 @@ func (hd *headerDeps) apply(w http.ResponseWriter, r *http.Request) {
 	}
 
 	base := hd.reportsBase(r)
-	h.Set("Reporting-Endpoints", fmt.Sprintf("default=%q", base+"/default"))
-	h.Set("Report-To", fmt.Sprintf(`{"group":"default","max_age":10886400,"endpoints":[{"url":%q}]}`, base+"/default"))
+	h.Set("Reporting-Endpoints", fmt.Sprintf("default=%q, nel=%q", base+"/default", base+"/nel"))
+	h.Set("Report-To", fmt.Sprintf(`{"group":"default","max_age":10886400,"endpoints":[{"url":%q}]}, {"group":"nel","max_age":10886400,"endpoints":[{"url":%q}]}`, base+"/default", base+"/nel"))
 	if hc.NEL.Enabled {
-		h.Set("NEL", fmt.Sprintf(`{"report_to":"default","max_age":%d,"include_subdomains":%t,"success_fraction":0,"failure_fraction":%s}`,
+		h.Set("NEL", fmt.Sprintf(`{"report_to":"nel","max_age":%d,"include_subdomains":%t,"success_fraction":0,"failure_fraction":%s}`,
 			hc.NEL.MaxAgeSeconds, hc.NEL.IncludeSubdomains, strconv.FormatFloat(hc.NEL.SampleRate, 'g', -1, 64)))
 	}
 
@@ -383,8 +383,8 @@ func (hd *headerDeps) learnedOrigins(r *http.Request) string {
 
 // clearSiteData writes the Clear-Site-Data header on token-revocation and
 // consent-withdrawal responses, per AI.md PART 11 "Privacy Signal
-// Headers". "executionContexts" is opt-in only because it breaks SPA
-// back-navigation.
+// Headers". It never clears cookies; "executionContexts" is opt-in only
+// because it breaks SPA back-navigation.
 func clearSiteData(w http.ResponseWriter, cfg *config.Config, reason string) {
 	c := cfg.Web.Headers.ClearSiteData
 	switch reason {
@@ -405,7 +405,7 @@ func clearSiteData(w http.ResponseWriter, cfg *config.Config, reason string) {
 		return
 	}
 
-	value := `"cache", "cookies", "storage"`
+	value := `"cache", "storage"`
 	if c.ExecutionContexts {
 		value += `, "executionContexts"`
 	}

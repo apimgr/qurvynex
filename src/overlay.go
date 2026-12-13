@@ -1,5 +1,5 @@
 // Startup wiring for the AI.md PART 31 overlay networks: the Tor hidden
-// service (31.1, always attempted) and the I2P eepsite (31.2, opt-in).
+// service (31.1, enabled by default) and the I2P eepsite (31.2, computed default).
 //
 // Both managers are built before the HTTP server so the scheduler's
 // tor_health/i2p_health tasks and /server/healthz can see them, and both
@@ -81,11 +81,19 @@ func newOverlayManagers(ctx context.Context, cfg *config.Config, p paths.Paths, 
 
 	torDirs := tor.Dirs{Config: p.Config, Data: p.Data, Log: p.Logs}
 	torManager := tor.NewManager(ctx, cfg.Server.Tor, torDirs, func(svc *tor.Service) {
+		if svc == nil {
+			ref.clear(server.OverlayTor)
+			return
+		}
 		ref.publish(server.OverlayTor, svc.OnionAddress(), svc.BackendListener())
 	}, logf)
 
 	i2pDirs := i2p.Dirs{Config: p.Config, Data: p.Data, Log: p.Logs}
 	i2pManager := i2p.NewManager(ctx, cfg.Server.I2P, i2pDirs, func(svc *i2p.Service) {
+		if svc == nil {
+			ref.clear(server.OverlayI2P)
+			return
+		}
 		ref.publish(server.OverlayI2P, svc.EepsiteAddress(), svc.BackendListener())
 	}, logf)
 

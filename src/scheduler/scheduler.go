@@ -4,6 +4,7 @@ package scheduler
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -27,6 +28,7 @@ type TaskDef struct {
 	Name        string
 	Schedule    string
 	Enabled     bool
+	CanDisable  bool
 	RetryOnFail bool
 	RetryDelay  time.Duration
 	Timeout     time.Duration
@@ -50,6 +52,7 @@ type Scheduler struct {
 	loopDone   chan struct{}
 	metrics    *metrics.Metrics
 	notifier   *notify.Notifier
+	auditLog   *applog.AuditLogger
 	nodeID     string
 }
 
@@ -60,6 +63,9 @@ type taskRun struct {
 }
 
 func (s *Scheduler) SetMetrics(m *metrics.Metrics) { s.metrics = m }
+
+// SetAuditLog enables the PART 18 task execution audit trail.
+func (s *Scheduler) SetAuditLog(logger *applog.AuditLogger) { s.auditLog = logger }
 
 // Healthy reports whether the scheduler loop has started and is not stopping.
 func (s *Scheduler) Healthy() bool {
@@ -121,7 +127,10 @@ func (s *Scheduler) Register(ctx context.Context, task TaskDef) error {
 	if schedulerDatabaseOffline(s.sqlDB) {
 		return nil
 	}
-	return db.UpsertSchedulerTask(ctx, s.sqlDB, task.ID, task.Name, task.Schedule)
+	if err := db.UpsertSchedulerTask(ctx, s.sqlDB, task.ID, task.Name, task.Schedule); err != nil {
+		return err
+	}
+	return db.SetSchedulerTaskEnabled(ctx, s.sqlDB, task.ID, task.Enabled)
 }
 
 func (s *Scheduler) Start(ctx context.Context) error {
@@ -147,15 +156,26 @@ func (s *Scheduler) Start(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("scheduler: load task %s: %w", id, err)
 		}
-		if row != nil && row.LastStatus == "running" {
+		if row != nil {
 			stale := row.LockedBy == "" || row.LockedAt == nil || now.Sub(*row.LockedAt) > schedulerLease(task.Timeout)
-			if stale || row.LockedBy == s.nodeID || deadLocalTaskHolder(row.LockedBy) {
+			lockCanBeRecovered := stale || row.LockedBy == s.nodeID || deadLocalTaskHolder(row.LockedBy)
+			if row.LastStatus == "running" && lockCanBeRecovered {
 				if err := db.MarkSchedulerTaskInterrupted(ctx, s.sqlDB, id); err != nil {
 					return fmt.Errorf("scheduler: mark stale task %s interrupted: %w", id, err)
 				}
 				row.LastStatus = "interrupted"
 				row.LockedBy = ""
 				row.LockedAt = nil
+			} else if row.LastStatusSet && !knownSchedulerStatus(row.LastStatus) && lockCanBeRecovered {
+				changed, err := db.NormalizeSchedulerTaskStatus(ctx, s.sqlDB, id, row.LastStatus, row.LockedBy, row.LockedAt)
+				if err != nil {
+					return fmt.Errorf("scheduler: normalize task %s status: %w", id, err)
+				}
+				if changed {
+					row.LastStatus = "interrupted"
+					row.LockedBy = ""
+					row.LockedAt = nil
+				}
 			}
 		}
 		next := nextScheduled(task.Schedule, now, s.locationFor(id))
@@ -184,6 +204,15 @@ func (s *Scheduler) Start(ctx context.Context) error {
 	s.started = true
 	go s.loop(loopCtx)
 	return nil
+}
+
+func knownSchedulerStatus(status string) bool {
+	switch status {
+	case "success", "failed", "running", "skipped", "interrupted":
+		return true
+	default:
+		return false
+	}
 }
 
 func (s *Scheduler) loop(ctx context.Context) {
@@ -236,6 +265,9 @@ func (s *Scheduler) restoreAfterDatabaseRecovery(now time.Time) error {
 	defer s.mu.Unlock()
 	for id, task := range s.tasks {
 		if err := db.UpsertSchedulerTask(context.Background(), s.sqlDB, id, task.Name, task.Schedule); err != nil {
+			return err
+		}
+		if err := db.SetSchedulerTaskEnabled(context.Background(), s.sqlDB, id, task.Enabled); err != nil {
 			return err
 		}
 		s.nextRuns[id] = nextScheduled(task.Schedule, now, s.locationFor(id))
@@ -311,11 +343,12 @@ func (s *Scheduler) forceReleaseInterrupted() {
 
 func (s *Scheduler) runTask(id string) {
 	s.mu.Lock()
-	task := s.tasks[id]
-	if task == nil || s.stopping || s.running[id] != nil {
+	registered := s.tasks[id]
+	if registered == nil || s.stopping || s.running[id] != nil {
 		s.mu.Unlock()
 		return
 	}
+	task := *registered
 	ctx, cancel := context.WithCancel(context.Background())
 	run := &taskRun{cancel: cancel, startedAt: time.Now()}
 	s.running[id] = run
@@ -360,7 +393,7 @@ func (s *Scheduler) runTask(id string) {
 	}
 	status, errMsg := "skipped", ""
 	if enabled {
-		err := s.invokeWithRetry(ctx, task)
+		err := s.invokeWithRetry(ctx, &task)
 		status = "success"
 		if err != nil {
 			status, errMsg = "failed", err.Error()
@@ -373,6 +406,7 @@ func (s *Scheduler) runTask(id string) {
 	s.mu.Unlock()
 	if interrupted {
 		_ = db.MarkSchedulerTaskInterrupted(context.Background(), s.sqlDB, id)
+		s.auditTaskRun(id, task.Name, "interrupted", time.Since(run.startedAt))
 		s.mu.Lock()
 		delete(s.running, id)
 		s.mu.Unlock()
@@ -397,8 +431,10 @@ func (s *Scheduler) runTask(id string) {
 	case "failed":
 		s.notifySchedulerError(id, task.Name, errMsg, nextRun)
 	}
-	if err := db.RecordSchedulerRun(context.Background(), s.sqlDB, id, run.startedAt, finished, nextRun, status, errMsg); err != nil && s.logger != nil {
-		_ = s.logger.WriteLine(applog.LevelError, fmt.Sprintf("scheduler: record run for %s: %v\n", id, err))
+	recordErr := db.RecordSchedulerRun(context.Background(), s.sqlDB, id, run.startedAt, finished, nextRun, status, errMsg)
+	s.auditTaskRun(id, task.Name, status, finished.Sub(run.startedAt))
+	if recordErr != nil && s.logger != nil {
+		_ = s.logger.WriteLine(applog.LevelError, fmt.Sprintf("scheduler: record run for %s: %v\n", id, recordErr))
 	}
 	if !schedulerDatabaseOffline(s.sqlDB) {
 		_ = db.ReleaseSchedulerTaskLock(context.Background(), s.sqlDB, id, s.nodeID)
@@ -449,6 +485,24 @@ func (s *Scheduler) invokeWithRetry(ctx context.Context, task *TaskDef) error {
 	return err
 }
 
+func (s *Scheduler) auditTaskRun(id, name, status string, duration time.Duration) {
+	if s.auditLog == nil {
+		return
+	}
+	severity, result := applog.SeverityInfo, applog.ResultSuccess
+	if status != "success" {
+		severity, result = applog.SeverityWarn, applog.ResultFailure
+	}
+	if err := s.auditLog.Write(applog.Entry{
+		Time: time.Now().UTC(), Event: "scheduler.task_run", Category: "scheduler",
+		Severity: severity,
+		Details:  map[string]any{"task_id": id, "task_name": name, "status": status, "duration_ms": duration.Milliseconds()},
+		Result:   result,
+	}); err != nil && s.logger != nil {
+		_ = s.logger.WriteLine(applog.LevelError, fmt.Sprintf("scheduler: audit task run %s: %v\n", id, err))
+	}
+}
+
 func invokeTask(ctx context.Context, fn TaskFunc) (err error) {
 	defer func() {
 		if value := recover(); value != nil {
@@ -460,11 +514,12 @@ func invokeTask(ctx context.Context, fn TaskFunc) (err error) {
 
 func (s *Scheduler) RunNow(ctx context.Context, id string) error {
 	s.mu.Lock()
-	task := s.tasks[id]
-	if task == nil {
+	registered := s.tasks[id]
+	if registered == nil {
 		s.mu.Unlock()
 		return fmt.Errorf("scheduler: unknown task %q", id)
 	}
+	task := *registered
 	if s.stopping {
 		s.mu.Unlock()
 		return fmt.Errorf("scheduler: stopping")
@@ -506,7 +561,7 @@ func (s *Scheduler) RunNow(ctx context.Context, id string) error {
 		return err
 	}
 
-	err := s.invokeWithRetry(runCtx, task)
+	err := s.invokeWithRetry(runCtx, &task)
 	finished := time.Now()
 	s.mu.Lock()
 	interrupted := run.interrupted
@@ -514,6 +569,7 @@ func (s *Scheduler) RunNow(ctx context.Context, id string) error {
 	s.mu.Unlock()
 	if interrupted {
 		_ = db.MarkSchedulerTaskInterrupted(context.Background(), s.sqlDB, id)
+		s.auditTaskRun(id, task.Name, "interrupted", time.Since(run.startedAt))
 		s.mu.Lock()
 		delete(s.running, id)
 		s.mu.Unlock()
@@ -528,6 +584,7 @@ func (s *Scheduler) RunNow(ctx context.Context, id string) error {
 		nextRun = &next
 	}
 	recordErr := db.RecordSchedulerRun(context.Background(), s.sqlDB, id, run.startedAt, finished, nextRun, status, errMsg)
+	s.auditTaskRun(id, task.Name, status, finished.Sub(run.startedAt))
 	if !schedulerDatabaseOffline(s.sqlDB) {
 		_ = db.ReleaseSchedulerTaskLock(context.Background(), s.sqlDB, id, holder)
 	}
@@ -575,19 +632,87 @@ func schedulerLease(timeout time.Duration) time.Duration {
 
 func (s *Scheduler) SetEnabled(ctx context.Context, id string, enabled bool) error {
 	s.mu.Lock()
-	_, ok := s.tasks[id]
-	s.mu.Unlock()
+	defer s.mu.Unlock()
+	task, ok := s.tasks[id]
 	if !ok {
 		return fmt.Errorf("scheduler: unknown task %q", id)
 	}
-	return db.SetSchedulerTaskEnabled(ctx, s.sqlDB, id, enabled)
+	if !enabled && !task.CanDisable {
+		return fmt.Errorf("scheduler: task %q cannot be disabled", id)
+	}
+	if err := db.SetSchedulerTaskEnabled(ctx, s.sqlDB, id, enabled); err != nil {
+		return err
+	}
+	task.Enabled = enabled
+	return nil
+}
+
+// ReloadConfig applies task schedules and enabled values from server.yml or
+// the winning server.d drop-in, then persists the effective settings.
+func (s *Scheduler) ReloadConfig(ctx context.Context, schedulerConfig config.Scheduler) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stopping {
+		return errors.New("scheduler: cannot reload configuration while stopping")
+	}
+	now := time.Now().In(s.location)
+	for id, task := range s.tasks {
+		setting, ok := schedulerConfig.Tasks[id]
+		if !ok {
+			continue
+		}
+		schedule := strings.TrimSpace(setting.Schedule)
+		if schedule == "" {
+			schedule = task.Schedule
+		}
+		if _, err := parseSchedule(schedule); err != nil {
+			return fmt.Errorf("scheduler: invalid schedule for %s: %w", id, err)
+		}
+		enabled := setting.Enabled || !task.CanDisable
+		if !schedulerDatabaseOffline(s.sqlDB) {
+			if err := db.UpdateSchedulerTaskConfig(ctx, s.sqlDB, id, schedule, enabled); err != nil {
+				return fmt.Errorf("scheduler: persist config for %s: %w", id, err)
+			}
+		}
+		task.Schedule = schedule
+		task.Enabled = enabled
+		s.nextRuns[id] = nextScheduled(schedule, now, s.locationFor(id))
+		if !schedulerDatabaseOffline(s.sqlDB) {
+			if _, err := s.sqlDB.ExecContext(ctx, `UPDATE scheduler_tasks SET next_run = ? WHERE id = ?`, s.nextRuns[id].Unix(), id); err != nil {
+				return fmt.Errorf("scheduler: persist next run for %s: %w", id, err)
+			}
+		}
+	}
+	return nil
 }
 
 func (s *Scheduler) List(ctx context.Context) ([]db.SchedulerTask, error) {
-	return db.ListSchedulerTasks(ctx, s.sqlDB)
+	tasks, err := db.ListSchedulerTasks(ctx, s.sqlDB)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	registered := make(map[string]bool, len(s.tasks))
+	for id := range s.tasks {
+		registered[id] = true
+	}
+	current := tasks[:0]
+	for _, task := range tasks {
+		if registered[task.ID] {
+			current = append(current, task)
+		}
+	}
+	return current, nil
 }
 
 func (s *Scheduler) Show(ctx context.Context, id string) (*db.SchedulerTask, error) {
+	s.mu.Lock()
+	_, registered := s.tasks[id]
+	s.mu.Unlock()
+	if !registered {
+		return nil, db.ErrNotFound
+	}
 	return db.GetSchedulerTask(ctx, s.sqlDB, id)
 }
 
@@ -691,12 +816,61 @@ func nextScheduled(expression string, from time.Time, loc *time.Location) time.T
 	}
 	candidate := from.Truncate(time.Minute).Add(time.Minute)
 	limit := candidate.AddDate(5, 0, 0)
+	previous := from.In(loc)
 	for candidate.Before(limit) {
 		local := candidate.In(loc)
-		if spec.fields[0][local.Minute()] && spec.fields[1][local.Hour()] && spec.fields[2][local.Day()] && spec.fields[3][int(local.Month())] && spec.fields[4][int(local.Weekday())] {
+		if sameLocalDate(previous, local) && localClockMinute(local) <= localClockMinute(previous) {
+			_, previousOffset := previous.Zone()
+			_, localOffset := local.Zone()
+			if localOffset < previousOffset {
+				candidate = candidate.Add(time.Minute)
+				continue
+			}
+		}
+		if sameLocalDate(previous, local) && localClockMinute(local)-localClockMinute(previous) > 1 && cronHasMissingWallMinute(spec, previous, local) {
 			return candidate
 		}
+		if cronMatches(spec, local) && !repeatedLocalMinute(candidate, loc) {
+			return candidate
+		}
+		previous = local
 		candidate = candidate.Add(time.Minute)
 	}
 	return from.Add(24 * time.Hour)
+}
+
+func cronMatches(spec scheduleSpec, local time.Time) bool {
+	return spec.fields[0][local.Minute()] && spec.fields[1][local.Hour()] && spec.fields[2][local.Day()] && spec.fields[3][int(local.Month())] && spec.fields[4][int(local.Weekday())]
+}
+
+func sameLocalDate(a, b time.Time) bool {
+	return a.Year() == b.Year() && a.YearDay() == b.YearDay()
+}
+
+func localClockMinute(value time.Time) int {
+	return value.Hour()*60 + value.Minute()
+}
+
+func repeatedLocalMinute(candidate time.Time, loc *time.Location) bool {
+	local := candidate.In(loc)
+	for earlier := candidate.Add(-time.Minute); sameLocalDate(earlier.In(loc), local); earlier = earlier.Add(-time.Minute) {
+		previous := earlier.In(loc)
+		if previous.Hour() == local.Hour() && previous.Minute() == local.Minute() {
+			return true
+		}
+	}
+	return false
+}
+
+func cronHasMissingWallMinute(spec scheduleSpec, before, after time.Time) bool {
+	start := localClockMinute(before) + 1
+	end := localClockMinute(after)
+	for minute := start; minute < end; minute++ {
+		if spec.fields[0][minute%60] && spec.fields[1][minute/60] &&
+			spec.fields[2][before.Day()] && spec.fields[3][int(before.Month())] &&
+			spec.fields[4][int(before.Weekday())] {
+			return true
+		}
+	}
+	return false
 }

@@ -1,12 +1,15 @@
 {{define "content"}}{{$lang := .Base.Lang}}
+<article>
+<nav class="breadcrumb" aria-label="{{t $lang "common.breadcrumb"}}"><a class="breadcrumb-link" href="{{path "/server/security"}}">← {{t $lang "security.title"}}</a></nav>
 <header class="page-header"><h1 class="page-title">{{t $lang "security_report.title"}}</h1><p class="page-lead">{{.Base.Description}}</p></header>
 
 {{if .Submitted}}
+<section class="section-card" aria-labelledby="security-report-status"><h2 class="section-card-title" id="security-report-status">{{t $lang "security_report.status_heading"}}</h2>
 <p class="alert alert-success" role="status">{{t $lang "security_report.received"}}</p>
 {{if .AcknowledgmentSent}}<p>{{t $lang "security_report.acknowledgment_sent"}}</p>{{end}}
 <p><strong>{{t $lang "security_report.tracking_id"}}</strong> <code>{{.TrackingID}}</code></p>
 <p>{{t $lang "security_report.encrypted_before"}}
-<a href="{{path "/server/security/policy"}}">{{t $lang "security_report.policy_link"}}</a>.</p>
+<a href="{{path "/server/security/policy"}}">{{t $lang "security_report.policy_link"}}</a>.</p></section>
 {{else if .Review}}
 <section class="section-card" aria-labelledby="security-review-title">
 <h2 class="section-card-title" id="security-review-title">{{t $lang "contact.review_title"}}</h2>
@@ -24,14 +27,15 @@
 </form>
 <form method="POST" action="{{path "/server/contact"}}"><input type="hidden" name="step" value="edit"><input type="hidden" name="csrf_token" value="{{.Base.CSRFToken}}"><input type="hidden" name="form_token" value="{{.FormToken}}"><input type="hidden" name="website" value="">{{range $key, $values := .ReviewValues}}<input type="hidden" name="{{$key}}" value="{{index $values 0}}">{{end}}<button type="submit" class="btn">{{t $lang "contact.review_edit"}}</button></form>
 {{else}}
+<section class="section-card" aria-labelledby="security-report-form-title"><h2 class="section-card-title" id="security-report-form-title">{{t $lang "security_report.form_heading"}}</h2>
 <p>{{t $lang "security_report.form_intro_before"}}
 <a href="{{path "/.well-known/security.txt"}}">{{t $lang "security_report.security_txt_link"}}</a>,
 {{t $lang "security_report.form_intro_after"}}</p>
 
-<form method="POST" action="{{path "/server/contact"}}" class="contact-form" novalidate>
+<form method="POST" action="{{path "/server/contact"}}" class="contact-form">
 <input type="hidden" name="csrf_token" value="{{.Base.CSRFToken}}">
 <input type="hidden" name="form_token" value="{{.FormToken}}">
-<div class="contact-honeypot" aria-hidden="true">
+<div class="visually-hidden contact-honeypot" aria-hidden="true">
 <label for="security-website">{{t $lang "contact.honeypot_label"}}</label><input type="text" id="security-website" name="website" maxlength="200" tabindex="-1" autocomplete="off">
 </div>
 <input type="hidden" name="security_id" value="{{.SecurityID}}">
@@ -127,7 +131,7 @@
 </div>
 
 <button type="submit" class="btn btn-primary">{{t $lang "security_report.submit"}}</button>
-</form>
+</form></section>
 {{end}}
 </article>
 {{end}}

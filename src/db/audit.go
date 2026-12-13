@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 )
 
 // AuditMirrorEntry is the database projection of one authoritative audit
@@ -28,6 +29,8 @@ func InsertAuditMirror(ctx context.Context, sqlDB Handle, entry AuditMirrorEntry
 	if sqlDB == nil {
 		return errors.New("db: audit mirror requires a database")
 	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
 	if entry.AuditID == "" || entry.Timestamp <= 0 || entry.Level == "" || entry.Category == "" || entry.Action == "" {
 		return errors.New("db: audit mirror entry is missing required fields")
 	}

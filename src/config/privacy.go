@@ -45,14 +45,18 @@ func validatePrivacy(cfg *Config) []string {
 	checkText("server.privacy.consent.buttons.accept", &p.Consent.Buttons.Accept, defaults.Consent.Buttons.Accept, 40)
 	checkText("server.privacy.consent.buttons.decline", &p.Consent.Buttons.Decline, defaults.Consent.Buttons.Decline, 40)
 	checkText("server.privacy.consent.preferences_text", &p.Consent.PreferencesText, defaults.Consent.PreferencesText, 40)
-	checkText("server.privacy.consent.policy.text", &p.Consent.Policy.Text, defaults.Consent.Policy.Text, 80)
-	if p.Consent.Policy.Version != "" && !privacyVersionPattern.MatchString(p.Consent.Policy.Version) {
-		warnings = append(warnings, "invalid server.privacy.consent.policy.version, using default")
-		p.Consent.Policy.Version = defaults.Consent.Policy.Version
+	checkText("server.privacy.consent.policy_text", &p.Consent.PolicyText, defaults.Consent.PolicyText, 80)
+	if !p.Consent.ShowUntilAcknowledged {
+		warnings = append(warnings, "invalid server.privacy.consent.show_until_acknowledged, using default true")
+		p.Consent.ShowUntilAcknowledged = true
 	}
-	if !validPrivacyPolicyURL(p.Consent.Policy.URL) {
-		warnings = append(warnings, "invalid server.privacy.consent.policy.url, using default")
-		p.Consent.Policy.URL = defaults.Consent.Policy.URL
+	if p.Consent.PolicyVersion != "" && !privacyVersionPattern.MatchString(p.Consent.PolicyVersion) {
+		warnings = append(warnings, "invalid server.privacy.consent.policy_version, using default")
+		p.Consent.PolicyVersion = defaults.Consent.PolicyVersion
+	}
+	if !validPrivacyPolicyURL(p.Consent.PolicyURL) {
+		warnings = append(warnings, "invalid server.privacy.consent.policy_url, using default")
+		p.Consent.PolicyURL = defaults.Consent.PolicyURL
 	}
 	if !p.Cookies.Essential.Enabled {
 		warnings = append(warnings, "invalid server.privacy.cookies.essential.enabled, using default true")

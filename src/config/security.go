@@ -35,9 +35,8 @@ type Security struct {
 	// BlockedIPs are permanent, config-file-only blocks. Temporary blocks
 	// are created at runtime by abuse detection and are never persisted
 	// here, per AI.md PART 11 "IP Block Management" -> "Block Types".
-	BlockedIPs     []BlockedIPEntry `yaml:"blocked_ips"`
-	Blocklists     Blocklists       `yaml:"blocklists"`
-	AbuseDetection AbuseDetection   `yaml:"abuse_detection"`
+	BlockedIPs []BlockedIPEntry `yaml:"blocked_ips"`
+	Blocklists Blocklists       `yaml:"blocklists"`
 }
 
 // Blocklists configures remote IP and domain threat feeds, per AI.md PART 7
@@ -77,26 +76,6 @@ type AllowlistEntry struct {
 type BlockedIPEntry struct {
 	CIDR        string `yaml:"cidr" json:"cidr"`
 	Description string `yaml:"description,omitempty" json:"description,omitempty"`
-}
-
-// AbuseDetection holds `server.security.abuse_detection`, per AI.md
-// PART 11 "Abuse Detection" -> "Detection Configuration".
-type AbuseDetection struct {
-	Enabled      bool         `yaml:"enabled"`
-	RequestFlood RequestFlood `yaml:"request_flood"`
-	// AutoBlockIP adds a temporary block when a flood is detected.
-	AutoBlockIP bool `yaml:"auto_block_ip"`
-	// AutoAlert writes the detection to the audit log so the configured
-	// alert transports can pick it up.
-	AutoAlert bool `yaml:"auto_alert"`
-}
-
-// RequestFlood configures flood detection: Multiplier x the applicable
-// rate-limit allowance within one window triggers a block for
-// BlockDuration.
-type RequestFlood struct {
-	Multiplier    int    `yaml:"multiplier"`
-	BlockDuration string `yaml:"block_duration"`
 }
 
 // HSTS holds `web.hsts`, per AI.md PART 11 "Security Header Config".
@@ -424,24 +403,14 @@ func PermissionsPolicyKeys(policy map[string]string) []string {
 	return append(out, extra...)
 }
 
-// DefaultSecurity returns the `server.security` defaults. Abuse detection
-// is on with the spec's 10x multiplier and 1h block; the allowlist and the
-// permanent blocklist start empty.
+// DefaultSecurity returns the `server.security` defaults. The allowlist and
+// permanent blocklist start empty; abuse detection uses fixed code values.
 func DefaultSecurity() Security {
 	return Security{
 		Allowlist:  []AllowlistEntry{},
 		BlockedIPs: []BlockedIPEntry{},
 		Blocklists: Blocklists{Enabled: true, ExtraSources: []BlocklistSource{}},
 		Reports:    SecurityReports{RetentionDays: 365},
-		AbuseDetection: AbuseDetection{
-			Enabled: true,
-			RequestFlood: RequestFlood{
-				Multiplier:    10,
-				BlockDuration: "1h",
-			},
-			AutoBlockIP: true,
-			AutoAlert:   true,
-		},
 	}
 }
 

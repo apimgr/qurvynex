@@ -1,18 +1,18 @@
 {{define "content"}}{{$lang := .Base.Lang}}
 <header class="page-header"><h1 class="page-title">{{tf $lang "stats.title_named" "code" .Stats.ShortCode}}</h1><p class="page-lead">{{t $lang "stats.total_clicks"}}</p></header>
 
-<div class="info-list">
+<section class="section-card" aria-labelledby="stats-summary"><h2 class="section-card-title" id="stats-summary">{{t $lang "stats.total_clicks"}}</h2><div class="info-list">
 <div class="info-row"><span class="info-label">{{t $lang "stats.destination"}}</span><span class="info-value"><a href="{{.DestinationURL}}" rel="nofollow noopener noreferrer">{{.DestinationURL}}</a></span></div>
-<div class="info-row"><span class="info-label">{{t $lang "stats.total_clicks"}}</span><span class="info-value">{{.Stats.TotalClicks}}</span></div>
-</div>
+<div class="info-row"><span class="info-label">{{t $lang "stats.total_clicks"}}</span><span class="info-value">{{formatInt $lang .Stats.TotalClicks}}</span></div>
+</div></section>
 
 <section class="section-card" aria-labelledby="stats-by-day"><h2 class="section-card-title" id="stats-by-day">{{t $lang "stats.clicks_by_day"}}</h2>
 {{if .Stats.TimeSeries}}
 <div class="table-wrapper" role="region" tabindex="0" aria-labelledby="stats-by-day">
 <table class="table-wrapper-table data-table">
-<thead><tr><th>{{t $lang "stats.column_date"}}</th><th>{{t $lang "stats.column_clicks"}}</th></tr></thead>
+<thead><tr><th scope="col">{{t $lang "stats.column_date"}}</th><th scope="col">{{t $lang "stats.column_clicks"}}</th></tr></thead>
 <tbody>
-{{range .Stats.TimeSeries}}<tr><td>{{.Date}}</td><td>{{.Count}}</td></tr>{{end}}
+{{range .Stats.TimeSeries}}<tr><th scope="row">{{.Date}}</th><td>{{formatInt $lang .Count}}</td></tr>{{end}}
 </tbody>
 </table>
 </div>
@@ -23,9 +23,9 @@
 {{if .Stats.Referrers}}
 <div class="table-wrapper" role="region" tabindex="0" aria-labelledby="stats-referrers">
 <table class="table-wrapper-table data-table">
-<thead><tr><th>{{t $lang "stats.column_referrer"}}</th><th>{{t $lang "stats.column_clicks"}}</th></tr></thead>
+<thead><tr><th scope="col">{{t $lang "stats.column_referrer"}}</th><th scope="col">{{t $lang "stats.column_clicks"}}</th></tr></thead>
 <tbody>
-{{range $ref, $count := .Stats.Referrers}}<tr><td class="long-string">{{$ref}}</td><td>{{$count}}</td></tr>{{end}}
+{{range $ref, $count := .Stats.Referrers}}<tr><th scope="row" class="long-string">{{$ref}}</th><td>{{formatInt $lang $count}}</td></tr>{{end}}
 </tbody>
 </table>
 </div>
@@ -36,11 +36,11 @@
 {{if .Stats.Recent}}
 <div class="table-wrapper" role="region" tabindex="0" aria-labelledby="stats-recent">
 <table class="table-wrapper-table data-table">
-<thead><tr><th>{{t $lang "stats.column_time"}}</th><th>{{t $lang "stats.column_location"}}</th><th>{{t $lang "stats.column_referrer"}}</th></tr></thead>
+<thead><tr><th scope="col">{{t $lang "stats.column_time"}}</th><th scope="col">{{t $lang "stats.column_location"}}</th><th scope="col">{{t $lang "stats.column_referrer"}}</th></tr></thead>
 <tbody>
 {{range .Stats.Recent}}
 <tr>
-<td>{{.Timestamp}}</td>
+<th scope="row">{{.Timestamp}}</th>
 <td>{{if .Country}}{{.Country}}{{if .Region}}, {{.Region}}{{end}}{{else}}{{t $lang "stats.unknown"}}{{end}}</td>
 <td class="long-string">{{if .Referrer}}{{.Referrer}}{{else}}{{t $lang "stats.direct"}}{{end}}</td>
 </tr>

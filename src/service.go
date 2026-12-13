@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"strings"
 
 	"github.com/apimgr/shortner/src/common/pidfile"
 	"github.com/apimgr/shortner/src/paths"
@@ -174,7 +175,12 @@ func ensureServicePrivilege(binaryName string, userLevel bool) (bool, int) {
 			fmt.Fprintln(os.Stderr, cliT("cli.service.runas_declined"))
 			return false, 1
 		}
-		if err := svcmgr.ExecElevatedWithRunas(os.Args[1:]); err != nil {
+		account, err := promptLine(cliT("cli.prompt.windows_runas_account"))
+		if err != nil || strings.TrimSpace(account) == "" {
+			fmt.Fprintln(os.Stderr, cliT("cli.service.runas_declined"))
+			return false, 1
+		}
+		if err := svcmgr.ExecElevatedWithRunas(os.Args[1:], account); err != nil {
 			fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 			return false, 1
 		}

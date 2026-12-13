@@ -12,10 +12,15 @@
     : specificationURL.pathname.replace(/\/api\/swagger\/?$/, "");
 
   const addLabel = (form, text, control) => {
+    const group = document.createElement("div");
+    group.className = "form-group";
     const label = document.createElement("label");
+    label.className = "form-group-label";
     label.textContent = text;
     label.htmlFor = control.id;
-    form.append(label, control);
+    control.className = "input";
+    group.append(label, control);
+    form.append(group);
   };
 
   const parameterInput = (operationId, parameter, index, apiVersion) => {
@@ -43,22 +48,26 @@
 
   const renderOperation = (path, method, operation, apiVersion) => {
     const details = document.createElement("details");
-    details.className = `api-operation api-operation-${method}`;
+    details.className = "section-card";
     const summary = document.createElement("summary");
-    summary.textContent = `${method.toUpperCase()} ${path} — ${operation.summary || operation.operationId}`;
+    summary.className = "section-card-title";
+    summary.setAttribute("role", "heading");
+    summary.setAttribute("aria-level", "3");
+    const description = operation.summary || "";
+    summary.textContent = `${method.toUpperCase()} ${path}${description ? ` — ${description}` : ""}`;
     details.append(summary);
 
     const form = document.createElement("form");
-    form.className = "api-operation-form";
+    form.className = "stack";
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      const result = details.querySelector(".api-operation-result");
-      const resultStatus = details.querySelector(".api-operation-status");
+      const result = details.querySelector(".code-block");
+      const resultStatus = details.querySelector(".status");
       resultStatus.textContent = root.dataset.statusSending;
       try {
         let requestPath = path.replace(/\{([^}]+)\}/g, (_, name) => {
           const field = form.elements.namedItem(`path:${name}`);
-          if (!field || !field.value.trim()) throw new Error(`Enter a value for ${name}.`);
+          if (!field || !field.value.trim()) throw new Error(root.dataset.statusRequired);
           return encodeURIComponent(field.value.trim());
         });
         const target = new URL(`${applicationPrefix}/${requestPath.replace(/^\/+/, "")}`, window.location.origin);
@@ -83,7 +92,7 @@
         const disposition = response.headers.get("content-disposition") || "";
         if (contentType.toLowerCase().includes("application/octet-stream") || /attachment/i.test(disposition)) {
           if (method.toUpperCase() === "HEAD") {
-            result.textContent = [...response.headers.entries()].map(([name, value]) => `${name}: ${value}`).join("\n") || "No response body (HEAD).";
+            result.textContent = [...response.headers.entries()].map(([name, value]) => `${name}: ${value}`).join("\n") || root.dataset.labelNoBody;
             resultStatus.textContent = root.dataset.statusMetadata.replace("{status}", `${response.status} ${response.statusText}`);
             return;
           }
@@ -92,6 +101,7 @@
           download.href = objectURL;
           download.download = attachmentFilename(disposition);
           download.textContent = root.dataset.labelDownload.replace("{filename}", download.download);
+          download.className = "btn btn-secondary";
           result.replaceChildren(download);
           resultStatus.textContent = root.dataset.statusBinary.replace("{status}", `${response.status} ${response.statusText}`);
           window.setTimeout(() => URL.revokeObjectURL(objectURL), 60_000);
@@ -106,8 +116,8 @@
         }
         result.textContent = display;
         resultStatus.textContent = root.dataset.statusHttp.replace("{status}", `${response.status} ${response.statusText}`);
-      } catch (error) {
-        resultStatus.textContent = error.message || root.dataset.statusFailed;
+      } catch {
+        resultStatus.textContent = root.dataset.statusFailed;
       }
     });
 
@@ -126,7 +136,8 @@
       if (parameter.description) {
         const description = document.createElement("p");
         description.textContent = parameter.description;
-        form.append(description);
+        description.className = "form-group-help";
+        input.closest(".form-group")?.append(description);
       }
     }
 
@@ -143,14 +154,18 @@
 
     const submit = document.createElement("button");
     submit.type = "submit";
+    submit.className = "btn btn-primary";
     submit.textContent = root.dataset.labelTry;
-    form.append(submit);
+    const actions = document.createElement("div");
+    actions.className = "form-actions";
+    actions.append(submit);
+    form.append(actions);
     const resultStatus = document.createElement("p");
-    resultStatus.className = "api-operation-status";
+    resultStatus.className = "status status-info";
     resultStatus.setAttribute("role", "status");
     resultStatus.setAttribute("aria-live", "polite");
     const result = document.createElement("pre");
-    result.className = "api-operation-result";
+    result.className = "code-block";
     result.tabIndex = 0;
     result.setAttribute("aria-label", `${operation.operationId} ${root.dataset.labelResponse}`);
     details.append(form, resultStatus, result);
@@ -165,7 +180,7 @@
     .then((documentData) => {
       output.textContent = JSON.stringify(documentData, null, 2);
       const rendered = document.createElement("div");
-      rendered.className = "openapi-interactive-operations";
+      rendered.className = "stack";
       for (const [path, methods] of Object.entries(documentData.paths || {}).sort(([a], [b]) => a.localeCompare(b))) {
         for (const [method, operation] of Object.entries(methods).sort(([a], [b]) => a.localeCompare(b))) {
           rendered.append(renderOperation(path, method, operation, root.dataset.apiVersion || "v1"));

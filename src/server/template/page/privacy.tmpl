@@ -1,9 +1,8 @@
 {{define "content"}}{{$lang := .Base.Lang}}
 <article>
 <header class="page-header"><h1 class="page-title">{{t $lang "privacy.title"}}</h1><p class="page-lead">{{.Base.Description}}</p></header>
-<p>{{t $lang "privacy.last_updated"}}: {{.Base.BuildDateTime}}</p>
-
 <section class="section-card" id="summary" aria-labelledby="privacy-summary-title"><h2 class="section-card-title" id="privacy-summary-title">{{t $lang "privacy.summary"}}</h2>
+<p>{{t $lang "privacy.last_updated"}}: {{.Base.BuildDateTime}}</p>
 <ul><li>{{if .StoredOnServer}}{{t $lang "privacy.all_data_stored"}}{{else}}{{t $lang "privacy.third_party_services"}}{{end}}</li>
 {{if .Sold}}<li>{{t $lang "privacy.data_sale_body"}} <a href="#ccpa-opt-out">{{t $lang "privacy.right_cookie_control"}}</a></li>{{else}}<li>{{t $lang "privacy.never_sell"}}</li>{{end}}
 <li>{{t $lang "privacy.you_control"}}</li></ul></section>

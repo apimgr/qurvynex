@@ -28,13 +28,14 @@ const monitorInterval = 30 * time.Second
 // one on a host with no tor binary: it reports an empty address and hands
 // out direct HTTP clients.
 type Manager struct {
-	mu       sync.Mutex
-	service  *Service
-	starting bool
-	config   config.Tor
-	dirs     Dirs
-	ctx      context.Context
-	cancel   context.CancelFunc
+	mu          sync.Mutex
+	monitorOnce sync.Once
+	service     *Service
+	starting    bool
+	config      config.Tor
+	dirs        Dirs
+	ctx         context.Context
+	cancel      context.CancelFunc
 	// serve is called with each newly started service so the HTTP server
 	// can begin serving its backend listener. A restart produces a new
 	// listener on a new port, so this fires on every successful start,
@@ -178,8 +179,20 @@ func (m *Manager) log(format string, args ...any) {
 // tor binary is reported through the returned error but leaves the manager
 // perfectly usable — the caller treats it as INFO and continues.
 func (m *Manager) Start() error {
+	if m == nil {
+		return nil
+	}
+	m.monitorOnce.Do(func() { go m.monitor() })
+	m.mu.Lock()
+	enabled := m.config.Enabled
+	if !enabled {
+		m.lastErr = nil
+	}
+	m.mu.Unlock()
+	if !enabled {
+		return nil
+	}
 	err := m.startUnlocked()
-	go m.monitor()
 	return err
 }
 
@@ -187,6 +200,11 @@ func (m *Manager) Start() error {
 // startup. Health requests must keep answering while Tor bootstraps.
 func (m *Manager) startUnlocked() error {
 	m.mu.Lock()
+	if !m.config.Enabled {
+		m.lastErr = nil
+		m.mu.Unlock()
+		return nil
+	}
 	if m.starting {
 		m.mu.Unlock()
 		return nil
@@ -215,6 +233,10 @@ func (m *Manager) startUnlocked() error {
 // startLocked is used by serialized operator lifecycle commands. Initial
 // startup uses startUnlocked so public health requests remain responsive.
 func (m *Manager) startLocked() error {
+	if !m.config.Enabled {
+		m.lastErr = nil
+		return nil
+	}
 	service, err := Start(m.ctx, m.config, m.dirs)
 	if err != nil {
 		m.lastErr = err
@@ -235,6 +257,9 @@ func (m *Manager) stopLocked() {
 	if m.service != nil {
 		_ = m.service.Close()
 		m.service = nil
+		if m.serve != nil {
+			m.serve(nil)
+		}
 	}
 }
 
@@ -244,6 +269,9 @@ func (m *Manager) stopLocked() {
 func (m *Manager) Restart() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if !m.config.Enabled {
+		return ErrDisabled
+	}
 	m.stopLocked()
 	return m.startLocked()
 }
@@ -256,6 +284,10 @@ func (m *Manager) UpdateConfig(cfg config.Tor) error {
 	defer m.mu.Unlock()
 	m.config = cfg
 	m.stopLocked()
+	if !cfg.Enabled {
+		m.lastErr = nil
+		return nil
+	}
 	return m.startLocked()
 }
 
@@ -265,6 +297,9 @@ func (m *Manager) UpdateConfig(cfg config.Tor) error {
 func (m *Manager) RegenerateAddress() (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if !m.config.Enabled {
+		return "", ErrDisabled
+	}
 	m.stopLocked()
 	if err := os.RemoveAll(m.dirs.SitePath()); err != nil {
 		return "", err
@@ -281,6 +316,9 @@ func (m *Manager) RegenerateAddress() (string, error) {
 func (m *Manager) ApplyKeys(secretKey []byte) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if !m.config.Enabled {
+		return "", ErrDisabled
+	}
 	m.stopLocked()
 
 	site := m.dirs.SitePath()
@@ -312,18 +350,14 @@ func (m *Manager) OnionAddress() string {
 	return m.service.OnionAddress()
 }
 
-// Enabled reports whether the hidden service is switched on. AI.md
-// PART 31.1 gives Tor no opt-out toggle: it is enabled whenever a usable
-// tor binary was found, so this answers "is a binary available", not "did
-// the operator ask for it".
+// Enabled reports whether the operator enabled the hidden service.
 func (m *Manager) Enabled() bool {
 	if m == nil {
 		return false
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	binary, err := ResolveBinary(m.config)
-	return err == nil && binary != ""
+	return m.config.Enabled
 }
 
 // Running reports whether a hidden service is currently published.
@@ -348,16 +382,24 @@ func (m *Manager) Starting() bool {
 
 // State returns the operator-facing lifecycle state without exposing errors.
 func (m *Manager) State() string {
-	if m == nil || !m.Enabled() {
+	if m == nil {
 		return "no_provider"
 	}
 	m.mu.Lock()
+	config := m.config
+	if !config.Enabled {
+		m.mu.Unlock()
+		return "disabled"
+	}
 	defer m.mu.Unlock()
 	if m.starting {
 		return "starting"
 	}
 	if m.service != nil {
 		return "running"
+	}
+	if _, err := ResolveBinary(config); err != nil {
+		return "no_provider"
 	}
 	if m.lastErr != nil {
 		return "error"
@@ -419,6 +461,9 @@ func (m *Manager) Version() string {
 	m.mu.Lock()
 	cfg := m.config
 	m.mu.Unlock()
+	if !cfg.Enabled {
+		return ""
+	}
 	binary, err := ResolveBinary(cfg)
 	if err != nil {
 		return ""
@@ -505,6 +550,10 @@ func (m *Manager) monitor() {
 			return
 		case <-ticker.C:
 			m.mu.Lock()
+			if !m.config.Enabled {
+				m.mu.Unlock()
+				continue
+			}
 			service := m.service
 			if service == nil {
 				m.mu.Unlock()

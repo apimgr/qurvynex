@@ -101,6 +101,33 @@ func TestAuditLoggerRotationKeepsChainAnchor(t *testing.T) {
 	}
 }
 
+func TestAuditLoggerUsesConfiguredFilenameForAnchor(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "security-audit.jsonl")
+	audit, err := NewAuditLogger(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := audit.Write(Entry{Event: "first", Category: "server", Severity: SeverityInfo, Result: ResultSuccess}); err != nil {
+		t.Fatal(err)
+	}
+	if err := audit.SetRotationPolicy("daily", "none", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := audit.RotateIfDue(time.Now().Add(48 * time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := audit.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "security-audit.anchor")); err != nil {
+		t.Fatalf("configured audit anchor missing: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "audit.anchor")); !os.IsNotExist(err) {
+		t.Fatalf("default anchor unexpectedly used for custom file: err=%v", err)
+	}
+}
+
 func TestAuditLoggerContinuesChainAfterRestart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "audit.log")
 	for i := 0; i < 2; i++ {

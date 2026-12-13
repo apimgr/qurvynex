@@ -32,7 +32,7 @@ input, button, textarea, select {
 }
 
 @layer tokens {
-:root, html.theme-dark {
+:root, html.theme-dark, [data-theme="dark"] {
   --color-bg: #282a36;
   --color-bg-secondary: #21222c;
   --color-bg-card: #2b2d3a;
@@ -143,10 +143,14 @@ input, button, textarea, select {
   --tap-target: 2.75rem;
   --measure: 72ch;
   --container-sm: 40rem;
+  --container-xs: 28rem;
   --container-md: 56rem;
   --container-lg: 72rem;
   --container-xl: 87.5rem;
   --drawer-width: 17.5rem;
+  --container-aside: 20rem;
+  --container-aside-xl: 24rem;
+  --size-field-short: 10rem;
   --print-bg: #ffffff;
   --print-text: #000000;
   --size-sm: 2rem;
@@ -162,7 +166,7 @@ input, button, textarea, select {
   color-scheme: dark;
 }
 
-html.theme-light {
+html.theme-light, [data-theme="light"] {
   --color-bg: #ffffff;
   --color-bg-secondary: #f6f8fa;
   --color-bg-card: #ffffff;
@@ -302,7 +306,8 @@ svg:not([width]):not([height]) { width: var(--icon-md); height: var(--icon-md); 
 }
 
 
-.visually-hidden {
+.visually-hidden,
+.contact-honeypot {
   position: absolute;
   width: 1px;
   height: 1px;

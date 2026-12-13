@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -8,11 +9,13 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/apimgr/shortner/src/common/pidfile"
 	"github.com/apimgr/shortner/src/common/version"
+	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/shortner/src/db"
 	"github.com/apimgr/shortner/src/paths"
-	"github.com/apimgr/shortner/src/updater"
 )
 
 // statusPaths builds a Paths whose PID file and data dir live in a temp
@@ -210,7 +213,7 @@ func TestStatusHealthEndpointRejectsNonLocalAddress(t *testing.T) {
 
 func TestStatusHealthEndpointUsesHTTPSForSingleTLSPort(t *testing.T) {
 	configPath := filepath.Join(t.TempDir(), "server.yml")
-	if err := os.WriteFile(configPath, []byte("server:\n  address: 127.0.0.1\n  port: 8443\n  ssl:\n    enabled: true\n"), 0o600); err != nil {
+	if err := os.WriteFile(configPath, []byte("server:\n  address: 127.0.0.1\n  port: 8443\nssl:\n  enabled: true\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	endpoint, err := statusHealthEndpoint(paths.Paths{ConfigFile: configPath}, "", "")
@@ -224,31 +227,41 @@ func TestStatusHealthEndpointUsesHTTPSForSingleTLSPort(t *testing.T) {
 
 func TestPrintPendingUpdate(t *testing.T) {
 	p := statusPaths(t, filepath.Join(t.TempDir(), "shortner.pid"))
-
-	// Nothing cached: --status stays silent about updates.
-	out, _, _ := captureOutput(t, func() int { printPendingUpdate(p); return 0 })
-	if out != "" {
-		t.Errorf("output = %q, want silence when no update is pending", out)
+	p.DB = t.TempDir()
+	p.ConfigFile = filepath.Join(p.DB, "server.yml")
+	dbPath := filepath.Join(p.DB, "server.db")
+	if err := config.Save(p.ConfigFile, config.Default(dbPath)); err != nil {
+		t.Fatalf("save config: %v", err)
+	}
+	store, err := db.Open(dbPath, db.DefaultPool(), nil)
+	if err != nil {
+		t.Fatalf("open test database: %v", err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatalf("close test database: %v", err)
 	}
 
-	// A cached version equal to the running one is not pending either.
-	if err := updater.SaveState(updater.StatePath(p.Data), updater.State{
-		Branch:           "stable",
-		AvailableVersion: version.String(),
+	// No database check is reported as unknown without making a network call.
+	out, _, _ := captureOutput(t, func() int { printPendingUpdate(p); return 0 })
+	if !strings.Contains(out, "Update check: unknown") {
+		t.Errorf("output = %q, want the unknown update state", out)
+	}
+
+	// A successful current-version check is surfaced without a pending notice.
+	if err := db.SaveUpdateCheckState(context.Background(), storeForStatusTest(t, dbPath), db.UpdateCheckState{
+		Channel: "stable", CurrentVersion: version.String(), LatestVersion: version.String(), CheckedAt: time.Now().UTC(),
 	}); err != nil {
-		t.Fatalf("setup: %v", err)
+		t.Fatalf("save current update state: %v", err)
 	}
 	out, _, _ = captureOutput(t, func() int { printPendingUpdate(p); return 0 })
-	if out != "" {
-		t.Errorf("output = %q, want silence when the cached version is installed", out)
+	if strings.Contains(out, "Update available:") {
+		t.Errorf("output = %q, current version must not be pending", out)
 	}
 
-	// A genuinely newer cached version is surfaced to the operator.
-	if err := updater.SaveState(updater.StatePath(p.Data), updater.State{
-		Branch:           "beta",
-		AvailableVersion: "v99.0.0",
+	if err := db.SaveUpdateCheckState(context.Background(), storeForStatusTest(t, dbPath), db.UpdateCheckState{
+		Channel: "beta", CurrentVersion: version.String(), LatestVersion: "v99.0.0", Available: true, CheckedAt: time.Now().UTC(),
 	}); err != nil {
-		t.Fatalf("setup: %v", err)
+		t.Fatalf("save pending update state: %v", err)
 	}
 	out, _, _ = captureOutput(t, func() int { printPendingUpdate(p); return 0 })
 	if !strings.Contains(out, "Update available: ") || !strings.Contains(out, "v99.0.0") {
@@ -257,4 +270,18 @@ func TestPrintPendingUpdate(t *testing.T) {
 	if !strings.Contains(out, "channel beta") {
 		t.Errorf("output = %q, want the channel name", out)
 	}
+}
+
+func storeForStatusTest(t *testing.T, dbPath string) *db.Store {
+	t.Helper()
+	store, err := db.Open(dbPath, db.DefaultPool(), nil)
+	if err != nil {
+		t.Fatalf("open test database: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := store.Close(); err != nil {
+			t.Errorf("close test database: %v", err)
+		}
+	})
+	return store
 }

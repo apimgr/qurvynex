@@ -3,15 +3,16 @@
 <header class="page-header"><h1 class="page-title">{{t .Base.Lang "api_docs.swagger_title"}}</h1><p class="page-lead">{{t .Base.Lang "api_docs.openapi_json"}}: <a href="{{.Endpoint}}">{{.Endpoint}}</a></p></header>
 <noscript><section class="section-card" aria-labelledby="openapi-noscript-title"><h2 class="section-card-title" id="openapi-noscript-title">{{t .Base.Lang "api_docs.operation_js_note"}}</h2><p><a href="{{.Endpoint}}">{{t .Base.Lang "api_docs.openapi_json"}}</a></p></section></noscript>
 <section class="section-card" aria-labelledby="openapi-title">
-<label for="openapi-token">{{t .Base.Lang "api_docs.api_token"}}</label>
-<input id="openapi-token" type="password" autocomplete="off" spellcheck="false" aria-describedby="openapi-token-help">
-<p id="openapi-token-help">{{t .Base.Lang "api_docs.token_page_note"}}</p>
+<div class="form-group"><label class="form-group-label" for="openapi-token">{{t .Base.Lang "api_docs.api_token"}}</label>
+<input class="input" id="openapi-token" type="password" autocomplete="off" spellcheck="false" aria-describedby="openapi-token-help">
+<p class="form-group-help" id="openapi-token-help">{{t .Base.Lang "api_docs.token_page_note"}}</p></div>
 <div data-openapi-url="{{.Endpoint}}" data-api-version="{{.APIVersion}}"
   data-status-sending="{{t .Base.Lang "api_docs.sending_request"}}"
   data-status-metadata="{{t .Base.Lang "api_docs.response_metadata"}}"
   data-status-binary="{{t .Base.Lang "api_docs.binary_ready"}}"
   data-status-http="{{tf .Base.Lang "api_docs.http_status" "status" "{status}"}}"
   data-status-failed="{{t .Base.Lang "api_docs.request_failed"}}"
+  data-status-required="{{t .Base.Lang "errors.required"}}"
   data-status-loaded="{{t .Base.Lang "api_docs.document_loaded"}}"
   data-status-unavailable="{{t .Base.Lang "api_docs.document_unavailable"}}"
   data-status-load-failed="{{t .Base.Lang "api_docs.document_load_failed"}}"
@@ -19,12 +20,13 @@
   data-label-body="{{t .Base.Lang "api_docs.json_request_body"}}"
   data-label-try="{{t .Base.Lang "api_docs.try_operation"}}"
   data-label-required="{{t .Base.Lang "api_docs.required"}}"
-  data-label-response="{{t .Base.Lang "api_docs.response"}}">
+  data-label-response="{{t .Base.Lang "api_docs.response"}}"
+  data-label-no-body="{{t .Base.Lang "common.none"}}">
 <h2 class="section-card-title" id="openapi-title">{{t .Base.Lang "api_docs.generated_openapi"}}</h2>
 <p id="openapi-status" role="status" aria-live="polite">{{t .Base.Lang "api_docs.operation_js_note"}}</p>
 <div id="openapi-operations">
 <ul>
-{{range .Operations}}<li class="api-operation-summary"><code>{{.Method}} {{.Path}}</code> — {{.Summary}}</li>
+{{range .Operations}}<li><code>{{.Method}} {{.Path}}</code> — {{.Summary}}</li>
 {{end}}</ul>
 </div>
 <details>

@@ -17,7 +17,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -40,6 +42,7 @@ const (
 	maxUpdateBinarySize   = 512 << 20
 	maxStagedMetadataSize = 4 << 10
 	maxChecksumFileSize   = 1 << 20
+	maxReleaseListSize    = 8 << 20
 )
 
 // DevelTag is the rolling pre-release tag of the `devel` channel: a single
@@ -77,7 +80,9 @@ var apiBaseURL = "https://api.github.com"
 // httpClient is used for both the API calls and the asset downloads. The
 // timeout is generous enough for a multi-megabyte binary on a slow link
 // but still bounded, so a hung mirror can never wedge a scheduler run.
-var httpClient = &http.Client{Timeout: 10 * time.Minute}
+var httpClient = &http.Client{Timeout: 10 * time.Minute, CheckRedirect: requireHTTPSRedirect}
+var checksumHTTPClient = &http.Client{Timeout: 15 * time.Second, CheckRedirect: requireHTTPSRedirect}
+var metadataHTTPClient = &http.Client{Timeout: 15 * time.Second}
 
 var replaceStagedBinary = replaceBinary
 var restartStagedBinary = restartSelf
@@ -149,27 +154,20 @@ func checkForUpdate(ctx context.Context, currentVersion, branch string, buildEpo
 	if branch == "" {
 		return nil, errors.New("updater: invalid update channel")
 	}
-	releases, err := fetchReleases(ctx, branch, deferDays)
+	releases, err := fetchReleases(ctx)
 	if err != nil {
 		return nil, err
 	}
 	return Select(releases, currentVersion, branch, buildEpoch, deferDays, now), nil
 }
 
-// fetchReleases retrieves the release candidates for branch. The stable
-// channel with no defer window can use the single-release `latest`
-// endpoint; every other combination needs the full list, because the
-// newest release may be ineligible (deferred) or belong to a different
-// channel.
+// fetchReleases retrieves the full release list because strict SemVer and
+// cumulative-channel comparisons cannot rely on GitHub publication order.
 //
 // HTTP 404 means the repository has published no matching release yet —
 // per AI.md PART 22, that is "no updates available", not an error.
-func fetchReleases(ctx context.Context, branch string, deferDays int) (releases []Release, resultErr error) {
-	url := apiBaseURL + "/repos/" + repoOwner + "/" + repoName + "/releases"
-	single := branch == BranchStable && deferDays == 0
-	if single {
-		url += "/latest"
-	}
+func fetchReleases(ctx context.Context) (releases []Release, resultErr error) {
+	url := apiBaseURL + "/repos/" + repoOwner + "/" + repoName + "/releases?per_page=100"
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -177,7 +175,7 @@ func fetchReleases(ctx context.Context, branch string, deferDays int) (releases 
 	}
 	req.Header.Set("Accept", "application/vnd.github.v3+json")
 
-	resp, err := httpClient.Do(req)
+	resp, err := metadataHTTPClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -194,73 +192,177 @@ func fetchReleases(ctx context.Context, branch string, deferDays int) (releases 
 		return nil, fmt.Errorf("updater: GitHub API error: %d", resp.StatusCode)
 	}
 
-	if single {
-		var release Release
-		if err := json.NewDecoder(resp.Body).Decode(&release); err != nil {
-			return nil, err
-		}
-		return []Release{release}, nil
-	}
-
-	if err := json.NewDecoder(resp.Body).Decode(&releases); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxReleaseListSize)).Decode(&releases); err != nil {
 		return nil, err
 	}
 	return releases, nil
 }
 
-// Select picks the newest release from releases (GitHub returns them
-// newest-first) that belongs to branch, is newer than the running build,
-// and has aged past deferDays. It returns nil when nothing qualifies.
-//
-// Walking stops at the running version: a release list is ordered, so
-// anything past the entry matching currentVersion is older and selecting
-// it would silently downgrade the binary.
+// Select picks the newest eligible release using the channel-specific
+// SemVer, beta timestamp, and publication-time ordering rules.
 func Select(releases []Release, currentVersion, branch string, buildEpoch int64, deferDays int, now time.Time) *Release {
 	branch = NormalizeBranch(branch)
 	if branch == "" {
 		return nil
 	}
-	runningPublishedAt := time.Unix(buildEpoch, 0).UTC()
-	if buildEpoch <= 0 {
-		runningPublishedAt = time.Time{}
+	runningPublishedAt := time.Time{}
+	if buildEpoch > 0 {
+		runningPublishedAt = time.Unix(buildEpoch, 0).UTC()
 	}
 	for _, release := range releases {
 		if release.TagName == currentVersion && release.TagName != DevelTag {
-			runningPublishedAt = release.PublishedAt
+			if !release.PublishedAt.IsZero() {
+				runningPublishedAt = release.PublishedAt
+			}
 			break
 		}
 	}
+	var stable, beta, devel *Release
 	for i := range releases {
 		r := releases[i]
-		if !matchesBranch(r, branch) {
-			continue
-		}
-		if r.TagName == DevelTag {
-			// The rolling tag is recreated nightly. Its release is newer only
-			// after the one-hour publication delay beyond the running build.
-			if runningPublishedAt.IsZero() || !r.PublishedAt.After(runningPublishedAt.Add(time.Hour)) {
-				continue
+		if r.TagName == DevelTag && r.Prerelease {
+			if branch == BranchDevel && !runningPublishedAt.IsZero() && r.PublishedAt.After(runningPublishedAt.Add(time.Hour)) && (devel == nil || r.PublishedAt.After(devel.PublishedAt)) {
+				devel = &r
 			}
-			return &r
-		}
-		if r.TagName == currentVersion {
-			return nil
-		}
-		if !Eligible(r, deferDays, now) {
 			continue
 		}
-		return &r
+		if _, ok := parseStableTag(r.TagName); ok && !r.Prerelease {
+			if Eligible(r, scheduledDefer(branch, deferDays), now) && newerThanCurrent(r, currentVersion, runningPublishedAt, releaseStable) && (stable == nil || compareStableTags(r.TagName, stable.TagName) > 0) {
+				stable = &r
+			}
+			continue
+		}
+		if _, ok := parseBetaTag(r.TagName); ok && r.Prerelease && branch != BranchStable {
+			if Eligible(r, scheduledDefer(branch, deferDays), now) && newerThanCurrent(r, currentVersion, runningPublishedAt, releaseBeta) && (beta == nil || compareBetaTags(r.TagName, beta.TagName) > 0) {
+				beta = &r
+			}
+		}
 	}
-	return nil
+	if branch == BranchStable {
+		return stable
+	}
+	if branch == BranchBeta {
+		if stable == nil {
+			return beta
+		}
+		if beta == nil || !beta.PublishedAt.After(stable.PublishedAt) {
+			return stable
+		}
+		return beta
+	}
+	var selected *Release
+	for _, candidate := range []*Release{stable, beta, devel} {
+		if candidate != nil && (selected == nil || candidate.PublishedAt.After(selected.PublishedAt)) {
+			selected = candidate
+		}
+	}
+	return selected
+}
+
+type releaseFormat uint8
+
+const (
+	releaseStable releaseFormat = iota + 1
+	releaseBeta
+)
+
+var stableTagPattern = regexp.MustCompile(`^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
+var betaTagPattern = regexp.MustCompile(`^([0-9]{14})-beta$`)
+
+func parseStableTag(tag string) ([3]uint64, bool) {
+	match := stableTagPattern.FindStringSubmatch(tag)
+	if match == nil {
+		return [3]uint64{}, false
+	}
+	var parsed [3]uint64
+	for i := range parsed {
+		value, err := strconv.ParseUint(match[i+1], 10, 64)
+		if err != nil {
+			return [3]uint64{}, false
+		}
+		parsed[i] = value
+	}
+	return parsed, true
+}
+
+func parseBetaTag(tag string) (time.Time, bool) {
+	match := betaTagPattern.FindStringSubmatch(tag)
+	if match == nil {
+		return time.Time{}, false
+	}
+	parsed, err := time.Parse("20060102150405", match[1])
+	return parsed.UTC(), err == nil
+}
+
+func compareStableTags(left, right string) int {
+	a, aok := parseStableTag(left)
+	b, bok := parseStableTag(right)
+	if !aok || !bok {
+		return 0
+	}
+	for i := range a {
+		if a[i] < b[i] {
+			return -1
+		}
+		if a[i] > b[i] {
+			return 1
+		}
+	}
+	return 0
+}
+
+func compareBetaTags(left, right string) int {
+	a, aok := parseBetaTag(left)
+	b, bok := parseBetaTag(right)
+	if !aok || !bok || a.Equal(b) {
+		return 0
+	}
+	if a.Before(b) {
+		return -1
+	}
+	return 1
+}
+
+func scheduledDefer(branch string, deferDays int) int {
+	if branch == BranchDevel {
+		return 0
+	}
+	return deferDays
+}
+
+func newerThanCurrent(candidate Release, current string, runningPublishedAt time.Time, format releaseFormat) bool {
+	if candidate.TagName == current {
+		return false
+	}
+	if format == releaseStable {
+		if _, ok := parseStableTag(current); ok {
+			return compareStableTags(candidate.TagName, current) > 0
+		}
+	}
+	if format == releaseBeta {
+		if _, ok := parseBetaTag(current); ok {
+			return compareBetaTags(candidate.TagName, current) > 0
+		}
+	}
+	if runningPublishedAt.IsZero() || candidate.PublishedAt.IsZero() {
+		return false
+	}
+	if candidate.TagName == DevelTag {
+		return candidate.PublishedAt.After(runningPublishedAt.Add(time.Hour))
+	}
+	return candidate.PublishedAt.After(runningPublishedAt)
 }
 
 // Eligible reports whether r has been public long enough to be adopted,
 // per AI.md PART 22: "a release is eligible only once
-// now - published_at >= defer_days". A release with no publish date cannot
-// be gated, so it is treated as eligible.
+// now - published_at >= defer_days". A missing publication time cannot
+// satisfy a non-zero defer window.
 func Eligible(r Release, deferDays int, now time.Time) bool {
-	if deferDays <= 0 || r.PublishedAt.IsZero() {
+	if deferDays <= 0 {
 		return true
+	}
+	if r.PublishedAt.IsZero() {
+		return false
 	}
 	return now.UTC().Sub(r.PublishedAt.UTC()) >= time.Duration(deferDays)*24*time.Hour
 }
@@ -271,11 +373,15 @@ func Eligible(r Release, deferDays int, now time.Time) bool {
 // stable release.
 func matchesBranch(r Release, branch string) bool {
 	branch = NormalizeBranch(branch)
+	if branch == "" {
+		return false
+	}
 	// Stable releases match every channel.
 	if !r.Prerelease {
-		return true
+		_, validStable := parseStableTag(r.TagName)
+		return validStable
 	}
-	isBeta := strings.HasSuffix(r.TagName, "-beta")
+	_, isBeta := parseBetaTag(r.TagName)
 	isDevel := r.TagName == DevelTag
 	switch branch {
 	case BranchBeta:
@@ -299,6 +405,9 @@ func DoUpdate(ctx context.Context, release *Release, outputLanguage ...string) (
 func DoUpdateWithRollback(ctx context.Context, release *Release, dataDir, currentVersion string, outputLanguage ...string) (returnErr error) {
 	if strings.TrimSpace(dataDir) == "" || strings.TrimSpace(currentVersion) == "" {
 		return errors.New("updater: rollback data directory and current version are required")
+	}
+	if HasAnyPendingUpdate() {
+		return errors.New("updater: cannot apply an update while a previous update is pending")
 	}
 	return doUpdate(ctx, release, dataDir, currentVersion, true, outputLanguage...)
 }
@@ -367,7 +476,7 @@ func doUpdate(ctx context.Context, release *Release, dataDir, currentVersion str
 	if err != nil {
 		return fmt.Errorf("updater: resolve symlinks: %w", err)
 	}
-	protectedCopy, err := verifiedStagedCopy(tmpPath, filepath.Dir(currentPath), expectedHash, expectedSize)
+	protectedCopy, err := verifiedStagedCopy(tmpPath, filepath.Dir(currentPath), expectedHash, expectedSize, "")
 	if err != nil {
 		return fmt.Errorf("updater: stage verified binary beside install: %w", err)
 	}
@@ -398,24 +507,17 @@ func doUpdate(ctx context.Context, release *Release, dataDir, currentVersion str
 		}
 		serviceStopped = true
 	}
-	if err := replaceBinary(currentPath, protectedCopy, lang); err != nil {
-		if snapshot {
+	var updateState State
+	statePath := StatePath(dataDir)
+	if snapshot {
+		updateState = LoadState(statePath)
+		updateState.PendingPreviousVersion = currentVersion
+		updateState.PendingInstalledVersion = release.Version()
+		updateState.PendingUpdateKey = release.Key()
+		if err := SaveState(statePath, updateState); err != nil {
 			_ = os.Remove(pendingPath(currentPath))
 			_ = os.Remove(currentPath + ".previous")
 			_ = os.Remove(updateMarker(dataDir, release.Version(), ".attempt"))
-		}
-		if serviceStopped {
-			if startErr := StartUpdateService(); startErr != nil {
-				return errors.Join(err, fmt.Errorf("updater: restart Windows service after failed replacement: %w", startErr))
-			}
-		}
-		return err
-	}
-	if snapshot {
-		state := LoadState(StatePath(dataDir))
-		state.PendingPreviousVersion = currentVersion
-		state.PendingInstalledVersion = release.Version()
-		if err := SaveState(StatePath(dataDir), state); err != nil {
 			if serviceStopped {
 				if startErr := StartUpdateService(); startErr != nil {
 					return errors.Join(fmt.Errorf("updater: record pending installed version: %w", err), fmt.Errorf("updater: restart Windows service: %w", startErr))
@@ -423,6 +525,24 @@ func doUpdate(ctx context.Context, release *Release, dataDir, currentVersion str
 			}
 			return fmt.Errorf("updater: record pending installed version: %w", err)
 		}
+	}
+	if err := replaceBinary(currentPath, protectedCopy, lang); err != nil {
+		if snapshot {
+			updateState.PendingPreviousVersion = ""
+			updateState.PendingInstalledVersion = ""
+			updateState.PendingUpdateKey = ""
+			stateErr := SaveState(statePath, updateState)
+			_ = os.Remove(pendingPath(currentPath))
+			_ = os.Remove(currentPath + ".previous")
+			_ = os.Remove(updateMarker(dataDir, release.Version(), ".attempt"))
+			err = errors.Join(err, stateErr)
+		}
+		if serviceStopped {
+			if startErr := StartUpdateService(); startErr != nil {
+				return errors.Join(err, fmt.Errorf("updater: restart Windows service after failed replacement: %w", startErr))
+			}
+		}
+		return err
 	}
 	return nil
 }
@@ -436,18 +556,18 @@ func createUpdateTempDir() (string, error) {
 		}
 		tmpRoot = filepath.Join(home, ".local", "tmp")
 	}
-	tempRoot := filepath.Join(tmpRoot, repoOwner)
-	if err := os.MkdirAll(tempRoot, 0o700); err != nil {
-		return "", fmt.Errorf("updater: create temp root: %w", err)
+	runRoot := filepath.Join(tmpRoot, repoOwner, repoName, "runs")
+	if err := os.MkdirAll(runRoot, 0o700); err != nil {
+		return "", fmt.Errorf("updater: create project temp run root: %w", err)
 	}
-	info, err := os.Lstat(tempRoot)
+	info, err := os.Lstat(runRoot)
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return "", fmt.Errorf("updater: project temp root is missing or unsafe")
+		return "", fmt.Errorf("updater: project temp run root is missing or unsafe")
 	}
-	if err := os.Chmod(tempRoot, 0o700); err != nil {
-		return "", fmt.Errorf("updater: secure project temp root: %w", err)
+	if err := os.Chmod(runRoot, 0o700); err != nil {
+		return "", fmt.Errorf("updater: secure project temp run root: %w", err)
 	}
-	dir, err := os.MkdirTemp(tempRoot, repoName+"-")
+	dir, err := os.MkdirTemp(runRoot, repoName+"-")
 	if err != nil {
 		return "", fmt.Errorf("updater: create temp directory: %w", err)
 	}
@@ -457,7 +577,7 @@ func createUpdateTempDir() (string, error) {
 // StageUpdate downloads and verifies an update into dataDir/update without
 // replacing the running executable. The service account may write this
 // directory; root must independently fetch the official checksum before use.
-func StageUpdate(ctx context.Context, release *Release, dataDir string) error {
+func StageUpdate(ctx context.Context, release *Release, dataDir string) (resultErr error) {
 	if HasAnyPendingUpdate() {
 		return errors.New("updater: cannot stage a new version while a prior update is pending")
 	}
@@ -475,7 +595,11 @@ func StageUpdate(ctx context.Context, release *Release, dataDir string) error {
 		return fmt.Errorf("updater: create staged binary: %w", err)
 	}
 	tmpPath := tmp.Name()
-	defer func() { _ = os.Remove(tmpPath) }()
+	defer func() {
+		if err := os.Remove(tmpPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			resultErr = errors.Join(resultErr, fmt.Errorf("updater: remove temporary staged download: %w", err))
+		}
+	}()
 	if err := downloadExpectedSize(ctx, downloadURL, tmp, expectedSize); err != nil {
 		return errors.Join(err, tmp.Close())
 	}
@@ -489,14 +613,13 @@ func StageUpdate(ctx context.Context, release *Release, dataDir string) error {
 	if err := verifyChecksum(tmpPath, expected); err != nil {
 		return err
 	}
-	if runtime.GOOS != "windows" {
-		if err := os.Chmod(tmpPath, 0o755); err != nil {
-			return fmt.Errorf("updater: set staged permissions: %w", err)
-		}
-	}
 	stagedPath := filepath.Join(dir, repoName+".new")
 	if err := os.Rename(tmpPath, stagedPath); err != nil {
 		return fmt.Errorf("updater: stage binary: %w", err)
+	}
+	if err := atomicUpdateFile(filepath.Join(dir, repoName+".new.sha256"), []byte(expected+"  "+assetName+"\n"), 0o600); err != nil {
+		cleanupErr := removeStagedUpdateFiles(dir)
+		return errors.Join(fmt.Errorf("updater: write informational staged checksum: %w", err), cleanupErr)
 	}
 	metadata, err := json.Marshal(struct {
 		TagName string `json:"tag_name"`
@@ -505,17 +628,38 @@ func StageUpdate(ctx context.Context, release *Release, dataDir string) error {
 		return err
 	}
 	metadata = append(metadata, '\n')
-	if err := os.WriteFile(filepath.Join(dir, "release.json"), metadata, 0o600); err != nil {
-		_ = os.Remove(stagedPath)
-		return fmt.Errorf("updater: write staged metadata: %w", err)
+	if err := atomicUpdateFile(filepath.Join(dir, "release.json"), metadata, 0o600); err != nil {
+		cleanupErr := removeStagedUpdateFiles(dir)
+		return errors.Join(fmt.Errorf("updater: write staged metadata: %w", err), cleanupErr)
 	}
 	return nil
+}
+
+func removeStagedUpdateFiles(dir string) error {
+	var resultErr error
+	for _, name := range []string{repoName + ".new", repoName + ".new.sha256", "release.json"} {
+		if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			resultErr = errors.Join(resultErr, fmt.Errorf("updater: remove staged %s: %w", name, err))
+		}
+	}
+	entries, err := os.ReadDir(dir)
+	if err == nil && len(entries) == 0 {
+		if err := os.Remove(dir); err != nil && !errors.Is(err, os.ErrNotExist) {
+			resultErr = errors.Join(resultErr, fmt.Errorf("updater: remove empty staging directory: %w", err))
+		}
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+		resultErr = errors.Join(resultErr, fmt.Errorf("updater: inspect staging directory: %w", err))
+	}
+	return resultErr
 }
 
 // ApplyStaged independently resolves the staged tag from the official
 // GitHub API, verifies the binary against that release's checksum, replaces
 // the current executable, removes writable staging data, and re-executes.
-func ApplyStaged(ctx context.Context, dataDir, currentVersion, branch string, buildEpoch int64, outputLanguage ...string) error {
+func ApplyStaged(ctx context.Context, dataDir, currentVersion, branch string, buildEpoch int64, outputLanguage ...string) (resultErr error) {
+	if HasAnyPendingUpdate() {
+		return errors.New("updater: cannot apply a staged update while a previous update is pending")
+	}
 	lang := i18n.CLILanguage("", "")
 	if len(outputLanguage) > 0 {
 		lang = i18n.Resolve(outputLanguage[0])
@@ -524,8 +668,8 @@ func ApplyStaged(ctx context.Context, dataDir, currentVersion, branch string, bu
 	stagedPath := filepath.Join(dir, repoName+".new")
 	metadataPath := filepath.Join(dir, "release.json")
 	fail := func(err error) error {
-		_ = os.RemoveAll(dir)
-		return err
+		cleanupErr := removeStagedUpdateFiles(dir)
+		return errors.Join(err, cleanupErr)
 	}
 	metadata, err := readStagedMetadata(metadataPath)
 	if err != nil {
@@ -564,35 +708,40 @@ func ApplyStaged(ctx context.Context, dataDir, currentVersion, branch string, bu
 	if err != nil {
 		return fail(err)
 	}
-	verifiedPath, err := verifiedStagedCopy(stagedPath, filepath.Dir(currentPath), checksum, expectedSize)
+	verifiedPath, err := verifiedStagedCopy(stagedPath, filepath.Dir(currentPath), checksum, expectedSize, dataDir)
 	if err != nil {
 		return fail(err)
 	}
-	defer func() { _ = os.Remove(verifiedPath) }()
-	if err := os.RemoveAll(dir); err != nil {
+	defer func() {
+		if err := os.Remove(verifiedPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			resultErr = errors.Join(resultErr, fmt.Errorf("updater: remove protected update copy: %w", err))
+		}
+	}()
+	if err := removeStagedUpdateFiles(dir); err != nil {
 		return fail(fmt.Errorf("updater: remove staged data: %w", err))
 	}
 	statePath := StatePath(dataDir)
 	state := LoadState(statePath)
 	state.PendingInstalledVersion = release.Version()
 	state.PendingPreviousVersion = currentVersion
+	state.PendingUpdateKey = release.Key()
 	if err := SaveState(statePath, state); err != nil {
 		return fail(fmt.Errorf("updater: record installed update: %w", err))
 	}
-	clearPending := func() {
+	clearPending := func() error {
 		state.PendingInstalledVersion = ""
 		state.PendingPreviousVersion = ""
-		_ = SaveState(statePath, state)
+		state.PendingUpdateKey = ""
+		return SaveState(statePath, state)
 	}
 	if err := PreparePendingUpdate(currentPath, dataDir, currentVersion, release.Version()); err != nil {
-		clearPending()
-		return fmt.Errorf("updater: prepare pending update: %w", err)
+		return errors.Join(fmt.Errorf("updater: prepare pending update: %w", err), clearPending())
 	}
 	if err := replaceStagedBinary(currentPath, verifiedPath, lang); err != nil {
-		clearPending()
+		stateErr := clearPending()
 		_ = os.Remove(pendingPath(currentPath))
 		_ = os.Remove(currentPath + ".previous")
-		return fail(err)
+		return fail(errors.Join(err, stateErr))
 	}
 	oldAttempt := os.Getenv(updateAttemptEnvironment())
 	if err := os.Setenv(updateAttemptEnvironment(), release.Version()); err != nil {
@@ -614,12 +763,16 @@ func ApplyStaged(ctx context.Context, dataDir, currentVersion, branch string, bu
 	return nil
 }
 
-func readStagedMetadata(path string) ([]byte, error) {
+func readStagedMetadata(path string) (result []byte, resultErr error) {
 	file, err := openStagedFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("updater: read staged release metadata: %w", err)
 	}
-	defer func() { _ = file.Close() }()
+	defer func() {
+		if err := file.Close(); err != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("updater: close staged release metadata: %w", err))
+		}
+	}()
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxStagedMetadataSize {
 		return nil, errors.New("updater: staged release metadata is not a small regular file")
@@ -634,15 +787,27 @@ func readStagedMetadata(path string) ([]byte, error) {
 	return metadata, nil
 }
 
-func verifiedStagedCopy(stagedPath, destinationDir, expectedChecksum string, expectedSize int64) (string, error) {
+func verifiedStagedCopy(stagedPath, destinationDir, expectedChecksum string, expectedSize int64, expectedOwnerDir string) (resultPath string, resultErr error) {
 	staged, err := openStagedFile(stagedPath)
 	if err != nil {
 		return "", fmt.Errorf("updater: open staged binary safely: %w", err)
 	}
-	defer func() { _ = staged.Close() }()
+	defer func() {
+		if err := staged.Close(); err != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("updater: close staged binary: %w", err))
+			if resultPath != "" {
+				resultErr = errors.Join(resultErr, os.Remove(resultPath))
+			}
+		}
+	}()
 	info, err := staged.Stat()
 	if err != nil || !info.Mode().IsRegular() {
 		return "", errors.New("updater: staged binary is not a regular file")
+	}
+	if expectedOwnerDir != "" {
+		if err := verifyStagedFileOwner(staged, expectedOwnerDir); err != nil {
+			return "", err
+		}
 	}
 	if expectedSize <= 0 || expectedSize > maxUpdateBinarySize {
 		return "", errors.New("updater: official release binary size is outside the accepted range")
@@ -680,12 +845,6 @@ func verifiedStagedCopy(stagedPath, destinationDir, expectedChecksum string, exp
 		cleanup()
 		return "", err
 	}
-	if runtime.GOOS != "windows" {
-		if err := os.Chmod(tmpPath, 0o755); err != nil {
-			cleanup()
-			return "", fmt.Errorf("updater: set privileged update permissions: %w", err)
-		}
-	}
 	return tmpPath, nil
 }
 
@@ -695,7 +854,7 @@ func binaryAsset(release *Release, name string) (string, int64, error) {
 			if asset.Name != name {
 				continue
 			}
-			if asset.BrowserDownloadURL == "" || asset.Size <= 0 || asset.Size > maxUpdateBinarySize {
+			if !validHTTPSURL(asset.BrowserDownloadURL) || asset.Size <= 0 || asset.Size > maxUpdateBinarySize {
 				return "", 0, fmt.Errorf("updater: release binary asset has invalid size or URL: %s", name)
 			}
 			return asset.BrowserDownloadURL, asset.Size, nil
@@ -704,8 +863,8 @@ func binaryAsset(release *Release, name string) (string, int64, error) {
 	return "", 0, fmt.Errorf("%w: %s/%s", ErrNoAsset, runtime.GOOS, runtime.GOARCH)
 }
 
-func downloadExpectedSize(ctx context.Context, url string, dst io.Writer, expectedSize int64) error {
-	if expectedSize <= 0 || expectedSize > maxUpdateBinarySize {
+func downloadExpectedSize(ctx context.Context, url string, dst io.Writer, expectedSize int64) (resultErr error) {
+	if !validHTTPSURL(url) || expectedSize <= 0 || expectedSize > maxUpdateBinarySize {
 		return errors.New("updater: release binary size is outside the accepted range")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
@@ -716,7 +875,11 @@ func downloadExpectedSize(ctx context.Context, url string, dst io.Writer, expect
 	if err != nil {
 		return err
 	}
-	defer func() { _ = resp.Body.Close() }()
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("updater: close binary response: %w", err))
+		}
+	}()
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("updater: download failed: %d", resp.StatusCode)
 	}
@@ -740,7 +903,7 @@ func fetchReleaseByTag(ctx context.Context, tag string) (*Release, error) {
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/vnd.github.v3+json")
-	resp, err := httpClient.Do(req)
+	resp, err := metadataHTTPClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -755,34 +918,6 @@ func fetchReleaseByTag(ctx context.Context, tag string) (*Release, error) {
 	return &release, nil
 }
 
-// download streams url into dst.
-func download(ctx context.Context, url string, dst io.Writer) (resultErr error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return err
-	}
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if err := resp.Body.Close(); err != nil {
-			resultErr = errors.Join(resultErr, fmt.Errorf("updater: close download response: %w", err))
-		}
-	}()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("updater: download failed: %d", resp.StatusCode)
-	}
-	written, err := io.Copy(dst, io.LimitReader(resp.Body, maxChecksumFileSize+1))
-	if err != nil {
-		return fmt.Errorf("updater: download: %w", err)
-	}
-	if written > maxChecksumFileSize {
-		return errors.New("updater: checksum file exceeds size limit")
-	}
-	return nil
-}
-
 // BinaryName returns the release asset name for this platform, matching
 // the Makefile's release naming ("{project_name}-{os}-{arch}").
 func BinaryName() string {
@@ -795,7 +930,7 @@ func BinaryName() string {
 
 // fetchExpectedChecksum downloads the release's sha256.txt asset and
 // returns the hash recorded for assetName.
-func fetchExpectedChecksum(ctx context.Context, release *Release, assetName string) (string, error) {
+func fetchExpectedChecksum(ctx context.Context, release *Release, assetName string) (result string, resultErr error) {
 	var checksumsURL string
 	for _, asset := range release.Assets {
 		if asset.Name == "sha256.txt" {
@@ -806,20 +941,64 @@ func fetchExpectedChecksum(ctx context.Context, release *Release, assetName stri
 	if checksumsURL == "" {
 		return "", errors.New("release has no sha256.txt asset")
 	}
+	if !validHTTPSURL(checksumsURL) {
+		return "", errors.New("updater: checksum URL must use verified HTTPS")
+	}
 
-	var buf strings.Builder
-	if err := download(ctx, checksumsURL, &buf); err != nil {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, checksumsURL, nil)
+	if err != nil {
 		return "", err
+	}
+	resp, err := checksumHTTPClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("updater: close checksum response: %w", err))
+		}
+	}()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("updater: checksum download failed: %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxChecksumFileSize+1))
+	if err != nil {
+		return "", fmt.Errorf("updater: read checksum file: %w", err)
+	}
+	if len(body) > maxChecksumFileSize {
+		return "", errors.New("updater: checksum file exceeds size limit")
 	}
 
 	// Each line is "{sha256}  {filename}".
-	for _, line := range strings.Split(buf.String(), "\n") {
+	for _, line := range strings.Split(string(body), "\n") {
 		fields := strings.Fields(line)
 		if len(fields) == 2 && fields[1] == assetName {
 			return fields[0], nil
 		}
 	}
 	return "", fmt.Errorf("no checksum entry for %s", assetName)
+}
+
+func validHTTPSURL(raw string) bool {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Hostname() == "" || parsed.User != nil || parsed.Fragment != "" {
+		return false
+	}
+	if strings.EqualFold(parsed.Scheme, "https") {
+		return true
+	}
+	base, baseErr := url.Parse(apiBaseURL)
+	return baseErr == nil && strings.EqualFold(base.Scheme, "http") && strings.EqualFold(parsed.Scheme, "http") && parsed.Host == base.Host
+}
+
+func requireHTTPSRedirect(request *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("updater: too many HTTP redirects")
+	}
+	if !validHTTPSURL(request.URL.String()) {
+		return errors.New("updater: update download redirect must use verified HTTPS")
+	}
+	return nil
 }
 
 // verifyChecksum verifies filePath's SHA-256 against expectedHash.

@@ -4,7 +4,10 @@
     <h1 class="page-title" id="error-title">{{.StatusCode}}</h1>
     <p class="page-lead">{{.StatusText}}</p>
   </header>
-  <p>{{.Message}}</p>
-  <a href="{{path "/"}}" class="btn">{{t .Base.Lang "errors.back_home"}}</a>
+  <section class="section-card" aria-labelledby="error-details">
+    <h2 class="section-card-title" id="error-details">{{t .Base.Lang "common.error"}}</h2>
+    <p>{{.Message}}</p>
+    <a href="{{path "/"}}" class="btn">{{t .Base.Lang "errors.back_home"}}</a>
+  </section>
 </section>
 {{end}}

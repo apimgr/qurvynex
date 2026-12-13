@@ -27,10 +27,10 @@ services:
       # CRITICAL: ./volumes/ must resolve to $TEMP_DIR/volumes/, NOT project directory
       # This file MUST be copied to a temp directory before running
       # AI: NEVER run this from the project directory
-      - '${CONFIG_PATH:-./volumes/config}:/config:z'
-      - '${DATA_PATH:-./volumes/data}:/data:z'
+      - './volumes/config:/config:z'
+      - './volumes/data:/data:z'
     ports:
-      - '172.17.0.1:${PORT:-64581}:80'
+      - '172.17.0.1:${TEST_HOST_PORT:?set by the test script}:80'
     healthcheck:
       test: ['CMD', '/usr/local/bin/shortner', '--status']
       interval: 10s

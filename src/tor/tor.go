@@ -1,10 +1,10 @@
 // Package tor runs and owns a dedicated Tor process that publishes this
 // server as a v3 hidden service, per AI.md PART 31.1 "Tor Hidden Service".
 //
-// The hidden service is always enabled when a `tor` binary is present —
-// there is no enable/disable toggle. A missing binary is INFO, not an
-// error, and every runtime failure is a warning: the server never fails to
-// start because of Tor.
+// The hidden service starts when server.tor.enabled is true (default true)
+// and a `tor` binary is present. A missing binary is INFO, not an error,
+// and every runtime failure is a warning: the server never fails to start
+// because of Tor.
 //
 // The onion identity is created and persisted by Tor itself under
 // HiddenServiceDir; this package never writes the key except when the
@@ -14,6 +14,7 @@ package tor
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -35,6 +36,9 @@ import (
 	"github.com/apimgr/shortner/src/common/netutil"
 	"github.com/apimgr/shortner/src/config"
 )
+
+// ErrDisabled indicates that the operator disabled the Tor hidden service.
+var ErrDisabled = errors.New("tor hidden service is disabled")
 
 // Dirs are the app-owned directories Tor lives under. They are never
 // configurable: AI.md PART 31.1 "Storage Locations" derives them from the
@@ -322,6 +326,9 @@ func (s *Service) Close() error {
 // never persisted) and torrc regenerated to match it.
 func Start(ctx context.Context, cfg config.Tor, dirs Dirs) (*Service, error) {
 	cfg = cfg.Normalized()
+	if !cfg.Enabled {
+		return nil, ErrDisabled
+	}
 
 	binary, err := ResolveBinary(cfg)
 	if err != nil {
@@ -407,7 +414,7 @@ func Start(ctx context.Context, cfg config.Tor, dirs Dirs) (*Service, error) {
 		return nil, fmt.Errorf("check tor bootstrap status: %w", err)
 	}
 	if !bootstrapped {
-		if err := waitBootstrap(bootstrapCtx, svc.events); err != nil {
+		if err := waitBootstrap(bootstrapCtx, svc.events, svc.BootstrapPercent); err != nil {
 			_ = svc.Close()
 			return nil, fmt.Errorf("tor bootstrap: %w; stderr: %s", err, output.String())
 		}
@@ -496,8 +503,13 @@ func torBootstrapped(svc *Service) (bool, error) {
 	return false, nil
 }
 
-func waitBootstrap(ctx context.Context, events <-chan control.Event) error {
+func waitBootstrap(ctx context.Context, events <-chan control.Event, bootstrapPercent func() int) error {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
 	for {
+		if bootstrapPercent() >= 100 {
+			return nil
+		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
@@ -509,6 +521,7 @@ func waitBootstrap(ctx context.Context, events <-chan control.Event) error {
 			if status.Action == "BOOTSTRAP" && status.Arguments["PROGRESS"] == "100" {
 				return nil
 			}
+		case <-ticker.C:
 		}
 	}
 }

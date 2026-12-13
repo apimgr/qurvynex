@@ -6,12 +6,11 @@ import (
 )
 
 // Tor holds `server.tor`, per AI.md PART 31.1 "Tor Hidden Service".
-//
-// There is no `enabled` key by design: the hidden service is auto-enabled
-// whenever a usable `tor` binary is found on the host. The only way to not
-// run it is to not have Tor installed.
 type Tor struct {
-	Expose bool `yaml:"expose"`
+	// Enabled controls the hidden service; it defaults to true and still
+	// requires an available Tor binary.
+	Enabled bool `yaml:"enabled"`
+	Expose  bool `yaml:"expose"`
 	// Binary is an explicit path to the `tor` executable. Empty means
 	// auto-detect (well-known paths first, then $PATH).
 	Binary string `yaml:"binary"`
@@ -60,6 +59,7 @@ type Tor struct {
 // DefaultTor returns AI.md PART 31.1's `server.tor` block verbatim.
 func DefaultTor() Tor {
 	return Tor{
+		Enabled:                   true,
 		Binary:                    "",
 		Expose:                    false,
 		UseNetwork:                false,
@@ -117,13 +117,13 @@ func (c Tor) Normalized() Tor {
 
 // I2P holds `server.i2p`, per AI.md PART 31.2 "I2P Eepsite Support".
 //
-// Unlike Tor, I2P is strictly opt-in: with Enabled false nothing at all
-// happens — no provider probe, no port allocation, no generated
-// tunnels.conf, and no SAM dial.
+// When disabled, I2P does not probe providers, allocate a port, generate
+// configuration, or dial SAM. Startup computes its default from the host
+// environment and preserves an explicit operator setting.
 type I2P struct {
 	Expose bool `yaml:"expose"`
-	// Enabled is the opt-in switch. Its config default is false; startup
-	// computes true in containers unless an explicit setting overrides it.
+	// Enabled controls the eepsite. Startup defaults it off on hosts and VMs,
+	// on in application containers, unless an explicit setting overrides it.
 	Enabled         bool `yaml:"enabled"`
 	EnabledExplicit bool `yaml:"-"`
 	// Binary is an explicit path to `i2pd`. Empty means auto-detect; when
@@ -185,8 +185,8 @@ func (c I2P) MarshalYAML() (any, error) {
 	}, nil
 }
 
-// DefaultI2P returns AI.md PART 31.2's `server.i2p` block verbatim,
-// including its `enabled: false` opt-in default.
+// DefaultI2P returns the base I2P settings from AI.md PART 31.2. Startup
+// computes Enabled separately from the host environment and explicit config.
 func DefaultI2P() I2P {
 	return I2P{
 		Enabled:          false,
@@ -222,8 +222,8 @@ func ApplyI2PEnv(cfg *Config) []string {
 }
 
 // Normalized returns a copy of c with every out-of-range or empty value
-// replaced by its AI.md PART 31.2 default. Enabled is never rewritten —
-// opt-in is the operator's decision alone.
+// replaced by its AI.md PART 31.2 default. Enabled is never rewritten here;
+// startup owns its environment-dependent default and explicit override.
 func (c I2P) Normalized() I2P {
 	d := DefaultI2P()
 	if !strings.Contains(c.SAMAddress, ":") {
@@ -304,8 +304,8 @@ func ValidateTor(c Tor) []string {
 }
 
 // validateI2P reports non-fatal problems with `server.i2p`. Every check is
-// skipped while I2P is disabled, so an operator who never opted in is
-// never warned about defaults they are not using.
+// skipped while I2P is disabled, so inactive overlay settings do not produce
+// warnings.
 func validateI2P(c I2P) []string {
 	return ValidateI2P(c)
 }

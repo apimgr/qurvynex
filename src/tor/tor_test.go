@@ -1,6 +1,7 @@
 package tor
 
 import (
+	"context"
 	"errors"
 	"net"
 	"os"
@@ -14,6 +15,25 @@ import (
 	"github.com/apimgr/shortner/src/config"
 	"github.com/cretz/bine/control"
 )
+
+func TestWaitBootstrapPollsCurrentStatusAfterMissedEvent(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	calls := 0
+	err := waitBootstrap(ctx, make(chan control.Event), func() int {
+		calls++
+		if calls >= 2 {
+			return 100
+		}
+		return 99
+	})
+	if err != nil {
+		t.Fatalf("waitBootstrap() = %v, want nil", err)
+	}
+	if calls < 2 {
+		t.Errorf("bootstrap status was polled %d times, want at least 2", calls)
+	}
+}
 
 // Dirs path helpers must derive every location from the three app
 // directories exactly as AI.md PART 31.1 "Storage Locations" specifies —
@@ -347,7 +367,7 @@ func TestStartMissingBinary(t *testing.T) {
 		Log:    filepath.Join(base, "log"),
 	}
 	missing := filepath.Join(base, "no-such-tor-binary")
-	_, err := Start(t.Context(), config.Tor{Binary: missing}, dirs)
+	_, err := Start(t.Context(), config.Tor{Enabled: true, Binary: missing}, dirs)
 	if err == nil {
 		t.Fatal("expected an error when the configured tor binary does not exist")
 	}

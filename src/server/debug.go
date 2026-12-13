@@ -16,13 +16,14 @@ import (
 	"time"
 
 	"github.com/apimgr/shortner/src/apperr"
+	"github.com/apimgr/shortner/src/cache"
 	"github.com/apimgr/shortner/src/db"
 	"github.com/apimgr/shortner/src/mode"
 	"github.com/apimgr/shortner/src/security"
 	"github.com/go-chi/chi/v5"
 )
 
-func registerDebugRoutes(r chi.Router, deps *deps, scheduler SchedulerReporter, cacheDriver string, cacheStore any) {
+func registerDebugRoutes(r chi.Router, deps *deps, scheduler SchedulerReporter, cacheDriver string, cacheStore any, frontend *frontendDeps) {
 	if !mode.IsDebugEnabled() {
 		return
 	}
@@ -36,6 +37,20 @@ func registerDebugRoutes(r chi.Router, deps *deps, scheduler SchedulerReporter, 
 				}
 				next.ServeHTTP(w, req)
 			})
+		})
+		debug.Get("/components", func(w http.ResponseWriter, req *http.Request) {
+			data := struct {
+				Base       PageData
+				Themes     []string
+				Directions []string
+			}{
+				Base:       frontend.newPageData(req, "", "Component gallery", "Shared frontend component states and theme variants."),
+				Themes:     []string{"dark", "light"},
+				Directions: []string{"ltr", "rtl"},
+			}
+			if err := renderPage(w, http.StatusOK, "components", data); err != nil {
+				http.Error(w, t(req, "errors.server_error"), http.StatusInternalServerError)
+			}
 		})
 		debug.Get("/pprof/", httppprof.Index)
 		debug.Get("/pprof", func(w http.ResponseWriter, req *http.Request) {
@@ -75,13 +90,13 @@ func registerDebugRoutes(r chi.Router, deps *deps, scheduler SchedulerReporter, 
 				}
 			})
 			w.Header().Set("Content-Type", "application/json; charset=utf-8")
-			_ = json.NewEncoder(w).Encode(values)
+			writeDebugJSON(w, values)
 		})
 		debug.Get("/memory", func(w http.ResponseWriter, _ *http.Request) {
 			var stats runtime.MemStats
 			runtime.ReadMemStats(&stats)
 			w.Header().Set("Content-Type", "application/json; charset=utf-8")
-			_ = json.NewEncoder(w).Encode(stats)
+			writeDebugJSON(w, stats)
 		})
 		debug.Get("/goroutines", func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -117,6 +132,13 @@ func registerDebugRoutes(r chi.Router, deps *deps, scheduler SchedulerReporter, 
 		})
 		debug.Get("/cache", func(w http.ResponseWriter, req *http.Request) {
 			stats := map[string]any{"driver": cacheDriver, "stats_available": false}
+			if source, ok := cacheStore.(cache.Cache); ok {
+				for _, key := range []string{"security:blocklist", "geoip:info"} {
+					if value, found := source.Get(req.Context(), key); found {
+						stats[key] = value
+					}
+				}
+			}
 			if source, ok := cacheStore.(interface {
 				Stats(context.Context) (int, int64, error)
 			}); ok {
@@ -184,7 +206,9 @@ func (d *deps) debugAuthMiddleware(next http.Handler) http.Handler {
 
 func writeDebugJSON(w http.ResponseWriter, value any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	_ = json.NewEncoder(w).Encode(value)
+	encoder := json.NewEncoder(w)
+	encoder.SetIndent("", "  ")
+	_ = encoder.Encode(value)
 }
 
 func redactDebugConfig(value any) any {

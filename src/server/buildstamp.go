@@ -30,10 +30,10 @@ func (w *buildStampWriter) WriteHeader(status int) {
 	if isHTMLResponse(w.Header().Get("Content-Type")) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("ETag", buildETag(w.stamp))
-		if !requestWasHEAD(w.request) {
+		if w.shouldRefresh(status) {
 			w.Header().Add("Set-Cookie", (&http.Cookie{
 				Name: "shortner_build", Value: w.stamp, Path: "/", MaxAge: 31536000,
-				Secure: true, SameSite: http.SameSiteLaxMode,
+				Secure: OverlayHostNetwork(w.request.Host) != OverlayI2P && overlayFromContext(w.request.Context()) != OverlayI2P, SameSite: http.SameSiteLaxMode,
 			}).String())
 			if w.shouldPurge(status) {
 				w.Header().Set("Clear-Site-Data", `"cache", "storage"`)
@@ -41,6 +41,14 @@ func (w *buildStampWriter) WriteHeader(status int) {
 		}
 	}
 	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *buildStampWriter) shouldRefresh(status int) bool {
+	if status < http.StatusOK || status >= http.StatusMultipleChoices || requestWasHEAD(w.request) {
+		return false
+	}
+	dest, mode := w.request.Header.Get("Sec-Fetch-Dest"), w.request.Header.Get("Sec-Fetch-Mode")
+	return (dest == "" && mode == "") || (dest == "document" && mode == "navigate")
 }
 
 func (w *buildStampWriter) Write(body []byte) (int, error) {

@@ -1,9 +1,9 @@
 {{define "body"}}
 <input type="checkbox" id="nav-toggle" class="nav-checkbox" aria-label="{{t .Base.Lang "nav.toggle_navigation"}}">
 {{template "public/header" .}}
-<main id="main-content" class="site-main{{if eq .Base.CurrentPath "/"}} page-home{{end}}" tabindex="-1">
+<main id="main-content" class="site-main{{if eq .Base.CurrentPath "/"}} page-home{{end}}{{if eq .Base.CurrentPath "/server/preferences/tokens"}} page-preferences-tokens{{end}}" tabindex="-1">
 <div class="container stack {{containerModifier .Base.CurrentPath}}">
-<div id="offline-strings" hidden data-lang="{{.Base.Lang}}" data-dir="{{.Base.Dir}}" data-title="{{t .Base.Lang "offline.title"}}" data-heading="{{t .Base.Lang "offline.heading"}}" data-message="{{t .Base.Lang "offline.message"}}"></div>
+<div id="offline-strings" hidden data-lang="{{.Base.Lang}}" data-dir="{{.Base.Dir}}" data-title="{{t .Base.Lang "offline.title"}}" data-heading="{{t .Base.Lang "offline.heading"}}" data-message="{{t .Base.Lang "offline.message"}}" data-reload="{{t .Base.Lang "offline.reload"}}"></div>
 {{if .Base.ConsentRequired}}<div class="consent-required-notice" role="alert">{{t .Base.Lang "preferences.consent_required_message"}} <a href="{{path "/server/preferences#preferences-privacy"}}">{{t .Base.Lang "privacy.preference_cookies"}}</a></div>{{end}}
 {{template "content" .}}
 <p id="offline-indicator" class="offline-indicator" aria-live="polite" hidden>{{t .Base.Lang "pwa.offline"}}</p>

@@ -1,31 +1,27 @@
 @layer pages {
-.token-action-form,
-.token-action-button {
-  width: 100%;
-}
-
 @media (display-mode: standalone) {
   .install-card { display: none; }
 }
 
 /* md */
 @media (min-width: 768px) {
-  .token-management-page { max-width: 40rem; margin-inline: auto; }
-  .linked-token-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
-  .token-actions { flex-direction: row; align-items: center; }
-  .token-action-form,
-  .token-action-button { width: auto; flex: 1 1 auto; }
+  .page-preferences-tokens .hub-list:has(> li:nth-child(2)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* lg */
 @media (min-width: 1024px) {
-  .token-management-page { max-width: none; }
-  .token-card-grid {
+  .page-preferences-tokens .page-grid {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas: "primary linked" "create linked" "browser linked";
+    grid-template-areas: "primary linked" "create linked" "browser linked" "revoke linked";
     align-items: start;
   }
-  .token-card-grid > section:nth-of-type(2) { grid-area: linked; }
-  .linked-token-card { margin-block: var(--space-3); }
+
+  .page-preferences-tokens [id="primary"] { grid-area: primary; }
+  .page-preferences-tokens [id="linked-tokens"] { grid-area: linked; }
+  .page-preferences-tokens [id="create-linked"] { grid-area: create; }
+  .page-preferences-tokens [id="token-browser"] { grid-area: browser; }
+  .page-preferences-tokens [id="revoke-primary"] { grid-area: revoke; }
 }
 }

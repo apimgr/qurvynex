@@ -185,8 +185,11 @@ func TestNeedsRenewal(t *testing.T) {
 	if !NeedsRenewal(time.Now().Add(24 * time.Hour)) {
 		t.Error("expiring in 1 day should need renewal")
 	}
-	if NeedsRenewal(time.Now().Add(30 * 24 * time.Hour)) {
-		t.Error("expiring in 30 days should not need renewal")
+	if !NeedsRenewal(time.Now().Add(30 * 24 * time.Hour)) {
+		t.Error("expiring in 30 days should need renewal")
+	}
+	if NeedsRenewal(time.Now().Add(31 * 24 * time.Hour)) {
+		t.Error("expiring in 31 days should not need renewal")
 	}
 	if !NeedsRenewal(time.Now().Add(-time.Hour)) {
 		t.Error("already-expired cert should need renewal")

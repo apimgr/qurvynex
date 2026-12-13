@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"time"
 
 	"github.com/apimgr/shortner/src/common/i18n"
 	"github.com/gogpu/gg"
@@ -56,6 +57,26 @@ func RunDashboard(client *api.Client, server, lang string, saveOwnerToken func(s
 	return runWindow("Shortner", func(theme *material3.Theme, window *app.Window) *primitives.BoxWidget {
 		return dashboard(client, server, lang, saveOwnerToken, theme, window)
 	})
+}
+
+// ConfirmUpdate opens a native confirmation dialog for an interactive client
+// update. Closing the window or choosing Cancel leaves the binary untouched.
+func ConfirmUpdate(lang, current, latest string) (bool, error) {
+	confirmed := false
+	err := runWindow("Shortner update", func(theme *material3.Theme, window *app.Window) *primitives.BoxWidget {
+		prompt := dialog.Confirm(
+			i18n.Translate(lang, "client.update.confirm_title"),
+			i18n.TranslateFormat(lang, "client.update.confirm_details", map[string]string{"current": current, "latest": latest}),
+			func() { window.Close() },
+			func() {
+				confirmed = true
+				window.Close()
+			},
+		)
+		prompt.Show(window.Context())
+		return primitives.Box(primitives.Text(i18n.Translate(lang, "client.update.confirm_title")).FontSize(20).Bold()).Padding(24)
+	})
+	return confirmed, err
 }
 
 // RunSetup opens the first-run server and token form and verifies connectivity
@@ -138,6 +159,7 @@ func dashboard(client *api.Client, server, lang string, saveOwnerToken func(stri
 	url := ""
 	slug := ""
 	updatedURL := ""
+	updatedExpiry := ""
 	status := state.NewSignal("Create a short link or refresh the public link list.")
 	urlField := textfield.New(
 		textfield.Placeholder("https://destination.example"),
@@ -199,8 +221,8 @@ func dashboard(client *api.Client, server, lang string, saveOwnerToken func(stri
 	}), button.A11yHint("Load the latest public links from the server"))
 	slugField := textfield.New(textfield.Placeholder("Short code"), textfield.A11yLabel("Short code for link actions"), textfield.OnChange(func(v string) { slug = strings.TrimSpace(v) }))
 	updatedURLField := textfield.New(
-		textfield.Placeholder("New destination URL"),
-		textfield.A11yLabel("New destination URL"),
+		textfield.Placeholder("New destination URL (optional)"),
+		textfield.A11yLabel("New destination URL (optional)"),
 		textfield.Validation(func(value string) string {
 			if strings.TrimSpace(value) != "" && !clientconfig.ValidateServerURL(strings.TrimSpace(value)) {
 				return "Enter a valid HTTP or HTTPS URL."
@@ -208,6 +230,20 @@ func dashboard(client *api.Client, server, lang string, saveOwnerToken func(stri
 			return ""
 		}),
 		textfield.OnChange(func(v string) { updatedURL = strings.TrimSpace(v) }),
+	)
+	updatedExpiryField := textfield.New(
+		textfield.Placeholder("New expiration (optional; RFC 3339)"),
+		textfield.A11yLabel("New expiration (optional; RFC 3339)"),
+		textfield.Validation(func(value string) string {
+			if strings.TrimSpace(value) == "" {
+				return ""
+			}
+			if _, err := time.Parse(time.RFC3339, strings.TrimSpace(value)); err != nil {
+				return "Enter an RFC 3339 timestamp."
+			}
+			return ""
+		}),
+		textfield.OnChange(func(v string) { updatedExpiry = strings.TrimSpace(v) }),
 	)
 	getLink := button.New(button.TextOpt("Get link"), button.PainterOpt(material3.ButtonPainter{Theme: theme}), button.OnClick(func() {
 		if slug == "" {
@@ -226,19 +262,19 @@ func dashboard(client *api.Client, server, lang string, saveOwnerToken func(stri
 		}
 		status.Set(fmt.Sprintf("%s\n%s\nCreated: %s\nExpires: %s\nClicks: %d", link.ShortURL, link.DestinationURL, link.CreatedAt, expires, link.ClickCount))
 	}), button.A11yHint("Read a link by its short code"))
-	updateLink := button.New(button.TextOpt("Update destination"), button.PainterOpt(material3.ButtonPainter{Theme: theme}), button.OnClick(func() {
-		if slug == "" || !clientconfig.ValidateServerURL(updatedURL) {
-			showError(window, theme, "Link details required", "Enter a short code and a valid new destination URL.")
+	updateLink := button.New(button.TextOpt("Update link"), button.PainterOpt(material3.ButtonPainter{Theme: theme}), button.OnClick(func() {
+		if slug == "" || (updatedURL == "" && updatedExpiry == "") || (updatedURL != "" && !clientconfig.ValidateServerURL(updatedURL)) {
+			showError(window, theme, "Link details required", "Enter a short code and at least one valid field to update.")
 			return
 		}
-		link, err := client.UpdateLink(context.Background(), slug, updatedURL, "")
+		link, err := client.UpdateLink(context.Background(), slug, updatedURL, updatedExpiry)
 		if err != nil {
 			status.Set("Could not update link: " + err.Error())
 			showError(window, theme, "Could not update link", err.Error())
 			return
 		}
 		status.Set("Updated " + link.ShortURL + " to " + link.DestinationURL)
-	}), button.A11yHint("Change the destination for the selected short code"))
+	}), button.A11yHint("Change the destination or expiration for the selected short code"))
 	deleteLink := button.New(button.TextOpt("Delete link"), button.PainterOpt(material3.ButtonPainter{Theme: theme}), button.OnClick(func() {
 		if slug == "" {
 			showError(window, theme, "Short code required", "Enter a short code first.")
@@ -280,6 +316,7 @@ func dashboard(client *api.Client, server, lang string, saveOwnerToken func(stri
 		primitives.HBox(create, refresh).Gap(12),
 		slugField,
 		updatedURLField,
+		updatedExpiryField,
 		primitives.HBox(getLink, updateLink).Gap(12),
 		primitives.HBox(deleteLink, showStats, health).Gap(12),
 		primitives.Text("").ContentSignal(status),

@@ -126,6 +126,37 @@ func TestSchedulerInterruptionPreservesFailureState(t *testing.T) {
 	}
 }
 
+func TestNormalizeSchedulerTaskStatusPreservesHistoryAndChecksLockSnapshot(t *testing.T) {
+	sqlDB := openTestDB(t)
+	ctx := context.Background()
+	if err := UpsertSchedulerTask(ctx, sqlDB, "legacy_task", "Legacy Task", "@daily"); err != nil {
+		t.Fatal(err)
+	}
+	started := time.Now().Add(-time.Minute)
+	if err := RecordSchedulerRun(ctx, sqlDB, "legacy_task", started, started.Add(time.Second), nil, "failed", "prior failure"); err != nil {
+		t.Fatal(err)
+	}
+	lockedAt := time.Now().Add(-time.Hour).UTC().Truncate(time.Second)
+	if _, err := sqlDB.ExecContext(ctx, `UPDATE scheduler_tasks SET last_status = ?, locked_by = ?, locked_at = ? WHERE id = ?`, "legacy-state", "old-node", lockedAt.Unix(), "legacy_task"); err != nil {
+		t.Fatal(err)
+	}
+	changed, err := NormalizeSchedulerTaskStatus(ctx, sqlDB, "legacy_task", "legacy-state", "old-node", &lockedAt)
+	if err != nil || !changed {
+		t.Fatalf("NormalizeSchedulerTaskStatus() = %v, %v; want true, nil", changed, err)
+	}
+	row, err := GetSchedulerTask(ctx, sqlDB, "legacy_task")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row.LastStatus != "interrupted" || row.LastError != "prior failure" || row.FailCount != 1 {
+		t.Fatalf("normalized row lost state: status=%q error=%q fail_count=%d", row.LastStatus, row.LastError, row.FailCount)
+	}
+	changed, err = NormalizeSchedulerTaskStatus(ctx, sqlDB, "legacy_task", "legacy-state", "old-node", &lockedAt)
+	if err != nil || changed {
+		t.Fatalf("NormalizeSchedulerTaskStatus() stale snapshot = %v, %v; want false, nil", changed, err)
+	}
+}
+
 func TestListSchedulerTasks(t *testing.T) {
 	sqlDB := openTestDB(t)
 	ctx := context.Background()

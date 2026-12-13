@@ -20,7 +20,7 @@
       if (busy) {
         if (button.dataset.idleText === undefined) button.dataset.idleText = labelOf(button);
         var loadingScript = document.querySelector("script[data-loading-label]");
-        var loadingText = button.dataset.loadingText || (loadingScript && loadingScript.dataset.loadingLabel) || "Loading...";
+        var loadingText = button.dataset.loadingText || (loadingScript && loadingScript.dataset.loadingLabel) || "";
         button.dataset.loadingText = loadingText;
         var width = button.getBoundingClientRect().width;
         if (width > 0) button.style.setProperty("--btn-hold-width", Math.ceil(width) + "px");
@@ -67,9 +67,10 @@
     var strings = {
       lang: element.getAttribute("data-lang") || "en",
       dir: element.getAttribute("data-dir") || "ltr",
-      title: element.getAttribute("data-title") || "Offline",
-      heading: element.getAttribute("data-heading") || "You are offline",
-      message: element.getAttribute("data-message") || "This page could not be loaded and no cached copy is available. Check your connection and try again."
+      title: element.getAttribute("data-title") || "",
+      heading: element.getAttribute("data-heading") || "",
+      message: element.getAttribute("data-message") || "",
+      reload: element.getAttribute("data-reload") || ""
     };
     window.caches.open("shortner-offline-strings").then(function (cache) {
       return cache.put("/offline-strings.json", new Response(JSON.stringify(strings), {
@@ -79,6 +80,61 @@
   }
 
   cacheOfflineStrings();
+
+  function recoveryPanel(strings) {
+    var panel = document.createElement("main");
+    panel.className = "container stack";
+    panel.setAttribute("role", "alert");
+    var heading = document.createElement("h1");
+    heading.textContent = strings.heading || "";
+    var message = document.createElement("p");
+    message.textContent = strings.message || "";
+    var link = document.createElement("a");
+    link.className = "btn btn-primary";
+    link.href = window.location.href;
+    link.textContent = strings.reload || "";
+    panel.append(heading, message, link);
+    document.title = strings.title || "";
+    document.documentElement.lang = strings.lang || "en";
+    document.documentElement.dir = strings.dir || "ltr";
+    document.body.replaceChildren(panel);
+  }
+
+  function recoveryStrings() {
+    var element = document.getElementById("offline-strings");
+    return element ? {
+      lang: element.getAttribute("data-lang"),
+      dir: element.getAttribute("data-dir"),
+      title: element.getAttribute("data-title"),
+      heading: element.getAttribute("data-heading"),
+      message: element.getAttribute("data-message"),
+      reload: element.getAttribute("data-reload")
+    } : {};
+  }
+
+  var recoveryTimer = window.setTimeout(function () {
+    var recoveredKey = "shortner_recovered";
+    try {
+      if (window.sessionStorage.getItem(recoveredKey)) {
+        recoveryPanel(recoveryStrings());
+        return;
+      }
+      window.sessionStorage.setItem(recoveredKey, "1");
+    } catch (_) {
+      recoveryPanel(recoveryStrings());
+      return;
+    }
+    var unregister = window.navigator.serviceWorker
+      ? window.navigator.serviceWorker.getRegistrations().then(function (registrations) {
+        return Promise.all(registrations.map(function (registration) { return registration.unregister(); }));
+      }) : Promise.resolve();
+    var clearCaches = window.caches
+      ? window.caches.keys().then(function (keys) {
+        return Promise.all(keys.map(function (key) { return window.caches.delete(key); }));
+      }) : Promise.resolve();
+    Promise.allSettled([unregister, clearCaches]).then(function () { window.location.reload(); });
+  }, 10000);
+  document.addEventListener("DOMContentLoaded", function () { window.clearTimeout(recoveryTimer); }, { once: true });
 
   function registerServiceWorker() {
     var installButton = document.querySelector("[data-install-action]");
@@ -229,6 +285,80 @@
     return (container && container.getAttribute(name)) || element.getAttribute(name) || "";
   }
 
+  function showCopyFeedback(button, label) {
+    var state = button._copyFeedbackState;
+    if (!state) {
+      var icon = button.querySelector(".copy-icon, [aria-hidden='true']");
+      var feedbackIcon = document.createElement("span");
+      feedbackIcon.className = "copy-icon";
+      feedbackIcon.setAttribute("aria-hidden", "true");
+      feedbackIcon.textContent = "✓";
+      button.insertBefore(feedbackIcon, button.firstChild);
+      var oldIconHidden = icon ? icon.hidden : false;
+      if (icon) icon.hidden = true;
+
+      var copyText = button.querySelector(".copy-text");
+      var createdCopyText = false;
+      var oldTextNode = null;
+      var oldCopyText = "";
+      if (!copyText) {
+        oldTextNode = Array.prototype.find.call(button.childNodes, function (node) {
+          return node.nodeType === Node.TEXT_NODE && node.textContent.trim() !== "";
+        });
+        copyText = document.createElement("span");
+        copyText.className = "copy-text";
+        if (oldTextNode) {
+          oldCopyText = oldTextNode.textContent;
+          copyText.textContent = oldCopyText;
+          button.replaceChild(copyText, oldTextNode);
+        } else {
+          button.appendChild(copyText);
+        }
+        createdCopyText = true;
+      } else {
+        oldCopyText = copyText.textContent;
+      }
+      var oldAriaLive = copyText.getAttribute("aria-live");
+      var oldButtonAriaLive = button.getAttribute("aria-live");
+      if (createdCopyText) button.setAttribute("aria-live", "polite");
+      state = {
+        icon: icon,
+        feedbackIcon: feedbackIcon,
+        oldIconHidden: oldIconHidden,
+        copyText: copyText,
+        createdCopyText: createdCopyText,
+        oldTextNode: oldTextNode,
+        oldCopyText: oldCopyText,
+        oldAriaLive: oldAriaLive,
+        oldButtonAriaLive: oldButtonAriaLive
+      };
+      button._copyFeedbackState = state;
+    } else if (button._copyFeedbackTimer) {
+      window.clearTimeout(button._copyFeedbackTimer);
+    }
+
+    state.copyText.setAttribute("aria-live", "polite");
+    state.copyText.textContent = label;
+    button.classList.add("is-copied");
+    button._copyFeedbackTimer = window.setTimeout(function () {
+      button.classList.remove("is-copied");
+      state.feedbackIcon.remove();
+      if (state.icon) state.icon.hidden = state.oldIconHidden;
+      if (state.createdCopyText) {
+        if (state.oldTextNode) button.replaceChild(state.oldTextNode, state.copyText);
+        else state.copyText.remove();
+      } else {
+        state.copyText.textContent = state.oldCopyText;
+        if (state.oldAriaLive === null) state.copyText.removeAttribute("aria-live");
+        else state.copyText.setAttribute("aria-live", state.oldAriaLive);
+      }
+      if (state.oldButtonAriaLive === null) button.removeAttribute("aria-live");
+      else button.setAttribute("aria-live", state.oldButtonAriaLive);
+      delete button._copyFeedbackState;
+      delete button._copyFeedbackTimer;
+    }, 2000);
+  }
+
   function toastDuration(kind) {
     if (kind === "error") return 0;
     var container = document.getElementById("toast-container");
@@ -255,7 +385,9 @@
     var close = document.createElement("button");
     close.className = "toast-close";
     close.type = "button";
-    close.setAttribute("aria-label", container.getAttribute("data-dismiss-label") || "");
+    var dismissLabel = container.getAttribute("data-dismiss-label") || "";
+    close.setAttribute("aria-label", dismissLabel);
+    close.setAttribute("title", dismissLabel);
     close.textContent = "×";
     toast.appendChild(icon);
     toast.appendChild(text);
@@ -311,14 +443,26 @@
       return;
     }
     if (item.timer) window.clearTimeout(item.timer);
-    item.element.remove();
-    activeToasts.delete(id);
-    if (toastQueue.length > 0) renderToast(toastQueue.shift());
+    if (item.removing) return;
+    item.removing = true;
+    var finishRemoval = function (event) {
+      if (event && event.target !== item.element) return;
+      if (item.removed) return;
+      item.removed = true;
+      window.clearTimeout(item.removalTimer);
+      item.element.remove();
+      activeToasts.delete(id);
+      if (toastQueue.length > 0) renderToast(toastQueue.shift());
+    };
+    item.element.classList.add("toast-removing");
+    item.element.addEventListener("animationend", finishRemoval, { once: true });
+    item.removalTimer = window.setTimeout(finishRemoval, 250);
   }
 
   function dismissAllToasts() {
     activeToasts.forEach(function (item) {
       if (item.timer) window.clearTimeout(item.timer);
+      if (item.removalTimer) window.clearTimeout(item.removalTimer);
       item.element.remove();
     });
     activeToasts.clear();
@@ -386,7 +530,17 @@
         if (!response.ok && response.status !== 303 && response.type !== "opaqueredirect") throw new Error(String(response.status));
         themes.forEach(function (theme) { document.documentElement.classList.remove("theme-" + theme); });
         document.documentElement.classList.add("theme-" + next);
-        form.elements.theme.value = nextTheme(next);
+        var target = nextTheme(next);
+        form.elements.theme.value = target;
+        var button = form.querySelector(".theme-button");
+        var label = form.getAttribute("data-theme-label-" + target);
+        if (button && label) {
+          button.setAttribute("data-theme", next);
+          button.setAttribute("aria-label", label);
+          button.setAttribute("title", label);
+          var hiddenLabel = button.querySelector(".visually-hidden");
+          if (hiddenLabel) hiddenLabel.textContent = label;
+        }
       } catch (_) {
         form.submit();
       }
@@ -453,14 +607,7 @@
       var value = visibleToken && tokenCode ? tokenCode.textContent.trim() : el.getAttribute("data-copy");
       copyToClipboard(value).then(function () {
         var copied = containerLabel(el, "data-copied-label");
-        var copyText = el.querySelector(".copy-text");
-        var originalText = copyText ? copyText.textContent : "";
-        el.classList.add("is-copied");
-        if (copyText) copyText.textContent = copied;
-        window.setTimeout(function () {
-          el.classList.remove("is-copied");
-          if (copyText) copyText.textContent = originalText;
-        }, 2000);
+        showCopyFeedback(el, copied);
         showToast(copied, "success");
         announce(copied);
       }, function () {
@@ -474,5 +621,26 @@
   document.addEventListener("DOMContentLoaded", function () {
     registerServiceWorker();
     enhanceVisibleTokenCopy();
+    document.querySelectorAll("[data-js-gallery-indeterminate]").forEach(function (input) {
+      input.indeterminate = true;
+    });
+    document.querySelectorAll("[data-js-gallery-open-modal]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        var dialog = button.parentElement.querySelector("[data-js-gallery-modal]");
+        if (dialog && !dialog.open) dialog.showModal();
+      });
+    });
+    document.querySelectorAll("[data-js-gallery-close-modal]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        var dialog = button.closest("[data-js-gallery-modal]");
+        if (dialog && dialog.open) dialog.close();
+      });
+    });
+    document.querySelectorAll("[data-flash-kind]").forEach(function (flash) {
+      var message = flash.textContent.trim();
+      if (!message) return;
+      showToast(message, flash.getAttribute("data-flash-kind"));
+      flash.hidden = true;
+    });
   });
 })();

@@ -41,7 +41,7 @@ func frontendTextMiddleware(next http.Handler) http.Handler {
 }
 
 func frontendPagePath(path string) bool {
-	for _, prefix := range []string{"/api/", "/cli/", "/static/", "/locales/", "/metrics/"} {
+	for _, prefix := range []string{"/api/", "/cli/", "/static/", "/metrics/"} {
 		if strings.HasPrefix(path, prefix) {
 			return false
 		}

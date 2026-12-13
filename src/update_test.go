@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/apimgr/shortner/src/common/version"
+	"github.com/apimgr/shortner/src/db"
 	"github.com/apimgr/shortner/src/paths"
 	"github.com/apimgr/shortner/src/updater"
 )
@@ -106,8 +107,8 @@ func TestRunUpdateInstall(t *testing.T) {
 			if installed != "v9.9.9" {
 				t.Errorf("installed = %q, want v9.9.9", installed)
 			}
-			if !strings.Contains(out, "Verified checksum and installed v9.9.9") {
-				t.Errorf("output = %q, want the install confirmation", out)
+			if !strings.Contains(out, "Downloading v9.9.9") {
+				t.Errorf("output = %q, want the download notice", out)
 			}
 			// No server is running (the PID file does not exist), so the
 			// operator is told to start it rather than a restart being faked.
@@ -255,13 +256,15 @@ func TestRecordUpdateState(t *testing.T) {
 	p := updatePaths(t)
 
 	release := &updater.Release{TagName: "v1.2.3"}
-	recordUpdateState(p, "beta", release)
+	if err := recordUpdateState(p, "beta", release); err != nil {
+		t.Fatal(err)
+	}
 	state := updater.LoadState(updater.StatePath(p.Data))
 	if state.Branch != "beta" || state.AvailableVersion != "v1.2.3" {
 		t.Fatalf("state = %+v, want branch beta / v1.2.3", state)
 	}
-	if state.NotifiedKey != release.Key() {
-		t.Errorf("NotifiedKey = %q, want %q", state.NotifiedKey, release.Key())
+	if state.NotifiedKey != "" {
+		t.Errorf("NotifiedKey = %q, want unchanged notification state", state.NotifiedKey)
 	}
 	if state.CheckedAt.IsZero() {
 		t.Error("CheckedAt is zero, want the check timestamp")
@@ -269,9 +272,27 @@ func TestRecordUpdateState(t *testing.T) {
 
 	// A later check that finds nothing must clear the stale marker so
 	// --status stops advertising an already-installed version.
-	recordUpdateState(p, "beta", nil)
+	if err := recordUpdateState(p, "beta", nil); err != nil {
+		t.Fatal(err)
+	}
 	if got := updater.LoadState(updater.StatePath(p.Data)).AvailableVersion; got != "" {
 		t.Errorf("AvailableVersion = %q, want it cleared", got)
+	}
+	store, err := db.OpenAt(filepath.Join(p.DB, "server.db"), p.DB, db.DefaultPool(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := store.Close(); err != nil {
+			t.Errorf("close update state database: %v", err)
+		}
+	})
+	check, err := db.GetUpdateCheckState(context.Background(), store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if check.Channel != "beta" || check.LatestVersion != version.String() || check.Available {
+		t.Errorf("persisted check = %+v, want current beta result", check)
 	}
 }
 

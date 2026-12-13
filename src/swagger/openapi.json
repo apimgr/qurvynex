@@ -558,6 +558,9 @@
             "type": "object"
           },
           "checks": {
+            "additionalProperties": {
+              "type": "string"
+            },
             "properties": {
               "cache": {
                 "type": "string"
@@ -586,10 +589,44 @@
             ],
             "type": "object"
           },
+          "db_locality": {
+            "type": "string"
+          },
+          "db_type": {
+            "type": "string"
+          },
+          "degraded_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "features": {
             "properties": {
+              "cache": {
+                "properties": {
+                  "fallback": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "fallback"
+                ],
+                "type": "object"
+              },
+              "database": {
+                "properties": {
+                  "fallback": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "fallback"
+                ],
+                "type": "object"
+              },
               "geoip": {
-                "type": "boolean"
+                "type": "string"
               },
               "i2p": {
                 "properties": {
@@ -653,7 +690,8 @@
             "required": [
               "tor",
               "i2p",
-              "geoip"
+              "geoip",
+              "cache"
             ],
             "type": "object"
           },
@@ -788,6 +826,8 @@
           "build",
           "uptime",
           "mode",
+          "db_type",
+          "db_locality",
           "timestamp",
           "features",
           "checks",
@@ -2985,6 +3025,46 @@
             "name": "api_version",
             "required": true,
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Case-insensitive substring in the short code or destination URL; empty by default.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 256,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Filter by expiration state; omitted means all links.",
+            "in": "query",
+            "name": "expiry",
+            "required": false,
+            "schema": {
+              "enum": [
+                "active",
+                "expired",
+                "never"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Sort order (default newest).",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "newest",
+              "enum": [
+                "newest",
+                "oldest",
+                "clicks",
+                "slug"
+              ],
               "type": "string"
             }
           },

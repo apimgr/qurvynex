@@ -28,7 +28,7 @@ func TestPrintVersion(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("unexpected code %d", code)
 	}
-	if !strings.HasPrefix(out, "shortner ") {
-		t.Errorf("printVersion() output = %q, want prefix %q", out, "shortner ")
+	if !strings.HasPrefix(out, "shortner ") || !strings.Contains(strings.SplitN(out, "\n", 2)[0], " (") {
+		t.Errorf("printVersion() output = %q, want first line name, version, and commit", out)
 	}
 }

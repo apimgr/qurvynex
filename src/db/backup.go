@@ -107,7 +107,7 @@ func RecordBackupOnHandle(ctx context.Context, handle Handle, record BackupMetad
 
 // SeedEmptyFromSQLite copies an archived SQLite database into an empty
 // remote store. It leaves any database containing application state intact.
-func SeedEmptyFromSQLite(ctx context.Context, handle Handle, sqlitePath string) (seeded bool, resultErr error) {
+func SeedEmptyFromSQLite(ctx context.Context, handle Handle, sqlitePath string, appSecrets ...[]AppSecretRecord) (seeded bool, resultErr error) {
 	store, ok := handle.(*Store)
 	if !ok || sqlitePath == "" {
 		return false, errors.New("db: remote seed requires a database store and SQLite source")
@@ -259,6 +259,27 @@ func SeedEmptyFromSQLite(ctx context.Context, handle Handle, sqlitePath string) 
 			}
 			if err := rows.Close(); err != nil {
 				return err
+			}
+		}
+		if len(appSecrets) > 0 {
+			var count int
+			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM app_secrets`).Scan(&count); err != nil {
+				return err
+			}
+			if count == 0 {
+				seen := make(map[string]struct{}, len(appSecrets[0]))
+				for _, secret := range appSecrets[0] {
+					if strings.TrimSpace(secret.Name) == "" || secret.Value == "" || secret.Version < 1 || secret.UpdatedAt == "" {
+						return errors.New("db: invalid app_secrets archive record")
+					}
+					if _, exists := seen[secret.Name]; exists {
+						return errors.New("db: duplicate app_secrets archive record")
+					}
+					seen[secret.Name] = struct{}{}
+					if _, err := tx.ExecContext(ctx, `INSERT INTO app_secrets(name,value,version,updated_at) VALUES(?,?,?,?)`, secret.Name, secret.Value, secret.Version, secret.UpdatedAt); err != nil {
+						return err
+					}
+				}
 			}
 		}
 		seeded = true

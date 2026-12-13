@@ -73,11 +73,15 @@ func TestNewForInit(t *testing.T) {
 		{OpenRC, "openrc"},
 		{SysVinit, "sysvinit"},
 		{Runit, "runit"},
+		{S6, "s6"},
 		{RCd, "rcd"},
 		{Launchd, "launchd"},
 	}
 	for _, tc := range tests {
 		t.Run(string(tc.init), func(t *testing.T) {
+			if tc.init == S6 {
+				p.Scandir = "/run/service"
+			}
 			m, err := newForInit(tc.init, p)
 			if err != nil {
 				t.Fatalf("newForInit(%v): %v", tc.init, err)
@@ -93,6 +97,12 @@ func TestNewForInit(t *testing.T) {
 
 	if _, err := newForInit(UnknownInit, p); !errors.Is(err, ErrUnsupported) {
 		t.Errorf("newForInit(unknown) error = %v, want ErrUnsupported", err)
+	}
+}
+
+func TestVirtualServiceAccountName(t *testing.T) {
+	if got, want := virtualServiceAccountName("shortner"), `NT SERVICE\shortner`; got != want {
+		t.Fatalf("virtual service account = %q, want %q", got, want)
 	}
 }
 
@@ -277,6 +287,10 @@ func TestManagerVerbs(t *testing.T) {
 		{name: "runit stop", init: Runit, verb: Manager.Stop, want: []string{"sv stop shortner"}},
 		{name: "runit restart", init: Runit, verb: Manager.Restart, want: []string{"sv restart shortner"}},
 		{name: "runit reload", init: Runit, verb: Manager.Reload, want: []string{"sv hup shortner"}},
+		{name: "s6 start", init: S6, verb: Manager.Start, want: []string{"s6-svc -u /tmp/s6-services/shortner"}},
+		{name: "s6 stop", init: S6, verb: Manager.Stop, want: []string{"s6-svc -d /tmp/s6-services/shortner"}},
+		{name: "s6 restart", init: S6, verb: Manager.Restart, want: []string{"s6-svc -r /tmp/s6-services/shortner"}},
+		{name: "s6 reload", init: S6, verb: Manager.Reload, want: []string{"s6-svc -h /tmp/s6-services/shortner"}},
 
 		{name: "rcd enable", init: RCd, verb: Manager.Enable, want: []string{"sysrc shortner_enable=YES"}},
 		{name: "rcd disable", init: RCd, verb: Manager.Disable, want: []string{"sysrc shortner_enable=NO"}},
@@ -289,6 +303,9 @@ func TestManagerVerbs(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.init == S6 {
+				p.Scandir = "/tmp/s6-services"
+			}
 			m, err := newForInit(tc.init, p)
 			if err != nil {
 				t.Fatalf("newForInit: %v", err)
@@ -316,11 +333,15 @@ func TestManagerFiles(t *testing.T) {
 		{OpenRC, []string{"/etc/init.d/shortner"}},
 		{SysVinit, []string{"/etc/init.d/shortner"}},
 		{Runit, []string{"/etc/sv/shortner"}},
+		{S6, []string{"/etc/s6/sv/shortner", "/run/service/shortner"}},
 		{RCd, []string{"/usr/local/etc/rc.d/shortner"}},
 		{Launchd, []string{"/Library/LaunchDaemons/io.github.apimgr.shortner.plist"}},
 	}
 	for _, tc := range tests {
 		t.Run(string(tc.init), func(t *testing.T) {
+			if tc.init == S6 {
+				p.Scandir = "/run/service"
+			}
 			m, err := newForInit(tc.init, p)
 			if err != nil {
 				t.Fatalf("newForInit: %v", err)
@@ -354,11 +375,16 @@ func TestNotInstalledStatus(t *testing.T) {
 	p := templateParams()
 	// Point the launchd plist and the runit service dir at a temp tree so
 	// a real /Library or /etc/sv on the host cannot influence the result.
-	for _, init := range []InitSystem{Systemd, OpenRC, SysVinit, Runit, RCd, Launchd} {
+	for _, init := range []InitSystem{Systemd, OpenRC, SysVinit, Runit, S6, RCd, Launchd} {
 		t.Run(string(init), func(t *testing.T) {
 			rec := &recorder{}
 			rec.install(t)
-			m, err := newForInit(init, p)
+			managerParams := p
+			if init == S6 {
+				managerParams.Scandir = filepath.Join(t.TempDir(), "scan")
+				managerParams.S6ServiceRoot = filepath.Join(t.TempDir(), "definitions")
+			}
+			m, err := newForInit(init, managerParams)
 			if err != nil {
 				t.Fatalf("newForInit: %v", err)
 			}
@@ -382,6 +408,7 @@ type fakeManager struct {
 	calls   []string
 	files   []string
 	stopErr error
+	status  Status
 }
 
 func (f *fakeManager) record(name string) { f.calls = append(f.calls, name) }
@@ -396,7 +423,12 @@ func (f *fakeManager) Start() error    { f.record("start"); return nil }
 func (f *fakeManager) Stop() error     { f.record("stop"); return f.stopErr }
 func (f *fakeManager) Restart() error  { f.record("restart"); return nil }
 func (f *fakeManager) Reload() error   { f.record("reload"); return nil }
-func (f *fakeManager) Status() Status  { return Status{State: "stopped"} }
+func (f *fakeManager) Status() Status {
+	if f.status.State == "" {
+		return Status{State: "stopped"}
+	}
+	return f.status
+}
 
 func TestInstallOrder(t *testing.T) {
 	f := &fakeManager{}
@@ -409,14 +441,23 @@ func TestInstallOrder(t *testing.T) {
 	}
 }
 
-// TestDisableIgnoresStopFailure covers PART 23 "Service Disable Logic":
-// an already-stopped service must still get disabled.
-func TestDisableIgnoresStopFailure(t *testing.T) {
+// TestDisableSkipsStoppedService covers PART 23 "Service Disable Logic".
+func TestDisableSkipsStoppedService(t *testing.T) {
 	f := &fakeManager{stopErr: errors.New("already stopped")}
 	if err := Disable(f); err != nil {
 		t.Fatalf("Disable: %v", err)
 	}
-	if got, want := strings.Join(f.calls, ","), "stop,disable"; got != want {
+	if got, want := strings.Join(f.calls, ","), "disable"; got != want {
+		t.Errorf("calls = %q, want %q", got, want)
+	}
+}
+
+func TestDisableReportsFailureStoppingRunningService(t *testing.T) {
+	f := &fakeManager{stopErr: errors.New("permission denied"), status: Status{State: "running"}}
+	if err := Disable(f); err == nil {
+		t.Fatal("Disable returned nil after failing to stop running service")
+	}
+	if got, want := strings.Join(f.calls, ","), "stop"; got != want {
 		t.Errorf("calls = %q, want %q", got, want)
 	}
 }
@@ -457,7 +498,7 @@ func TestUninstallRemovesEverything(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Uninstall: %v", err)
 	}
-	if got, want := strings.Join(f.calls, ","), "stop,disable,remove"; got != want {
+	if got, want := strings.Join(f.calls, ","), "disable,remove"; got != want {
 		t.Errorf("calls = %q, want %q", got, want)
 	}
 	for _, dir := range []string{p.ConfigDir, p.DataDir, p.CacheDir, p.LogDir, p.BackupDir} {

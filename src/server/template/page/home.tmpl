@@ -15,7 +15,7 @@
 {{if $.Link.OwnerToken}}
 <div class="stack" role="group" aria-labelledby="home-token-title">
 <p class="form-group-label" id="home-token-title">{{t $.Base.Lang "home.your_token"}}</p>
-<div class="long-string monospace-data api-token"><code class="copy-value">{{$.Link.OwnerToken}}</code><button type="button" class="copy-btn" data-js-copy-visible-token hidden aria-label="{{t $.Base.Lang "home.copy_owner_token"}}">{{t $.Base.Lang "common.copy"}}</button></div>
+<div class="long-string monospace-data api-token"><code class="copy-value">{{$.Link.OwnerToken}}</code><button type="button" class="copy-btn" data-js-copy-visible-token hidden aria-label="{{t $.Base.Lang "home.copy_owner_token"}}" title="{{t $.Base.Lang "home.copy_owner_token"}}">{{t $.Base.Lang "common.copy"}}</button></div>
 <p>{{t $.Base.Lang "home.token_shown_once"}}</p>
 <a href="{{path "/server/preferences/tokens"}}">{{t $.Base.Lang "header.manage_tokens"}}</a>
 </div>

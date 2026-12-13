@@ -36,6 +36,14 @@ type Owner struct {
 	CreatedAt, LastSeenAt time.Time
 }
 
+type TokenMergeLimitError struct {
+	Active, Maximum int
+}
+
+func (e *TokenMergeLimitError) Error() string {
+	return fmt.Sprintf("merge exceeds linked token limit: %d active tokens, maximum %d", e.Active, e.Maximum)
+}
+
 func (t *APIToken) IsActive() bool {
 	return t != nil && t.RevokedAt == nil && (t.ExpiresAt == nil || time.Now().Before(*t.ExpiresAt))
 }
@@ -56,6 +64,8 @@ func MaskAPIToken(t *APIToken) string {
 }
 
 func CreateOwner(ctx context.Context, sqlDB Handle) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
 	id, err := security.RandomString("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789", 32)
 	if err != nil {
 		return "", err
@@ -68,6 +78,8 @@ func CreateOwner(ctx context.Context, sqlDB Handle) (string, error) {
 }
 
 func GetOwner(ctx context.Context, sqlDB Handle, id string) (*Owner, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
 	var o Owner
 	var created, seen int64
 	if err := sqlDB.QueryRowContext(ctx, `SELECT id,created_at,last_seen_at FROM owners WHERE id=?`, id).Scan(&o.ID, &created, &seen); err != nil {
@@ -164,6 +176,8 @@ func createToken(ctx context.Context, sqlDB Handle, ownerID, kind, scope, name s
 }
 
 func LookupTokenByRaw(ctx context.Context, sqlDB Handle, raw string, encryptionKeys ...[]byte) (*APIToken, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
 	if !strings.HasPrefix(raw, "own_") {
 		return nil, ErrNotFound
 	}
@@ -192,13 +206,19 @@ func LookupTokenByRaw(ctx context.Context, sqlDB Handle, raw string, encryptionK
 			}
 		}
 		if replaceEncrypted {
-			_, _ = sqlDB.ExecContext(ctx, `UPDATE api_tokens SET token_last4=?, token_enc=? WHERE `+tokenIDField(ctx, sqlDB)+`=? AND token_hash=? AND token_prefix=?`, tok.TokenLast4, sealed, tok.ID, tok.TokenHash, tok.TokenPrefix)
+			if _, err := sqlDB.ExecContext(ctx, `UPDATE api_tokens SET token_last4=?, token_enc=? WHERE `+tokenIDField(ctx, sqlDB)+`=? AND token_hash=? AND token_prefix=?`, tok.TokenLast4, sealed, tok.ID, tok.TokenHash, tok.TokenPrefix); err != nil {
+				return nil, HandleQueryError(err)
+			}
 			tok.TokenEnc = sealed
 		} else {
-			_, _ = sqlDB.ExecContext(ctx, `UPDATE api_tokens SET token_last4=? WHERE `+tokenIDField(ctx, sqlDB)+`=? AND token_hash=? AND token_prefix=?`, tok.TokenLast4, tok.ID, tok.TokenHash, tok.TokenPrefix)
+			if _, err := sqlDB.ExecContext(ctx, `UPDATE api_tokens SET token_last4=? WHERE `+tokenIDField(ctx, sqlDB)+`=? AND token_hash=? AND token_prefix=?`, tok.TokenLast4, tok.ID, tok.TokenHash, tok.TokenPrefix); err != nil {
+				return nil, HandleQueryError(err)
+			}
 		}
 	}
-	_ = TouchTokenLastUsed(ctx, sqlDB, tok.ID, tok.OwnerID)
+	if err := TouchTokenLastUsed(ctx, sqlDB, tok.ID, tok.OwnerID); err != nil {
+		return nil, err
+	}
 	return tok, nil
 }
 
@@ -273,6 +293,8 @@ func BackfillTokenLast4(ctx context.Context, sqlDB Handle, key []byte) (int, err
 }
 
 func TouchTokenLastUsed(ctx context.Context, sqlDB Handle, id string, ownerID string) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
 	idField := tokenIDField(ctx, sqlDB)
 	return WithTransaction(ctx, sqlDB, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE api_tokens SET last_used_at=CASE WHEN last_used_at IS NULL OR last_used_at<=strftime('%s','now')-60 THEN strftime('%s','now') ELSE last_used_at END WHERE `+idField+`=?`, id); err != nil {
@@ -284,25 +306,39 @@ func TouchTokenLastUsed(ctx context.Context, sqlDB Handle, id string, ownerID st
 }
 
 func GetTokenByID(ctx context.Context, sqlDB Handle, id string) (*APIToken, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
 	return scanToken(sqlDB.QueryRowContext(ctx, tokenSelect(sqlDB)+` WHERE `+tokenIDField(ctx, sqlDB)+`=?`, id))
 }
 func GetTokenByPublicID(ctx context.Context, sqlDB Handle, id string) (*APIToken, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
 	return GetTokenByID(ctx, sqlDB, id)
 }
 func GetTokenByPrefix(ctx context.Context, sqlDB Handle, prefix string) (*APIToken, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
 	return tokenByPrefix(ctx, sqlDB, prefix)
 }
 func GetPrimaryToken(ctx context.Context, sqlDB Handle, owner string) (*APIToken, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
 	return scanToken(sqlDB.QueryRowContext(ctx, tokenSelect(sqlDB)+` WHERE owner_id=? AND kind='primary' AND revoked_at IS NULL`, owner))
 }
 func ListOwnerTokens(ctx context.Context, sqlDB Handle, owner string) ([]APIToken, error) {
-	return listTokens(ctx, sqlDB, tokenSelect(sqlDB)+` WHERE owner_id=? ORDER BY kind,created_at DESC,`+tokenIDField(context.Background(), sqlDB)+` DESC`, owner)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return listTokens(ctx, sqlDB, tokenSelect(sqlDB)+` WHERE owner_id=? ORDER BY kind,created_at DESC,`+tokenIDField(ctx, sqlDB)+` DESC`, owner)
 }
 func ListActiveTokens(ctx context.Context, sqlDB Handle) ([]APIToken, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
 	return listTokens(ctx, sqlDB, tokenSelect(sqlDB)+` WHERE revoked_at IS NULL ORDER BY created_at DESC`)
 }
 func ListAllTokens(ctx context.Context, sqlDB Handle) ([]APIToken, error) {
-	return listTokens(ctx, sqlDB, tokenSelect(sqlDB)+` ORDER BY created_at DESC,`+tokenIDField(context.Background(), sqlDB)+` DESC`)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return listTokens(ctx, sqlDB, tokenSelect(sqlDB)+` ORDER BY created_at DESC,`+tokenIDField(ctx, sqlDB)+` DESC`)
 }
 
 func tokenSelect(sqlDB Handle) string {
@@ -311,13 +347,26 @@ func tokenSelect(sqlDB Handle) string {
 }
 
 func tokenIDField(ctx context.Context, sqlDB Handle) string {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
 	if columnExists(ctx, sqlDB, "api_tokens", "public_id") {
 		return "public_id"
 	}
 	return "id"
 }
 
+func tokenIDFieldTx(ctx context.Context, tx *sql.Tx) string {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if columnExistsTx(ctx, tx, "api_tokens", "public_id") {
+		return "public_id"
+	}
+	return "id"
+}
+
 func tokenByHash(ctx context.Context, sqlDB Handle, prefix, hash string) (*APIToken, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
 	return scanToken(sqlDB.QueryRowContext(ctx, tokenSelect(sqlDB)+` WHERE token_prefix=? AND token_hash=?`, prefix, hash))
 }
 func scanToken(row tokenRowScanner) (*APIToken, error) {
@@ -348,6 +397,8 @@ func unixPtr(v sql.NullInt64) *time.Time {
 	return &t
 }
 func listTokens(ctx context.Context, db Handle, q string, args ...any) (out []APIToken, resultErr error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
 	rows, err := db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, HandleQueryError(err)
@@ -437,6 +488,8 @@ func tokenLast4(raw string) string {
 }
 
 func UpdateLinkedToken(ctx context.Context, db Handle, owner string, id string, name string, expiry *time.Time, clearExpiry bool) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
 	name = strings.TrimSpace(name)
 	if len(name) < 1 || len(name) > 64 {
 		return errors.New("token name must contain 1 to 64 characters")
@@ -446,24 +499,29 @@ func UpdateLinkedToken(ctx context.Context, db Handle, owner string, id string, 
 		exp = expiry.UTC().Unix()
 	} else if !clearExpiry {
 		var current sql.NullInt64
-		if err := db.QueryRowContext(ctx, `SELECT expires_at FROM api_tokens WHERE `+tokenIDField(context.Background(), db)+`=? AND owner_id=? AND kind='linked' AND revoked_at IS NULL`, id, owner).Scan(&current); err != nil {
+		if err := db.QueryRowContext(ctx, `SELECT expires_at FROM api_tokens WHERE `+tokenIDField(ctx, db)+`=? AND owner_id=? AND kind='linked' AND revoked_at IS NULL`, id, owner).Scan(&current); err != nil {
 			return HandleQueryError(err)
 		}
 		if current.Valid {
 			exp = current.Int64
 		}
 	}
-	res, err := db.ExecContext(ctx, `UPDATE api_tokens SET name=?,expires_at=? WHERE `+tokenIDField(context.Background(), db)+`=? AND owner_id=? AND kind='linked' AND revoked_at IS NULL`, name, exp, id, owner)
+	res, err := db.ExecContext(ctx, `UPDATE api_tokens SET name=?,expires_at=? WHERE `+tokenIDField(ctx, db)+`=? AND owner_id=? AND kind='linked' AND revoked_at IS NULL`, name, exp, id, owner)
 	return checkRowsAffected(res, err)
 }
 func RevokeLinkedToken(ctx context.Context, db Handle, owner string, id string) error {
-	res, err := db.ExecContext(ctx, `UPDATE api_tokens SET revoked_at=strftime('%s','now'),revoked_reason='owner_revoked' WHERE `+tokenIDField(context.Background(), db)+`=? AND owner_id=? AND kind='linked' AND revoked_at IS NULL`, id, owner)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	res, err := db.ExecContext(ctx, `UPDATE api_tokens SET revoked_at=strftime('%s','now'),revoked_reason='owner_revoked' WHERE `+tokenIDField(ctx, db)+`=? AND owner_id=? AND kind='linked' AND revoked_at IS NULL`, id, owner)
 	return checkRowsAffected(res, err)
 }
 
 // DeleteOwner removes the owner, all tokens, linked resources, and their
 // click events in one transaction, as required for primary-token revocation.
 func DeleteOwner(ctx context.Context, db Handle, owner string) (int, int, error) {
+	if owner == "system" {
+		return 0, 0, errors.New("the system owner cannot be deleted")
+	}
 	var links, tokens int
 	err := WithTransaction(ctx, db, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM links WHERE owner_id=?`, owner).Scan(&links); err != nil {
@@ -490,7 +548,127 @@ func DeleteOwner(ctx context.Context, db Handle, owner string) (int, int, error)
 	return links, tokens, nil
 }
 
+// MergeOwners moves one browser's resources and tokens into the owner selected
+// during token restore. The complete migration is atomic.
+func MergeOwners(ctx context.Context, db Handle, source, target string, maximum int) (int, int, []string, error) {
+	if source == target {
+		return 0, 0, nil, nil
+	}
+	if source == "system" || target == "system" {
+		return 0, 0, nil, errors.New("the system owner cannot be merged")
+	}
+	if maximum <= 0 {
+		maximum = 25
+	}
+	linksMoved, tokensMoved := 0, 0
+	prefixes := make([]string, 0)
+	err := WithTransaction(ctx, db, func(tx *sql.Tx) error {
+		var active int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM api_tokens WHERE owner_id IN (?,?) AND kind='linked' AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>strftime('%s','now'))`, source, target).Scan(&active); err != nil {
+			return HandleQueryError(err)
+		}
+		var sourcePrimary int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM api_tokens WHERE owner_id=? AND kind='primary' AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>strftime('%s','now'))`, source).Scan(&sourcePrimary); err != nil {
+			return HandleQueryError(err)
+		}
+		if active+sourcePrimary > maximum {
+			return &TokenMergeLimitError{Active: active + sourcePrimary, Maximum: maximum}
+		}
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM links WHERE owner_id=?`, source).Scan(&linksMoved); err != nil {
+			return HandleQueryError(err)
+		}
+		idField := tokenIDFieldTx(ctx, tx)
+		rows, err := tx.QueryContext(ctx, `SELECT `+idField+`,kind,name,token_prefix,scope,expires_at,revoked_at FROM api_tokens WHERE owner_id=? ORDER BY CASE kind WHEN 'primary' THEN 0 ELSE 1 END,created_at,`+idField, source)
+		if err != nil {
+			return HandleQueryError(err)
+		}
+		type mergeToken struct {
+			id, kind, prefix, scope string
+			name                         sql.NullString
+			expires, revoked              sql.NullInt64
+		}
+		var tokens []mergeToken
+		for rows.Next() {
+			var item mergeToken
+			if err := rows.Scan(&item.id, &item.kind, &item.name, &item.prefix, &item.scope, &item.expires, &item.revoked); err != nil {
+				_ = rows.Close()
+				return HandleQueryError(err)
+			}
+			tokens = append(tokens, item)
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return HandleQueryError(err)
+		}
+		if err := rows.Close(); err != nil {
+			return HandleQueryError(err)
+		}
+		for _, item := range tokens {
+			name := item.name.String
+			kind, scope := item.kind, item.scope
+			var expiry any
+			if item.expires.Valid {
+				expiry = item.expires.Int64
+			}
+			if item.kind == "primary" {
+				kind, scope, expiry = "linked", "read-write", nil
+				name = "Linked from this browser (" + time.Now().UTC().Format("2006-01-02") + ")"
+			}
+			name, err = uniqueLinkedTokenName(ctx, tx, target, name, item.id)
+			if err != nil {
+				return err
+			}
+			_, err = tx.ExecContext(ctx, `UPDATE api_tokens SET owner_id=?,kind=?,scope=?,name=?,expires_at=? WHERE `+idField+`=? AND owner_id=?`, target, kind, scope, name, expiry, item.id, source)
+			if err != nil {
+				return HandleQueryError(err)
+			}
+			if item.revoked.Valid {
+				if _, err := tx.ExecContext(ctx, `UPDATE api_tokens SET revoked_at=? WHERE `+idField+`=?`, item.revoked.Int64, item.id); err != nil {
+					return HandleQueryError(err)
+				}
+			}
+			prefixes = append(prefixes, item.prefix)
+			tokensMoved++
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE links SET owner_id=? WHERE owner_id=?`, target, source); err != nil {
+			return HandleQueryError(err)
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM owners WHERE id=?`, source); err != nil {
+			return HandleQueryError(err)
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, 0, nil, err
+	}
+	return linksMoved, tokensMoved, prefixes, nil
+}
+
+func uniqueLinkedTokenName(ctx context.Context, tx *sql.Tx, owner, name, currentID string) (string, error) {
+	base := name
+	if len(base) > 64 {
+		base = base[:64]
+	}
+	for suffix := 2; ; suffix++ {
+		var count int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM api_tokens WHERE owner_id=? AND kind='linked' AND name=? AND `+tokenIDFieldTx(ctx, tx)+`<>?`, owner, name, currentID).Scan(&count); err != nil {
+			return "", HandleQueryError(err)
+		}
+		if count == 0 {
+			return name, nil
+		}
+		tail := fmt.Sprintf(" (%d)", suffix)
+		trimmed := base
+		if len(trimmed)+len(tail) > 64 {
+			trimmed = trimmed[:64-len(tail)]
+		}
+		name = trimmed + tail
+	}
+}
+
 func RevokeToken(ctx context.Context, db Handle, prefix, reason string) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
 	tok, err := tokenByPrefix(ctx, db, prefix)
 	if err != nil {
 		return err
@@ -506,9 +684,13 @@ func RevokeToken(ctx context.Context, db Handle, prefix, reason string) error {
 	return checkRowsAffected(res, err)
 }
 func tokenByPrefix(ctx context.Context, db Handle, prefix string) (*APIToken, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
 	return scanToken(db.QueryRowContext(ctx, tokenSelect(db)+` WHERE token_prefix=?`, prefix))
 }
 func CleanupExpiredTokens(ctx context.Context, db Handle) (int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
 	result, err := db.ExecContext(ctx, `DELETE FROM token_view_nonces WHERE expires_at < strftime('%s','now')`)
 	if err != nil {
 		return 0, HandleQueryError(err)
@@ -518,6 +700,8 @@ func CleanupExpiredTokens(ctx context.Context, db Handle) (int64, error) {
 
 // ConsumeTokenViewNonce atomically claims a one-use token reveal nonce.
 func ConsumeTokenViewNonce(ctx context.Context, db Handle, nonce string, expiresAt int64) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
 	result, err := db.ExecContext(ctx, `INSERT INTO token_view_nonces(nonce,expires_at) VALUES (?,?) ON CONFLICT(nonce) DO NOTHING`, nonce, expiresAt)
 	if err != nil {
 		return false, HandleQueryError(err)
@@ -531,7 +715,7 @@ func PurgeIdleOwners(ctx context.Context, db Handle, idleDays int) (int64, error
 		return 0, nil
 	}
 	cutoff := time.Now().UTC().AddDate(0, 0, -idleDays).Unix()
-	result, err := db.ExecContext(ctx, `DELETE FROM owners WHERE last_seen_at <= ? AND NOT EXISTS (SELECT 1 FROM links WHERE links.owner_id = owners.id)`, cutoff)
+	result, err := db.ExecContext(ctx, `DELETE FROM owners WHERE id <> 'system' AND last_seen_at <= ? AND NOT EXISTS (SELECT 1 FROM links WHERE links.owner_id = owners.id)`, cutoff)
 	if err != nil {
 		return 0, HandleQueryError(err)
 	}

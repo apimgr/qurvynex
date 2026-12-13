@@ -332,34 +332,34 @@ func restoreVerified(opts RestoreOptions, limits ArchiveLimits) (result *Restore
 	}
 	sort.Strings(names)
 	keepLiveKeys := false
+	remotePlan := remoteRestorePlan{}
 	if opts.DatabaseDriver != "" && opts.DatabaseDriver != "sqlite" {
 		if opts.Database == nil {
 			return nil, errors.New("backup: active database handle is required to restore remote app_secrets")
 		}
-		remoteEmpty := DatabaseEmptyHandle(opts.Database)
+		remotePlan.handle = opts.Database
+		remotePlan.empty = DatabaseEmptyHandle(opts.Database)
+		remotePlan.importSecrets = remotePlan.empty
 		archiveIsSQLite := manifest.SourceDriver == "sqlite" || manifest.SourceDriver == "" && hasContent(manifest.Contents, "server.db")
-		if remoteEmpty && archiveIsSQLite {
-			sqliteArchive := filepath.Join(stage, "server.db")
-			if _, statErr := os.Stat(sqliteArchive); statErr == nil {
-				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
-				_, err := db.SeedEmptyFromSQLite(ctx, opts.Database, sqliteArchive)
-				cancel()
-				if err != nil {
-					return nil, fmt.Errorf("backup: seed remote database from SQLite archive: %w", err)
-				}
+		if remotePlan.empty && archiveIsSQLite {
+			remotePlan.sqlitePath = filepath.Join(stage, "server.db")
+			if _, statErr := os.Stat(remotePlan.sqlitePath); errors.Is(statErr, os.ErrNotExist) {
+				remotePlan.sqlitePath = ""
+			} else if statErr != nil {
+				return nil, fmt.Errorf("backup: inspect archived SQLite database: %w", statErr)
 			}
 		}
+		remotePlan.importSecrets = remotePlan.empty && remotePlan.sqlitePath == ""
 		data, readErr := os.ReadFile(filepath.Join(stage, "app_secrets.json"))
 		if readErr != nil {
 			return nil, errors.New("backup: remote restore requires app_secrets.json")
 		}
-		var secrets []db.AppSecretRecord
-		if err := json.Unmarshal(data, &secrets); err != nil {
+		if err := json.Unmarshal(data, &remotePlan.secrets); err != nil {
 			return nil, errors.New("backup: app_secrets.json is invalid")
 		}
-		if !remoteEmpty {
+		if !remotePlan.empty {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			keepLiveKeys, err = archivedKeyMaterialDiffers(ctx, stage, opts.Database, secrets)
+			keepLiveKeys, err = archivedKeyMaterialDiffers(ctx, stage, opts.Database, remotePlan.secrets)
 			cancel()
 			if err != nil {
 				return nil, err
@@ -368,17 +368,9 @@ func restoreVerified(opts RestoreOptions, limits ArchiveLimits) (result *Restore
 				warnings = append(warnings, "restore.key_material_kept: live remote key material differs from the archive; archived secrets and PGP files were not installed")
 			}
 		}
-		if remoteEmpty {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			_, err := db.ImportAppSecretsIfEmpty(ctx, opts.Database, secrets)
-			cancel()
-			if err != nil {
-				return nil, fmt.Errorf("backup: restore remote app_secrets: %w", err)
-			}
-		}
 	}
 
-	var restored []string
+	var operations []restoreFileOperation
 	deleted := append([]string(nil), manifest.Deleted...)
 	sort.Strings(deleted)
 	for _, name := range deleted {
@@ -392,9 +384,7 @@ func restoreVerified(opts RestoreOptions, limits ArchiveLimits) (result *Restore
 		if keepLiveKeys && (name == "secrets.yml" || strings.HasPrefix(name, "security/")) {
 			continue
 		}
-		if err := os.Remove(dest); err != nil && !os.IsNotExist(err) {
-			return nil, fmt.Errorf("backup: delete restored path %s: %w", name, err)
-		}
+		operations = append(operations, restoreFileOperation{name: name, dest: dest, remove: true})
 	}
 	for _, name := range names {
 		dest, err := opts.destinationFor(name)
@@ -408,13 +398,180 @@ func restoreVerified(opts RestoreOptions, limits ArchiveLimits) (result *Restore
 		if strings.HasPrefix(name, "ssl-external/key/") || isRemoteSyslogClientKey(stage, name) {
 			mode = 0o600
 		}
-		if err := placeFile(filepath.Join(stage, filepath.FromSlash(name)), dest, mode); err != nil {
-			return nil, err
+		operations = append(operations, restoreFileOperation{name: name, source: filepath.Join(stage, filepath.FromSlash(name)), dest: dest, mode: mode})
+	}
+	if err := applyRestoreFiles(stage, operations, func() error { return remotePlan.apply() }); err != nil {
+		return nil, err
+	}
+	var restored []string
+	for _, operation := range operations {
+		if !operation.remove {
+			restored = append(restored, operation.name)
 		}
-		restored = append(restored, name)
 	}
 
 	return &RestoreResult{Manifest: *manifest, Warnings: warnings, Restored: restored}, nil
+}
+
+type restoreFileOperation struct {
+	name   string
+	source string
+	dest   string
+	mode   os.FileMode
+	remove bool
+}
+
+type restoreFileSnapshot struct {
+	dest    string
+	backup  string
+	mode    os.FileMode
+	existed bool
+}
+
+type remoteRestorePlan struct {
+	handle        db.Handle
+	sqlitePath    string
+	secrets       []db.AppSecretRecord
+	empty         bool
+	importSecrets bool
+}
+
+func (p remoteRestorePlan) apply() error {
+	if p.handle == nil {
+		return nil
+	}
+	if p.sqlitePath != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+		_, err := db.SeedEmptyFromSQLite(ctx, p.handle, p.sqlitePath, p.secrets)
+		cancel()
+		if err != nil {
+			return fmt.Errorf("backup: seed remote database from SQLite archive: %w", err)
+		}
+	}
+	if p.importSecrets {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		_, err := db.ImportAppSecretsIfEmpty(ctx, p.handle, p.secrets)
+		cancel()
+		if err != nil {
+			return fmt.Errorf("backup: restore remote app_secrets: %w", err)
+		}
+	}
+	return nil
+}
+
+func applyRestoreFiles(stage string, operations []restoreFileOperation, finalize func() error) error {
+	rollbackDir := filepath.Join(stage, ".restore-rollback")
+	if err := os.Mkdir(rollbackDir, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
+		return fmt.Errorf("backup: create restore rollback directory: %w", err)
+	}
+	snapshots := make(map[string]restoreFileSnapshot, len(operations))
+	createdDirs := make(map[string]bool)
+	var applied []restoreFileSnapshot
+	rollback := func(cause error) error {
+		var rollbackErr error
+		for i := len(applied) - 1; i >= 0; i-- {
+			snapshot := applied[i]
+			if snapshot.existed {
+				if err := placeFile(snapshot.backup, snapshot.dest, snapshot.mode); err != nil {
+					rollbackErr = errors.Join(rollbackErr, fmt.Errorf("restore rollback %s: %w", snapshot.dest, err))
+				}
+			} else if err := os.Remove(snapshot.dest); err != nil && !errors.Is(err, os.ErrNotExist) {
+				rollbackErr = errors.Join(rollbackErr, fmt.Errorf("restore rollback remove %s: %w", snapshot.dest, err))
+			}
+		}
+		dirs := make([]string, 0, len(createdDirs))
+		for dir := range createdDirs {
+			dirs = append(dirs, dir)
+		}
+		sort.Slice(dirs, func(i, j int) bool { return len(dirs[i]) > len(dirs[j]) })
+		for _, dir := range dirs {
+			if err := os.Remove(dir); err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, os.ErrExist) {
+				rollbackErr = errors.Join(rollbackErr, fmt.Errorf("restore rollback remove directory %s: %w", dir, err))
+			}
+		}
+		return errors.Join(cause, rollbackErr)
+	}
+	for _, operation := range operations {
+		for parent := filepath.Dir(operation.dest); ; parent = filepath.Dir(parent) {
+			info, err := os.Stat(parent)
+			if err == nil {
+				if !info.IsDir() {
+					return rollback(fmt.Errorf("backup: restore parent is not a directory: %s", parent))
+				}
+				break
+			}
+			if !errors.Is(err, os.ErrNotExist) {
+				return rollback(fmt.Errorf("backup: inspect restore parent %s: %w", parent, err))
+			}
+			createdDirs[parent] = true
+			next := filepath.Dir(parent)
+			if next == parent {
+				return rollback(fmt.Errorf("backup: no existing parent for restore destination %s", operation.dest))
+			}
+		}
+		snapshot, exists := snapshots[operation.dest]
+		if !exists {
+			info, err := os.Lstat(operation.dest)
+			if err == nil {
+				if !info.Mode().IsRegular() {
+					return rollback(fmt.Errorf("backup: restore destination is not a regular file: %s", operation.dest))
+				}
+				backupPath := filepath.Join(rollbackDir, fmt.Sprintf("%d", len(snapshots)))
+				if err := copyRestoreSnapshot(operation.dest, backupPath, info.Mode().Perm()); err != nil {
+					return rollback(fmt.Errorf("backup: snapshot restore destination %s: %w", operation.dest, err))
+				}
+				snapshot = restoreFileSnapshot{dest: operation.dest, backup: backupPath, mode: info.Mode().Perm(), existed: true}
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return rollback(fmt.Errorf("backup: inspect restore destination %s: %w", operation.dest, err))
+			} else {
+				snapshot = restoreFileSnapshot{dest: operation.dest}
+			}
+			snapshots[operation.dest] = snapshot
+		}
+		applied = append(applied, snapshot)
+		if operation.remove {
+			if err := os.Remove(operation.dest); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return rollback(fmt.Errorf("backup: delete restored path %s: %w", operation.name, err))
+			}
+		} else if err := placeFile(operation.source, operation.dest, operation.mode); err != nil {
+			return rollback(err)
+		}
+	}
+	if finalize != nil {
+		if err := finalize(); err != nil {
+			return rollback(err)
+		}
+	}
+	return nil
+}
+
+func copyRestoreSnapshot(source, destination string, mode os.FileMode) (resultErr error) {
+	in, err := os.Open(source)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := in.Close(); err != nil {
+			resultErr = errors.Join(resultErr, err)
+		}
+	}()
+	out, err := os.OpenFile(destination, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
+	if err != nil {
+		return err
+	}
+	if err := out.Chmod(mode); err != nil {
+		return errors.Join(err, out.Close())
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		return errors.Join(err, out.Close())
+	}
+	if err := out.Sync(); err != nil {
+		return errors.Join(err, out.Close())
+	}
+	if err := out.Close(); err != nil {
+		return err
+	}
+	return nil
 }
 
 func archivedKeyMaterialDiffers(ctx context.Context, stage string, handle db.Handle, secrets []db.AppSecretRecord) (bool, error) {

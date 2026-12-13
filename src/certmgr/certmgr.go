@@ -23,9 +23,8 @@ import (
 
 // RenewalWindow is how long before expiry an app-managed certificate is
 // considered due for renewal, per AI.md PART 15 "Renewal Rules":
-// "{config_dir}/ssl/letsencrypt/{fqdn}/ | Daily (03:00) | 7 days before
-// expiry".
-const RenewalWindow = 7 * 24 * time.Hour
+// "{config_dir}/ssl/letsencrypt/{fqdn}/ | Daily (03:00) | 30 days or fewer".
+const RenewalWindow = 30 * 24 * time.Hour
 
 // Tier identifies which of the four AI.md PART 15 "Certificate Lookup
 // Order" locations a certificate was found in.
@@ -215,7 +214,7 @@ func ValidateCertificateFiles(certPath, keyPath string, domains []string) error 
 // NeedsRenewal reports whether a certificate expiring at notAfter is
 // within the RenewalWindow, per AI.md PART 15 "Renewal Rules".
 func NeedsRenewal(notAfter time.Time) bool {
-	return time.Now().Add(RenewalWindow).After(notAfter)
+	return !notAfter.After(time.Now().Add(RenewalWindow))
 }
 
 // SaveAppManagedCertificate writes certPEM/keyPEM to

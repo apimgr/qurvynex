@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/apimgr/shortner/src/apperr"
+	"github.com/apimgr/shortner/src/security"
 	"github.com/go-chi/chi/v5"
 	"golang.org/x/net/html"
 )
@@ -71,6 +72,55 @@ func TestRegisteredServerPagesConform(t *testing.T) {
 				assertContactHoneypotConformance(t, root)
 			}
 		})
+	}
+	securityID := security.SecurityID(fd.installSecret, time.Now())
+	securityReq := httptest.NewRequest(http.MethodGet, "/server/contact?security_id="+url.QueryEscape(securityID), nil)
+	securityReq.Header.Set("Accept", "text/html")
+	securityReq.AddCookie(&http.Cookie{Name: csrfCookieName, Value: "test-csrf-session"})
+	securityRec := httptest.NewRecorder()
+	router.ServeHTTP(securityRec, securityReq)
+	if securityRec.Code != http.StatusOK {
+		t.Fatalf("security contact page status = %d, want 200: %s", securityRec.Code, securityRec.Body.String())
+	}
+	securityRoot, err := html.Parse(strings.NewReader(securityRec.Body.String()))
+	if err != nil {
+		t.Fatalf("parse security contact page: %v", err)
+	}
+	assertPageConformance(t, router, securityRoot, "/server/contact")
+	var securityForm, requiredControl *html.Node
+	var securityBreadcrumbs int
+	var securityBreadcrumbCorrect bool
+	var findSecurityForm func(*html.Node)
+	findSecurityForm = func(node *html.Node) {
+		if node.Type == html.ElementNode && node.Data == "nav" && nodeHasClass(node, "breadcrumb") {
+			securityBreadcrumbs++
+			securityBreadcrumbCorrect = securityBreadcrumbCorrect || hasDescendantHref(node, "/server/security")
+		}
+		if node.Type == html.ElementNode && node.Data == "form" && nodeHasClass(node, "contact-form") {
+			securityForm = node
+		}
+		if node.Type == html.ElementNode && (node.Data == "input" || node.Data == "textarea" || node.Data == "select") && hasAttribute(node, "required") {
+			requiredControl = node
+		}
+		for child := node.FirstChild; child != nil; child = child.NextSibling {
+			findSecurityForm(child)
+		}
+	}
+	findSecurityForm(securityRoot)
+	if securityBreadcrumbs != 1 || !securityBreadcrumbCorrect {
+		t.Errorf("security contact page has %d breadcrumbs, want one link to /server/security", securityBreadcrumbs)
+	}
+	if securityForm == nil || hasAttribute(securityForm, "novalidate") {
+		t.Error("security contact form must enable native browser validation")
+	}
+	if securityForm != nil {
+		securityCard := nearestElement(securityForm, "section")
+		if securityCard == nil || !nodeHasClass(securityCard, "section-card") {
+			t.Error("security contact form must be inside a labelled section card")
+		}
+	}
+	if requiredControl == nil {
+		t.Error("security contact form has no native required control")
 	}
 	for _, path := range []string{"/not-a-real-short-code", "/server/security/report/not-a-real-report", "/server/not-registered"} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
@@ -133,7 +183,7 @@ func assertContactHoneypotConformance(t *testing.T, root *html.Node) {
 			if node.Data == "label" && attrValue(node, "for") == "contact-website" {
 				label = node
 			}
-			if attrValue(node, "class") == "contact-honeypot" && attrValue(node, "aria-hidden") == "true" {
+			if nodeHasClass(node, "contact-honeypot") && nodeHasClass(node, "visually-hidden") && attrValue(node, "aria-hidden") == "true" {
 				hiddenContainer = node
 			}
 		}
@@ -213,9 +263,9 @@ func assertPageCSSConformance(t *testing.T) {
 			t.Errorf("shared stylesheet is missing required layout or drawer selector %q", rule)
 		}
 	}
-	honeypotRule := regexp.MustCompile(`(?s)\.contact-honeypot\s*\{[^}]*position:\s*absolute;[^}]*inset-inline-start:\s*-10000px;[^}]*\}`)
+	honeypotRule := regexp.MustCompile(`(?s)\.visually-hidden\s*,\s*\.contact-honeypot\s*\{[^}]*clip:\s*rect\(0,\s*0,\s*0,\s*0\);`)
 	if !honeypotRule.MatchString(styles) {
-		t.Error("contact honeypot must remain off-screen with absolute positioning")
+		t.Error("contact honeypot must use the shared visually-hidden utility")
 	}
 }
 
@@ -238,6 +288,40 @@ func TestUpdateBannerUsesServerRenderedTranslations(t *testing.T) {
 	for _, literal := range []string{"A new version is available", "Update Now"} {
 		if strings.Contains(string(script), literal) {
 			t.Errorf("app.js contains untranslated update label %q", literal)
+		}
+	}
+}
+
+func TestToastDismissUsesExitAnimation(t *testing.T) {
+	script, err := fs.ReadFile(StaticFS, "static/js/app.js")
+	if err != nil {
+		t.Fatalf("read app.js: %v", err)
+	}
+	styles, err := fs.ReadFile(StaticFS, "static/css/components.css")
+	if err != nil {
+		t.Fatalf("read components.css: %v", err)
+	}
+	if !strings.Contains(string(script), `classList.add("toast-removing")`) {
+		t.Error("toast dismissal must trigger the toast-removing exit state")
+	}
+	if !strings.Contains(string(styles), ".toast-removing") || !strings.Contains(string(styles), "@keyframes toast-fade-out") {
+		t.Error("toast-removing must have a CSS exit animation")
+	}
+}
+
+func TestToastDismissControlUsesLocalizedAccessibleName(t *testing.T) {
+	script, err := fs.ReadFile(StaticFS, "static/js/app.js")
+	if err != nil {
+		t.Fatalf("read app.js: %v", err)
+	}
+	source := string(script)
+	for _, required := range []string{
+		`container.getAttribute("data-dismiss-label")`,
+		`close.setAttribute("aria-label", dismissLabel)`,
+		`close.setAttribute("title", dismissLabel)`,
+	} {
+		if !strings.Contains(source, required) {
+			t.Errorf("toast dismiss control does not use localized accessible name %q", required)
 		}
 	}
 }
@@ -635,6 +719,16 @@ func assertHeaderConformance(t *testing.T, nodes []*html.Node, path string) {
 	if !nodeHasClass(children[3], "site-header-actions") || (path != "/server/preferences" && findDescendantByClass(header, "theme-button") == nil) || findDescendantByClass(header, "site-header-link") == nil {
 		t.Errorf("%s shared header is missing a required header vocabulary class", path)
 	}
+	if preferences := findDescendantByClass(header, "site-header-link"); preferences != nil && findDescendantByTag(preferences, "svg") == nil {
+		t.Errorf("%s preferences header control must use an inline SVG icon", path)
+	}
+	if button := findDescendantByClass(header, "theme-button"); button != nil {
+		for _, icon := range []string{"icon-dark", "icon-light", "icon-auto"} {
+			if findDescendantByClass(button, icon) == nil {
+				t.Errorf("%s theme button is missing its %s SVG", path, icon)
+			}
+		}
+	}
 	if attrValue(findByID(nodes, "nav-toggle"), "type") != "checkbox" || !hasLabelFor(nodes, "nav-toggle") {
 		t.Errorf("%s mobile navigation toggle is not a labeled checkbox", path)
 	}
@@ -774,6 +868,21 @@ func findDescendantByClass(node *html.Node, class string) *html.Node {
 	}
 	for child := node.FirstChild; child != nil; child = child.NextSibling {
 		if found := findDescendantByClass(child, class); found != nil {
+			return found
+		}
+	}
+	return nil
+}
+
+func findDescendantByTag(node *html.Node, tag string) *html.Node {
+	if node == nil {
+		return nil
+	}
+	if node.Type == html.ElementNode && node.Data == tag {
+		return node
+	}
+	for child := node.FirstChild; child != nil; child = child.NextSibling {
+		if found := findDescendantByTag(child, tag); found != nil {
 			return found
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -30,7 +31,8 @@ type State struct {
 	NotifiedKey string `json:"notified_key,omitempty"`
 	// FailedKey prevents repeated staging of a release whose privileged
 	// apply step failed. A different release key remains eligible.
-	FailedKey string `json:"failed_key,omitempty"`
+	FailedKey        string `json:"failed_key,omitempty"`
+	PendingUpdateKey string `json:"pending_update_key,omitempty"`
 	// PendingInstalledVersion is consumed by the new process after a
 	// successful staged replace to deliver the update_installed event once.
 	PendingInstalledVersion string `json:"pending_installed_version,omitempty"`
@@ -97,4 +99,30 @@ func SaveState(path string, s State) (resultErr error) {
 		return fmt.Errorf("updater: replace state: %w", err)
 	}
 	return nil
+}
+
+// MarkFailedUpdate prevents the scheduler from staging the same release
+// again after a verified rollback.
+func MarkFailedUpdate(path, version string) error {
+	state := LoadState(path)
+	key := state.PendingUpdateKey
+	if key == "" {
+		key = releaseKeyFromVersion(version)
+	}
+	state.FailedKey = key
+	state.PendingUpdateKey = ""
+	state.PendingInstalledVersion = ""
+	state.PendingPreviousVersion = ""
+	return SaveState(path, state)
+}
+
+func releaseKeyFromVersion(version string) string {
+	const prefix = "devel (published "
+	if strings.HasPrefix(version, prefix) && strings.HasSuffix(version, ")") {
+		published, err := time.Parse(time.RFC3339, strings.TrimSuffix(strings.TrimPrefix(version, prefix), ")"))
+		if err == nil {
+			return DevelTag + "@" + published.UTC().Format(time.RFC3339)
+		}
+	}
+	return version
 }

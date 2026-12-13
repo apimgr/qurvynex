@@ -52,7 +52,7 @@ func TestManagerNilReceiver(t *testing.T) {
 }
 
 // Start must return ErrDisabled and start no monitor goroutine or write any
-// file when server.i2p.enabled is false, per AI.md PART 31.2's opt-in rule.
+// file when server.i2p.enabled is explicitly false, per AI.md PART 31.2.
 func TestManagerStartDisabled(t *testing.T) {
 	dir := t.TempDir()
 	dirs := Dirs{
@@ -392,8 +392,8 @@ func TestManagerFullLifecycleWithFakeSAM(t *testing.T) {
 	if !m.Running() {
 		t.Error("expected Running=true after Restart")
 	}
-	if len(served) != 2 {
-		t.Errorf("serve hook called %d times after Restart, want 2", len(served))
+	if len(served) != 3 || served[1] != nil || served[2] == nil {
+		t.Errorf("serve hook values after Restart = %#v, want clear then current service", served)
 	}
 
 	addr, err := m.RegenerateAddress()
@@ -403,8 +403,8 @@ func TestManagerFullLifecycleWithFakeSAM(t *testing.T) {
 	if addr == "" || !strings.HasSuffix(addr, ".b32.i2p") {
 		t.Errorf("RegenerateAddress returned %q, want a .b32.i2p address", addr)
 	}
-	if len(served) != 3 {
-		t.Errorf("serve hook called %d times after RegenerateAddress, want 3", len(served))
+	if len(served) != 5 || served[3] != nil || served[4] == nil {
+		t.Errorf("serve hook values after RegenerateAddress = %#v, want clear then current service", served)
 	}
 
 	if err := m.Close(); err != nil {

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/base64"
 	"os"
 	"path/filepath"
@@ -120,6 +121,51 @@ func TestDefault(t *testing.T) {
 	}
 }
 
+func TestStagedSecretsPromoteEncryptionKeyWithoutChangingActiveFileEarly(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "server.yml")
+	cfg := Default(path)
+	oldKey := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32))
+	newKey := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{2}, 32))
+	cfg.Server.Security.EncryptionKey = oldKey
+	if err := SaveSecrets(path, cfg); err != nil {
+		t.Fatalf("SaveSecrets() error = %v", err)
+	}
+
+	staged := *cfg
+	staged.Server.Security.EncryptionKey = newKey
+	if err := StageSecrets(path, &staged); err != nil {
+		t.Fatalf("StageSecrets() error = %v", err)
+	}
+	active, err := os.ReadFile(filepath.Join(dir, "secrets.yml"))
+	if err != nil {
+		t.Fatalf("read active secrets: %v", err)
+	}
+	if !bytes.Contains(active, []byte(oldKey)) {
+		t.Fatal("staging changed the active encryption key")
+	}
+	if got, exists, err := StagedEncryptionKey(path); err != nil || !exists || got != newKey {
+		t.Fatalf("StagedEncryptionKey() = (%q, %t, %v)", got, exists, err)
+	}
+	stagedInfo, err := os.Stat(filepath.Join(dir, "secrets.yml.new"))
+	if err != nil || stagedInfo.Mode().Perm() != 0o600 {
+		t.Fatalf("staged secrets permissions = (%v, %v), want 0600", stagedInfo, err)
+	}
+	if err := ActivateStagedSecrets(path); err != nil {
+		t.Fatalf("ActivateStagedSecrets() error = %v", err)
+	}
+	active, err = os.ReadFile(filepath.Join(dir, "secrets.yml"))
+	if err != nil {
+		t.Fatalf("read promoted secrets: %v", err)
+	}
+	if !bytes.Contains(active, []byte(newKey)) {
+		t.Fatal("activation did not promote the staged encryption key")
+	}
+	if _, exists, err := StagedEncryptionKey(path); err != nil || exists {
+		t.Fatalf("staged key after activation = (%t, %v), want absent", exists, err)
+	}
+}
+
 func TestFirstRunSaveCreatesBaseConfig(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "server.yml")
 	cfg, err := Load(path, filepath.Join(filepath.Dir(path), "server.db"))
@@ -209,7 +255,8 @@ func TestDatabaseCacheDefaults(t *testing.T) {
 func TestLoadMigratesLegacyServerTLSBlock(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "server.yml")
-	legacy := "server:\n  tls:\n    enabled: true\n    cert: cert.pem\n    key: private.pem\n    min_version: TLS1.3\n    dns_provider: cloudflare\n    dns_credentials:\n      CF_DNS_API_TOKEN: old-value\n"
+	encryptionKey := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("k"), 32))
+	legacy := "server:\n  ssl:\n    enabled: true\n    cert: cert.pem\n    key: private.pem\n    min_version: TLS1.3\n    letsencrypt:\n      dns_provider: cloudflare\n      dns_credentials:\n        CF_DNS_API_TOKEN: old-value\n  security:\n    encryption_key: " + encryptionKey + "\n"
 	if err := os.WriteFile(path, []byte(legacy), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -231,10 +278,14 @@ func TestLoadMigratesLegacyServerTLSBlock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(data), "old-value") || !strings.Contains(string(secretData), "old-value") {
-		t.Fatalf("legacy DNS credential not migrated to secrets.yml; server=%s secrets=%s", data, secretData)
+	if strings.Contains(string(data), "old-value") || strings.Contains(string(secretData), "old-value") || !strings.Contains(string(secretData), "enc:v1:") {
+		t.Fatalf("DNS credential was not encrypted in secrets.yml; server=%s secrets=%s", data, secretData)
 	}
-	if !cfg.Server.TLS.Enabled || cfg.Server.TLS.Cert != "cert.pem" || cfg.Server.TLS.Key != "private.pem" || cfg.Server.TLS.MinVersion != "TLS1.3" || cfg.Server.TLS.LetsEncrypt.DNSProvider != "cloudflare" || cfg.Server.TLS.LetsEncrypt.DNSCredentials["CF_DNS_API_TOKEN"] != "old-value" {
+	values, err := DNSCredentialValues(cfg)
+	if err != nil || values["CF_DNS_API_TOKEN"] != "old-value" {
+		t.Fatalf("DNS credential could not be read securely: values=%#v err=%v", values, err)
+	}
+	if !cfg.Server.TLS.Enabled || cfg.Server.TLS.Cert != "cert.pem" || cfg.Server.TLS.Key != "private.pem" || cfg.Server.TLS.MinVersion != "TLS1.3" || cfg.Server.TLS.LetsEncrypt.DNSProvider != "cloudflare" {
 		t.Fatalf("legacy TLS settings were not preserved: %+v; migrated file %s", cfg.Server.TLS, data)
 	}
 }
@@ -483,6 +534,158 @@ func TestMigrateAreaFilesRenamesLegacyKeys(t *testing.T) {
 	}
 }
 
+func TestMigrateCanonicalDatabaseKeysPreservesValidSettings(t *testing.T) {
+	document, err := parseConfigDocument([]byte("db:\n  type: sqlite\n  driver: libsql\n  primary:\n    url: https://legacy.example\n    pool: 7\n  url: https://canonical.example\n  sqlite: ignored.db\n  cache:\n    enabled: false\n    offline_mode: true\n    url: https://cache.example\n    ttl: 30s\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !migrateLegacyConfig(document.Content[0]) {
+		t.Fatal("legacy database keys were not normalized")
+	}
+	database := yamlPathValue(document.Content[0], "db")
+	for path, want := range map[string]string{
+		"driver":    "libsql",
+		"url":       "https://canonical.example",
+		"pool":      "7",
+		"cache.url": "https://cache.example",
+		"cache.ttl": "30s",
+	} {
+		if got := yamlPathValue(database, path); got == nil || got.Value != want {
+			t.Errorf("db.%s = %v, want %q", path, got, want)
+		}
+	}
+	for _, path := range []string{"type", "primary", "sqlite", "cache.enabled", "cache.offline_mode"} {
+		if got := yamlPathValue(database, path); got != nil {
+			t.Errorf("legacy db.%s remains: %#v", path, got)
+		}
+	}
+}
+
+func TestCanonicalSchedulerMigrationKeepsTimeoutAndRemovesRetention(t *testing.T) {
+	document, err := parseConfigDocument([]byte("scheduler:\n  backup_daily:\n    enabled: true\n    schedule: '@daily'\n    timeout: 2h\n    retention: 7d\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !migrateLegacyConfig(document.Content[0]) {
+		t.Fatal("scheduler task schema was not normalized")
+	}
+	if got := yamlPathValue(document.Content[0], "scheduler.backup_daily.timeout"); got == nil || got.Value != "2h" {
+		t.Errorf("scheduler.backup_daily.timeout = %v, want 2h", got)
+	}
+	if got := yamlPathValue(document.Content[0], "scheduler.backup_daily.retention"); got != nil {
+		t.Errorf("scheduler.backup_daily.retention remains: %#v", got)
+	}
+}
+
+func TestLoadUsesCanonicalTopLevelConfigSections(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "server.yml")
+	content := "server:\n  port: '8091'\nssl:\n  enabled: true\ndb:\n  driver: sqlite\nscheduler:\n  backup_hourly:\n    schedule: '@hourly'\n    enabled: true\n"
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path, filepath.Join(dir, "server.db"))
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if !cfg.Server.TLS.Enabled || cfg.Server.Database.Driver != "sqlite" {
+		t.Fatalf("canonical sections did not load: ssl=%+v db=%+v", cfg.Server.TLS, cfg.Server.Database)
+	}
+	if task := cfg.Server.Scheduler.Tasks["backup_hourly"]; !task.Enabled || task.Schedule != "@hourly" {
+		t.Fatalf("canonical scheduler task = %+v", task)
+	}
+}
+
+func TestLegacyDNSProviderConflictIsPreservedAndDegrades(t *testing.T) {
+	resetLegacyDNSProviderConflict()
+	document, err := parseConfigDocument([]byte("server:\n  ssl:\n    dns01:\n      provider: cloudflare\n    letsencrypt:\n      provider: route53\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !migrateLegacyConfig(document.Content[0]) {
+		t.Fatal("legacy sections were not normalized")
+	}
+	for _, path := range []string{"ssl.dns01.provider", "ssl.letsencrypt.provider"} {
+		if got := yamlPathValue(document.Content[0], path); got == nil {
+			t.Errorf("conflicting alias %s was removed", path)
+		}
+	}
+	if yamlPathValue(document.Content[0], "ssl.letsencrypt.dns_provider") != nil {
+		t.Fatal("conflicting aliases created a canonical provider")
+	}
+	if !DNSMigrationDegraded() {
+		t.Fatal("DNS provider conflict did not degrade configuration health")
+	}
+}
+
+func TestLegacyDNSProviderConflictCreatesBackupWithoutRewritingSource(t *testing.T) {
+	resetLegacyDNSProviderConflict()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "server.yml")
+	original := []byte("ssl:\n  dns01:\n    provider: cloudflare\n  letsencrypt:\n    provider: route53\n")
+	if err := os.WriteFile(path, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := MigrateAreaFiles(path); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"server.yml", "server.yml.bak"} {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatalf("read %s: %v", name, err)
+		}
+		if !bytes.Equal(data, original) {
+			t.Errorf("%s changed despite the conflicting provider aliases", name)
+		}
+	}
+	info, err := os.Stat(path + ".bak")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Errorf("backup permissions = %04o, want 0600", info.Mode().Perm())
+	}
+	if !DNSMigrationDegraded() {
+		t.Fatal("conflicting aliases did not degrade configuration health")
+	}
+}
+
+func TestReadOnlyLegacyMigrationUsesCanonicalInMemoryValues(t *testing.T) {
+	resetLegacyDNSProviderConflict()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "server.yml")
+	if err := os.WriteFile(path, []byte("server:\n  title: Legacy title\n  ssl:\n    letsencrypt:\n      provider: cloudflare\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	legacyAreaMigrationWriteFailed.Store(true)
+	legacyAreaFallbackWarningLogged.Store(false)
+	t.Cleanup(func() {
+		legacyAreaMigrationWriteFailed.Store(false)
+		legacyAreaFallbackWarningLogged.Store(false)
+		resetLegacyDNSProviderConflict()
+	})
+	merged, _, err := readMergedConfigWithLocations(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	document, err := parseConfigDocument(merged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{
+		"branding.title":               "Legacy title",
+		"ssl.letsencrypt.dns_provider": "cloudflare",
+	} {
+		if got := yamlPathValue(document.Content[0], path); got == nil || got.Value != want {
+			t.Errorf("in-memory %s = %v, want %q", path, got, want)
+		}
+	}
+	unchanged, err := os.ReadFile(path)
+	if err != nil || !strings.Contains(string(unchanged), "server:\n  title: Legacy title") {
+		t.Fatalf("read-only fallback modified source file: %q, err %v", unchanged, err)
+	}
+}
+
 func TestCORSUsesWebPolicyAndMigratesLegacyOrigins(t *testing.T) {
 	var cfg Config
 	if err := yaml.Unmarshal([]byte("web:\n  cors: 'remote,https://client.example'\n"), &cfg); err != nil {
@@ -516,7 +719,7 @@ func TestCORSUsesWebPolicyAndMigratesLegacyOrigins(t *testing.T) {
 func TestMigrateRemovedConfigurationKeysInPlace(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "server.yml")
-	legacy := "server:\n  backup:\n    disk_threshold: 80\n  compliance:\n    enabled: true\n  contact:\n    antispam:\n      strikes: 5\n  csrf:\n    enabled: false\n    secure: auto\n    cookie_name: old_csrf\n    header_name: X-Old-CSRF\n    token_length: 16\n  restore:\n    max_file_size: 1G\n    max_ratio: 20\nweb:\n  well_known:\n    webfinger:\n      enabled: true\n"
+	legacy := "server:\n  backup:\n    disk_threshold: 80\n  compliance:\n    enabled: true\n  contact:\n    antispam:\n      strikes: 5\n  csrf:\n    enabled: false\n    secure: auto\n    cookie_name: old_csrf\n    header_name: X-Old-CSRF\n    token_length: 16\n  restore:\n    max_file_size: 1G\n    max_ratio: 20\nweb:\n  well_known:\n    webfinger:\n      enabled: true\n  llms:\n    enabled: true\nprivacy:\n  content:\n    custom: ignored\nmcp:\n  enabled: true\nlimit:\n  enabled: true\n  requests: 10\n  window: 1m\n"
 	if err := os.WriteFile(path, []byte(legacy), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -528,13 +731,15 @@ func TestMigrateRemovedConfigurationKeysInPlace(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(migrated)
-	for _, removed := range []string{"disk_threshold: 80", "enabled: true", "cookie_name: old_csrf", "header_name: X-Old-CSRF", "token_length: 16", "max_file_size: 1G", "max_ratio: 20", "well_known:"} {
+	for _, removed := range []string{"llms:", "content:", "mcp:", "requests: 10", "window: 1m"} {
 		if strings.Contains(text, removed) {
 			t.Errorf("legacy key %q remains after migration: %s", removed, text)
 		}
 	}
-	if !strings.Contains(text, "page:") || !strings.Contains(text, "antispam:") || !strings.Contains(text, "strikes: 5") {
-		t.Errorf("contact antispam was not moved to its canonical location: %s", text)
+	for _, preserved := range []string{"disk_threshold: 80", "antispam:", "strikes: 5", "cookie_name: old_csrf", "header_name: X-Old-CSRF", "token_length: 16", "max_file_size: 1G", "max_ratio: 20", "well_known:"} {
+		if !strings.Contains(text, preserved) {
+			t.Errorf("unlisted key %q was deleted instead of preserved: %s", preserved, text)
+		}
 	}
 	if !strings.Contains(text, "web:") || !strings.Contains(text, "csrf:") || !strings.Contains(text, "enabled: false") || strings.Contains(text, "server:\n  csrf:") {
 		t.Errorf("CSRF configuration was not moved to web.csrf: %s", text)
@@ -763,6 +968,16 @@ func TestPeekServerPortReadsOnlyPort(t *testing.T) {
 	}
 }
 
+func TestPeekServerTLSEnabledLoadsCanonicalSSLSection(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "server.yml")
+	if err := os.WriteFile(path, []byte("server:\n  port: 8443\nssl:\n  enabled: true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !PeekServerTLSEnabled(path) {
+		t.Fatal("PeekServerTLSEnabled() = false for canonical ssl.enabled")
+	}
+}
+
 func TestPeekServerStartupSettingsMergesDaemonizeDropIns(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "server.yml")
@@ -831,15 +1046,12 @@ func TestValidServerAddress(t *testing.T) {
 }
 
 // TestLoadPartialSchedulerOverridePreservesOtherDefaults confirms that an
-// operator server.yml overriding only one AI.md PART 18 built-in task keeps
-// the other 11 default tasks (schedule/enabled) intact — yaml.v3's map
-// decode merges into the pre-populated Default() map key-by-key rather
-// than replacing the whole map, so a partial `scheduler.tasks:` block
-// never silently drops the rest.
+// operator server.yml overriding one AI.md PART 18 task keeps every other
+// built-in task (schedule/enabled) intact.
 func TestLoadPartialSchedulerOverridePreservesOtherDefaults(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "server.yml")
-	yamlContent := "server:\n  scheduler:\n    tasks:\n      backup_hourly:\n        schedule: \"@hourly\"\n        enabled: true\n"
+	yamlContent := "scheduler:\n  backup_hourly:\n    schedule: \"@hourly\"\n    enabled: true\n"
 	if err := os.WriteFile(path, []byte(yamlContent), 0o600); err != nil {
 		t.Fatalf("setup: WriteFile: %v", err)
 	}
@@ -867,7 +1079,21 @@ func TestLoadPartialSchedulerOverridePreservesOtherDefaults(t *testing.T) {
 		}
 	}
 	if len(cfg.Server.Scheduler.Tasks) != len(want) {
-		t.Errorf("len(Tasks) = %d, want %d (all 12 built-in tasks present)", len(cfg.Server.Scheduler.Tasks), len(want))
+		t.Errorf("len(Tasks) = %d, want %d (all built-in tasks present)", len(cfg.Server.Scheduler.Tasks), len(want))
+	}
+}
+
+func TestValidateSchedulerKeepsRequiredTasksEnabled(t *testing.T) {
+	cfg := Default("/unused")
+	task := cfg.Server.Scheduler.Tasks["health_probe"]
+	task.Enabled = false
+	cfg.Server.Scheduler.Tasks["health_probe"] = task
+	warnings := validateScheduler(cfg, Default("/unused"))
+	if !cfg.Server.Scheduler.Tasks["health_probe"].Enabled {
+		t.Fatal("health_probe.Enabled = false after validation, want required task enabled")
+	}
+	if !strings.Contains(strings.Join(warnings, "\n"), "health_probe.enabled cannot be disabled") {
+		t.Fatalf("warnings = %v, want non-disableable task warning", warnings)
 	}
 }
 
@@ -1668,7 +1894,7 @@ func TestIsFalsy(t *testing.T) {
 
 func TestDefaultPrivacyDisclosureMatchesSpec(t *testing.T) {
 	privacy := Default("").Server.Privacy
-	if !privacy.Consent.ShowUntilAcknowledged || !privacy.Consent.ShowPreferences || privacy.Consent.Policy.Version != "1" {
+	if !privacy.Consent.ShowUntilAcknowledged || !privacy.Consent.ShowPreferences || privacy.Consent.PolicyVersion != "1" {
 		t.Fatal("privacy consent defaults do not match the specification")
 	}
 	if !privacy.Cookies.Essential.Enabled || !privacy.Cookies.Analytics.Enabled || privacy.Retention.Period.Resolve("en") != "" {
@@ -1687,14 +1913,15 @@ func TestDefaultPrivacyDisclosureMatchesSpec(t *testing.T) {
 
 func TestValidatePrivacyDefaultsInvalidValues(t *testing.T) {
 	cfg := Default("")
-	cfg.Server.Privacy.Consent.Policy.URL = "//evil.example/policy"
+	cfg.Server.Privacy.Consent.PolicyURL = "//evil.example/policy"
+	cfg.Server.Privacy.Consent.ShowUntilAcknowledged = false
 	cfg.Server.Privacy.Cookies.Essential.Enabled = false
 	cfg.Server.Privacy.Retention.Period = PrivacyPeriod{LocalizedPageBody: LocalizedPageBody{Plain: strings.Repeat("x", 2001), Has: true}}
 	warnings := validatePrivacy(cfg)
-	if len(warnings) != 3 {
-		t.Fatalf("validatePrivacy() warnings = %v, want 3 invalid-setting warnings", warnings)
+	if len(warnings) != 4 {
+		t.Fatalf("validatePrivacy() warnings = %v, want 4 invalid-setting warnings", warnings)
 	}
-	if cfg.Server.Privacy.Consent.Policy.URL != "/server/privacy" || !cfg.Server.Privacy.Cookies.Essential.Enabled || cfg.Server.Privacy.Retention.Period.Resolve("en") != "" {
+	if cfg.Server.Privacy.Consent.PolicyURL != "/server/privacy" || !cfg.Server.Privacy.Consent.ShowUntilAcknowledged || !cfg.Server.Privacy.Cookies.Essential.Enabled || cfg.Server.Privacy.Retention.Period.Resolve("en") != "" {
 		t.Fatalf("privacy values after validation = %+v", cfg.Server.Privacy)
 	}
 }

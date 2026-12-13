@@ -195,12 +195,13 @@ func bsdPaths(home string) Paths {
 
 func windowsPaths(home string) Paths {
 	return windowsPathsWithPrivilege(
-		os.Getenv("ProgramData"), os.Getenv("AppData"), os.Getenv("LocalAppData"), IsAdministrator(),
+		os.Getenv("ProgramData"), os.Getenv("AppData"), os.Getenv("LocalAppData"), IsAdministrator(), windowsIsService(),
 	)
 }
 
-func windowsPathsWithPrivilege(programData, appData, localAppData string, administrator bool) Paths {
-	if administrator && programData != "" {
+func windowsPathsWithPrivilege(programData, appData, localAppData string, administrator bool, service ...bool) Paths {
+	serviceProcess := len(service) > 0 && service[0]
+	if (administrator || serviceProcess) && programData != "" {
 		base := filepath.Join(programData, internalOrg, internalName)
 		configDir := filepath.Join(base, "config")
 		return Paths{

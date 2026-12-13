@@ -56,6 +56,19 @@ type Stats struct {
 	LastError string
 }
 
+// SourceSummary is one source's public-safe cached status.
+type SourceSummary struct {
+	ID        string `json:"id"`
+	RuleCount int    `json:"rule_count"`
+	UpdatedAt string `json:"updated_at"`
+}
+
+// Summary aggregates blocklist source counts without exposing rules.
+type Summary struct {
+	Sources    []SourceSummary `json:"sources"`
+	TotalRules int             `json:"total_rules"`
+}
+
 type entry struct {
 	network  *net.IPNet
 	domain   string
@@ -341,6 +354,23 @@ func (m *Manager) Status() map[string]Stats {
 			stats.Status = "degraded"
 		}
 		result[id] = stats
+	}
+	return result
+}
+
+// Summary returns the small blocklist status shape safe to cache, never the
+// downloaded rules themselves.
+func (m *Manager) Summary() Summary {
+	result := Summary{Sources: make([]SourceSummary, 0, len(m.sources))}
+	statuses := m.Status()
+	for _, source := range m.sources {
+		stats := statuses[source.ID]
+		updated := ""
+		if !stats.Updated.IsZero() {
+			updated = stats.Updated.UTC().Format(time.RFC3339)
+		}
+		result.Sources = append(result.Sources, SourceSummary{ID: source.ID, RuleCount: stats.Loaded, UpdatedAt: updated})
+		result.TotalRules += stats.Loaded
 	}
 	return result
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/apimgr/shortner/src/applog"
 	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/shortner/src/db"
 	"github.com/apimgr/shortner/src/updater"
 )
 
@@ -40,11 +41,17 @@ func newUpdateDeps(t *testing.T, cfg config.Update) (Deps, string, func() string
 		t.Fatalf("setup log: %v", err)
 	}
 	statePath := updater.StatePath(dir)
+	store, err := db.Open(filepath.Join(dir, "server.db"), db.DefaultPool(), nil)
+	if err != nil {
+		t.Fatalf("setup database: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
 	deps := Deps{Update: UpdateDeps{
 		Cfg:            cfg,
 		CurrentVersion: "v1.0.0",
 		BuildEpoch:     time.Now().Add(-48 * time.Hour).Unix(),
 		StatePath:      statePath,
+		Database:       store,
 		Log:            logger,
 	}}
 	readLog := func() string {
@@ -100,6 +107,13 @@ func TestUpdateCheckTaskNotifiesOncePerVersion(t *testing.T) {
 	if got := strings.Count(readLog(), "update available"); got != 1 {
 		t.Fatalf("notification count = %d, want 1", got)
 	}
+	check, err := db.GetUpdateCheckState(context.Background(), deps.Update.Database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if check.CurrentVersion != "v1.0.0" || check.LatestVersion != "v2.0.0" || !check.Available {
+		t.Errorf("persisted update result = %+v, want v1.0.0 -> v2.0.0 available", check)
+	}
 
 	// AI.md PART 22 "Surfacing rules": the notice fires when a version is
 	// first seen, never re-sent on every task run.
@@ -123,6 +137,13 @@ func TestUpdateCheckTaskClearsStaleMarker(t *testing.T) {
 	}
 	if got := updater.LoadState(statePath).AvailableVersion; got != "" {
 		t.Errorf("AvailableVersion = %q, want it cleared once the update is installed", got)
+	}
+	check, err := db.GetUpdateCheckState(context.Background(), deps.Update.Database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if check.LatestVersion != check.CurrentVersion || check.Available {
+		t.Errorf("persisted current result = %+v, want no available update", check)
 	}
 }
 

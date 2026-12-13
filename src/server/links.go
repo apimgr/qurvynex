@@ -40,10 +40,12 @@ import (
 
 // linkDeps bundles what the link handlers need.
 type linkDeps struct {
-	sqlDB    db.Handle
-	tokenKey []byte
-	cfg      *config.Config
-	resolver *ProxyResolver
+	sqlDB         db.Handle
+	tokenKey      []byte
+	cfg           *config.Config
+	resolver      *ProxyResolver
+	operatorToken func() string
+	audit         *applog.AuditLogger
 	// log records non-fatal failures that must not break a redirect, such
 	// as a click that could not be persisted (AI.md PART 9 "Error
 	// Logging": all errors are logged with context). Nil in tests.
@@ -196,6 +198,10 @@ func (ld *linkDeps) createLinkHandler(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	ownerID, ownerToken, err := ld.ownerForCreate(w, r, false)
 	if err != nil {
+		if errors.Is(err, errReadOnlyOwnerToken) {
+			sendError(w, r, apperr.New(apperr.CodeForbidden))
+			return
+		}
 		sendError(w, r, apperr.Wrap(apperr.CodeServerError, err))
 		return
 	}
@@ -218,6 +224,7 @@ func (ld *linkDeps) createLinkHandler(w http.ResponseWriter, r *http.Request) {
 		sendError(w, r, apperr.Wrap(apperr.CodeServerError, errors.Join(err, discardNewOwner(ld.sqlDB, ownerID, ownerToken))))
 		return
 	}
+	ld.auditResourceMutation(r, "link.created", link)
 
 	shortURL := ld.resolver.BuildURL(r, "/"+link.ShortCode)
 	resp := CreateLinkResponse{
@@ -281,7 +288,8 @@ func (ld *linkDeps) getLinkHandler(w http.ResponseWriter, r *http.Request) {
 // created links (public, paginated)."
 func (ld *linkDeps) buildListLinksResponse(ctx context.Context, r *http.Request, page, limit int) (listLinksResponse, error) {
 	offset := pageOffset(page, limit)
-	links, total, err := db.ListLinksExcludingIDs(ctx, ld.sqlDB, limit, offset, ld.restrictedLinkIDs(r))
+	query, expiry, sortBy := parseLinkListOptions(r)
+	links, total, err := db.ListLinksFilteredExcludingIDs(ctx, ld.sqlDB, limit, offset, ld.restrictedLinkIDs(r), query, expiry, sortBy)
 	if err != nil {
 		return listLinksResponse{}, err
 	}
@@ -305,6 +313,23 @@ func (ld *linkDeps) buildListLinksResponse(ctx context.Context, r *http.Request,
 			Pages: pages,
 		},
 	}, nil
+}
+
+func parseLinkListOptions(r *http.Request) (query, expiry, sortBy string) {
+	query = strings.TrimSpace(r.URL.Query().Get("q"))
+	if runes := []rune(query); len(runes) > 256 {
+		query = string(runes[:256])
+	}
+	switch r.URL.Query().Get("expiry") {
+	case "active", "expired", "never":
+		expiry = r.URL.Query().Get("expiry")
+	}
+	sortBy = "newest"
+	switch r.URL.Query().Get("sort") {
+	case "oldest", "clicks", "slug":
+		sortBy = r.URL.Query().Get("sort")
+	}
+	return query, expiry, sortBy
 }
 
 func pageOffset(page, limit int) int {
@@ -395,6 +420,7 @@ func (ld *linkDeps) updateLinkHandler(w http.ResponseWriter, r *http.Request) {
 		sendError(w, r, apperr.Wrap(apperr.CodeServerError, err))
 		return
 	}
+	ld.auditResourceMutation(r, "link.updated", link)
 
 	updated, err := db.GetLinkByID(r.Context(), ld.sqlDB, link.ID)
 	if err != nil {
@@ -427,6 +453,7 @@ func (ld *linkDeps) deleteLinkHandler(w http.ResponseWriter, r *http.Request) {
 		sendError(w, r, apperr.Wrap(apperr.CodeServerError, err))
 		return
 	}
+	ld.auditResourceMutation(r, "link.deleted", link)
 
 	apperr.SendOK(w, map[string]any{
 		"id":      slug,
@@ -451,6 +478,12 @@ func (ld *linkDeps) authorized(w http.ResponseWriter, r *http.Request, linkID in
 			fromCookie = true
 		}
 	}
+	if fromCookie && ld.operatorToken != nil && security.CompareServerToken(token, ld.operatorToken()) {
+		if ld.cfg != nil {
+			setOwnerTokenCookie(w, r, ld.cfg, ld.resolver, token)
+		}
+		return true
+	}
 	tok, err := db.LookupTokenByRaw(r.Context(), ld.sqlDB, token, ld.tokenKey)
 	if err != nil {
 		if fromCookie {
@@ -464,14 +497,46 @@ func (ld *linkDeps) authorized(w http.ResponseWriter, r *http.Request, linkID in
 			return false
 		}
 	}
+	if tok.Kind == "linked" && tok.Scope == "read" {
+		return false
+	}
 	link, err := db.GetLinkByID(r.Context(), ld.sqlDB, linkID)
-	if err != nil || tok.OwnerID != link.OwnerID {
+	if err != nil || tok.OwnerID != "system" && tok.OwnerID != link.OwnerID {
 		return false
 	}
 	if fromCookie && ld.cfg != nil {
 		setOwnerTokenCookie(w, r, ld.cfg, ld.resolver, token)
 	}
 	return true
+}
+
+func (ld *linkDeps) auditResourceMutation(r *http.Request, event string, link *db.Link) {
+	if ld.audit == nil || link == nil {
+		return
+	}
+	actor := applog.Actor{Type: "owner", UserID: link.OwnerID}
+	raw := ExtractToken(r)
+	if raw == "" && !strings.HasPrefix(r.URL.Path, "/api/") {
+		if cookie, ok := ownerTokenCookie(r); ok {
+			raw = cookie.Value
+		}
+	}
+	details := map[string]any{"owner_id": link.OwnerID}
+	if ld.operatorToken != nil && security.CompareServerToken(raw, ld.operatorToken()) {
+		actor.Type = "operator"
+		details["token_prefix"] = security.TokenPrefix(raw)
+	} else if token, err := db.LookupTokenByRaw(r.Context(), ld.sqlDB, raw, ld.tokenKey); err == nil {
+		details["token_prefix"] = token.TokenPrefix
+		if token.OwnerID == "system" {
+			actor.Type = "operator:" + token.TokenPrefix
+		}
+	}
+	if ld.resolver != nil {
+		actor.IP = ld.resolver.ResolveClientIP(r)
+	}
+	if err := ld.audit.Write(applog.Entry{Event: event, Category: "resource", Severity: applog.SeverityInfo, Actor: actor, Target: &applog.Target{Type: "link", ID: link.ShortCode}, Details: details, Result: applog.ResultSuccess}); err != nil && ld.log != nil {
+		_ = ld.log.WriteLine(applog.LevelError, "audit write failed event="+event)
+	}
 }
 
 func (ld *linkDeps) ownerForCreate(w http.ResponseWriter, r *http.Request, web bool) (string, string, error) {
@@ -484,7 +549,13 @@ func (ld *linkDeps) ownerForCreate(w http.ResponseWriter, r *http.Request, web b
 		}
 	}
 	if token != "" {
+		if ld.operatorToken != nil && security.CompareServerToken(token, ld.operatorToken()) {
+			return "system", "", nil
+		}
 		if existing, err := db.LookupTokenByRaw(r.Context(), ld.sqlDB, token, ld.tokenKey); err == nil {
+			if existing.Kind == "linked" && existing.Scope == "read" {
+				return "", "", errReadOnlyOwnerToken
+			}
 			if !web || existing.Kind == "primary" {
 				if fromCookie && ld.cfg != nil {
 					setOwnerTokenCookie(w, r, ld.cfg, ld.resolver, token)
@@ -507,6 +578,8 @@ func (ld *linkDeps) ownerForCreate(w http.ResponseWriter, r *http.Request, web b
 	}
 	return ownerID, raw, nil
 }
+
+var errReadOnlyOwnerToken = errors.New("read-only token cannot create resources")
 
 // discardNewOwner removes the credential owner created for a link request
 // that failed before the link could be stored.

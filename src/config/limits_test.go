@@ -104,9 +104,10 @@ func TestValidateReplacesInvalidValues(t *testing.T) {
 	cfg.Server.Compression.Level = 99
 	cfg.Server.Compression.Types = nil
 	cfg.Server.RateLimit.Read.Requests = 0
-	cfg.Server.RateLimit.Strict.Window = 0
+	cfg.Server.RateLimit.Write.Requests = 1_000_001
+	cfg.Server.RateLimit.Strict.Window = 86_401
 	cfg.Server.RateLimit.AuthFailures.Requests = -1
-	cfg.Server.RateLimit.GlobalBurst = -1
+	cfg.Server.RateLimit.GlobalBurst = 1_000_001
 	cfg.Server.Cache.Type = "bogus"
 
 	warnings := Validate(cfg)

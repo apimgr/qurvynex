@@ -106,10 +106,10 @@ func helpText(binaryName, lang string) string {
 	for _, section := range helpSections {
 		b.WriteString("\n" + i18n.Translate(lang, section.titleKey) + "\n")
 		for _, entry := range section.entries {
-		syntax := entry.syntax
-		if syntax == "--server URL" && strings.TrimSpace(version.OfficialSite) != "" {
-			syntax += " (default: " + strings.TrimSpace(version.OfficialSite) + ")"
-		}
+			syntax := entry.syntax
+			if syntax == "--server URL" && strings.TrimSpace(version.OfficialSite) != "" {
+				syntax += " (default: " + strings.TrimSpace(version.OfficialSite) + ")"
+			}
 			b.WriteString(helpLine(syntax, i18n.Translate(lang, entry.key)))
 		}
 	}

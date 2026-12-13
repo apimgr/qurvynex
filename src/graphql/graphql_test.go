@@ -55,6 +55,18 @@ func TestDocumentQueriesUsesExecutableSchema(t *testing.T) {
 	}
 }
 
+func TestHealthGraphQLSchemaMatchesPublicHealthFields(t *testing.T) {
+	generated, err := SchemaSDLDocument()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"dbType: String!", "dbLocality: String!", "degradedReasons: [String!]", "cache: HealthFeaturesCache!", "geoip: String!"} {
+		if !bytes.Contains(generated, []byte(field)) {
+			t.Errorf("generated GraphQL health schema is missing %q", field)
+		}
+	}
+}
+
 func TestLocalizedSchemaDescriptions(t *testing.T) {
 	generated, err := IntrospectionDocument("es")
 	if err != nil {
@@ -143,6 +155,15 @@ func TestSchemaExposesOnlyPublicDocumentedReadRoutes(t *testing.T) {
 	for _, name := range []string{"apiHealth", "preferences", "syncPreferences", "contactForm", "openAPI", "openAPIAlias", "createLink", "updateLink", "deleteLink", "importSyncedPreferences", "downloadCLIBinary", "executeGraphQLGet", "checkAuthorization", "listTokens", "getMetrics", "getAPIMetrics", "getRootMetrics", "getGrafanaMetrics"} {
 		if fields[name] != nil {
 			t.Errorf("GraphQL query field %q must not be exposed", name)
+		}
+	}
+	linkArgs := make(map[string]struct{}, len(fields["links"].Args))
+	for _, arg := range fields["links"].Args {
+		linkArgs[arg.Name()] = struct{}{}
+	}
+	for _, name := range []string{"q", "expiry", "sort", "page", "limit"} {
+		if _, ok := linkArgs[name]; !ok {
+			t.Errorf("GraphQL links query is missing generated REST argument %q", name)
 		}
 	}
 }

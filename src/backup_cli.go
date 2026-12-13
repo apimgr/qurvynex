@@ -361,14 +361,9 @@ func applyRetention(env *backupEnv, p paths.Paths) []backup.File {
 	return deleted
 }
 
-// runBackupRestore implements `--maintenance restore FILE`, enforcing the
+// runBackupRestore implements `--maintenance restore [FILE]`, enforcing the
 // AI.md PART 21 "Restore Authorization" table and password prompt.
 func runBackupRestore(binaryName string, p paths.Paths, file string) (exitCode int) {
-	if file == "" {
-		fmt.Fprintln(os.Stderr, cliTF("cli.backup.restore_file_required", map[string]string{"binary_name": binaryName}))
-		return 1
-	}
-
 	env, err := newBackupEnv(p)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
@@ -385,15 +380,20 @@ func runBackupRestore(binaryName string, p paths.Paths, file string) (exitCode i
 		}
 	}()
 
-	path := file
-	if !filepath.IsAbs(path) {
-		if _, statErr := os.Stat(path); statErr != nil {
-			path = filepath.Join(p.Backup, file)
-		}
+	path, defaultArchive, err := resolveRestoreArchive(p.Backup, paths.ProjectName, file)
+	if err != nil {
+		return maintenanceError(binaryName, err)
 	}
 
 	if code := authorizeRestore(binaryName, env, p); code != 0 {
 		return code
+	}
+	if defaultArchive {
+		answer, confirmErr := promptLine(cliTF("cli.backup.restore_typed_confirmation", map[string]string{"name": filepath.Base(path)}))
+		if confirmErr != nil || answer != "RESTORE "+filepath.Base(path) {
+			fmt.Fprintln(os.Stderr, cliT("cli.backup.restore_cancelled"))
+			return 1
+		}
 	}
 
 	var password string
@@ -504,6 +504,27 @@ func runBackupRestore(binaryName string, p paths.Paths, file string) (exitCode i
 		return 1
 	}
 	return 0
+}
+
+func resolveRestoreArchive(dir, prefix, name string) (string, bool, error) {
+	if name != "" {
+		if filepath.IsAbs(name) {
+			return name, false, nil
+		}
+		if _, err := os.Stat(name); err == nil {
+			return name, false, nil
+		}
+		return filepath.Join(dir, name), false, nil
+	}
+	files, err := backup.List(dir, prefix)
+	if err != nil {
+		return "", true, err
+	}
+	newest := backup.Newest(files)
+	if newest == nil {
+		return "", true, errors.New("no full backup is available to restore")
+	}
+	return newest.Path, true, nil
 }
 
 func printRestoreCompletion(out io.Writer, binaryName, newToken string, serviceInstalled bool) error {

@@ -80,6 +80,7 @@ type Server struct {
 	dataDir               string
 	runtimeDeps           *deps
 	torConfigUpdater      interface{ UpdateConfig(config.Tor) error }
+	i2pConfigUpdater      interface{ UpdateConfig(config.I2P) error }
 	outputLang            string
 	binaryName            string
 	onReady               func()
@@ -106,18 +107,21 @@ type Options struct {
 	Store       *db.Store
 	Cache       cache.Cache
 	CacheHealth func(context.Context) string
-	Scheduler   SchedulerReporter
-	DataDir     string
-	CacheDir    string
-	AccessLog   *applog.Logger
-	ServerLog   *applog.Logger
-	ErrorLog    *applog.Logger
-	RemoteLogs  *remotelog.RemoteLogs
-	Version     string
-	CommitID    string
-	BuildDate   string
-	StartTime   time.Time
-	OnReady     func()
+	// CacheFallback marks an external cache that failed startup and whose
+	// rate-limit counters currently use the in-process fallback.
+	CacheFallback bool
+	Scheduler     SchedulerReporter
+	DataDir       string
+	CacheDir      string
+	AccessLog     *applog.Logger
+	ServerLog     *applog.Logger
+	ErrorLog      *applog.Logger
+	RemoteLogs    *remotelog.RemoteLogs
+	Version       string
+	CommitID      string
+	BuildDate     string
+	StartTime     time.Time
+	OnReady       func()
 	// TLSConfig, when non-nil, configures HTTPS for the selected listener or
 	// the second listener in an HTTP,HTTPS pair. Built via
 	// src/certmgr.NewTLSConfig using the FQDN resolved from src/fqdn.
@@ -135,6 +139,8 @@ type Options struct {
 	// fail open; production always starts the manager.
 	GeoIP           *geoip.Manager
 	Blocklists      *blocklist.Manager
+	BlockStore      *BlockStore
+	Allowlist       *AllowlistLookup
 	HealthRegistry  *health.Registry
 	DegradedReasons []string
 	// Metrics is nil when server.metrics.enabled is false (AI.md PART 20).
@@ -162,8 +168,8 @@ type Options struct {
 	// no emails" rule, with no queue and no "would have sent" log line.
 	Notifier *notify.Notifier
 	// Tor and I2P report the AI.md PART 31 overlay networks to the health
-	// endpoint. Both may be nil — no tor binary on the host, or I2P left
-	// opt-out — in which case that network reads as disabled and its
+	// endpoint. Either may be nil — Tor disabled or without a binary, or I2P
+	// left opt-out — in which case that network reads as disabled and its
 	// checks.* entry is omitted entirely.
 	Tor TorReporter
 	I2P I2PReporter
@@ -201,19 +207,30 @@ func New(opts Options) *Server {
 	startupHost := resolver.StartupHost(fqdn.GetDisplayHost(opts.BinaryName, mode.IsAppModeDev()))
 	startupScheme, startupPort := startupOriginSettings(cfg, opts.StartupScheme)
 	resolver.SetStartupOrigin(startupScheme, startupHost, startupPort, cfg.Server.BaseURL)
-	allowlist := NewAllowlistLookup(cfg.Server.Security.Allowlist)
-	blocks := NewBlockStore(cfg.Server.Security.BlockedIPs, opts.AuditLog)
+	allowlist := opts.Allowlist
+	if allowlist == nil {
+		allowlist = NewAllowlistLookup(cfg.Server.Security.Allowlist)
+	}
+	blocks := opts.BlockStore
+	if blocks == nil {
+		blocks = NewBlockStore(cfg.Server.Security.BlockedIPs, opts.AuditLog, opts.DB)
+	}
+	if err := blocks.LoadError(); err != nil && opts.ErrorLog != nil {
+		_ = opts.ErrorLog.WriteLine(applog.LevelError, "security: restore temporary IP blocks failed\n")
+	}
 	operatorToken := cfg.Server.Token
 	if !security.CompareServerToken(operatorToken, operatorToken) {
 		operatorToken = ""
 	}
 	d := &deps{
 		sqlDB:           opts.DB,
+		tokenCache:      opts.Cache,
 		store:           opts.Store,
 		resolver:        resolver,
 		activeRequests:  newActiveRequestLimiter(cfg.Server.Limits.MaxActiveRequests),
 		rateLimiter:     newRateLimiter(cfg.Server.RateLimit, opts.Cache, opts.Metrics, opts.InstallSecret, opts.DB),
 		stats:           stats,
+		audit:           opts.AuditLog,
 		access:          opts.AccessLog,
 		serverLog:       opts.ServerLog,
 		errorLog:        opts.ErrorLog,
@@ -234,7 +251,7 @@ func New(opts Options) *Server {
 		allowlist:       allowlist,
 		blocks:          blocks,
 		blocklists:      opts.Blocklists,
-		abuse:           NewAbuseDetector(cfg.Server.Security.AbuseDetection, cfg.Server.RateLimit.Read.Requests),
+		abuse:           NewAbuseDetector(cfg.Server.RateLimit),
 		notifier:        opts.Notifier,
 		i18n:            cfg.Server.I18N,
 	}
@@ -243,6 +260,8 @@ func New(opts Options) *Server {
 	r.MethodNotAllowed(methodNotAllowedHandler(r, mcpMethodNotAllowed))
 	brandState := newBrandingStateStore(cfg)
 	hd := &healthDeps{
+		cfg:             cfg,
+		cacheFallback:   opts.CacheFallback,
 		sqlDB:           opts.DB,
 		cacheStatus:     opts.CacheHealth,
 		store:           opts.Store,
@@ -263,7 +282,7 @@ func New(opts Options) *Server {
 	}
 	hd.refreshHealthChecks(context.Background(), true)
 
-	ld := &linkDeps{sqlDB: opts.DB, resolver: resolver, cfg: cfg, log: opts.AccessLog, geo: opts.GeoIP, geoCfg: cfg.Server.GeoIP}
+	ld := &linkDeps{sqlDB: opts.DB, resolver: resolver, cfg: cfg, operatorToken: d.operatorToken, audit: opts.AuditLog, log: opts.AccessLog, geo: opts.GeoIP, geoCfg: cfg.Server.GeoIP}
 	if tokenKey, err := config.DecodeEncryptionKey(cfg); err == nil {
 		ld.tokenKey = tokenKey
 		d.tokenKey = tokenKey
@@ -278,6 +297,7 @@ func New(opts Options) *Server {
 		commitID:              opts.CommitID,
 		buildDate:             opts.BuildDate,
 		ld:                    ld,
+		tokenCache:            opts.Cache,
 		resolver:              resolver,
 		accessLog:             opts.AccessLog,
 		installSecret:         opts.InstallSecret,
@@ -297,7 +317,7 @@ func New(opts Options) *Server {
 	if cfg.Server.Compression.Enabled {
 		r.Use(chimw.Compress(cfg.Server.Compression.Level, cfg.Server.Compression.Types...))
 	}
-	registerDebugRoutes(r, d, opts.Scheduler, cfg.Server.Cache.Type, opts.Cache)
+	registerDebugRoutes(r, d, opts.Scheduler, cfg.Server.Cache.Type, opts.Cache, fd)
 	if manager, ok := opts.Tor.(torController); ok {
 		registerTorControlRoutes(r, manager, brandState, tor.Dirs{Config: opts.ConfigDir, Data: opts.DataDir})
 	}
@@ -373,9 +393,6 @@ func New(opts Options) *Server {
 		front.Head("/static/css/runtime.css", fd.runtimeCSSHandler)
 		front.Handle("/static/*", staticAssetHandler(assetStamp(opts.Version, opts.CommitID)))
 
-		// The UI consumes the same embedded locales the server renders.
-		front.Get("/locales/{lang}.json", localesHandler)
-		front.Head("/locales/{lang}.json", localesHandler)
 	})
 	fd.routeMatch = func(path string) (string, map[string]string, bool) {
 		rctx := chi.NewRouteContext()
@@ -448,6 +465,7 @@ func New(opts Options) *Server {
 		dataDir:          opts.DataDir,
 		runtimeDeps:      d,
 		torConfigUpdater: torConfigUpdaterFrom(opts.Tor),
+		i2pConfigUpdater: i2pConfigUpdaterFrom(opts.I2P),
 		outputLang:       opts.OutputLang,
 		binaryName:       opts.BinaryName,
 		onReady:          opts.OnReady,
@@ -518,6 +536,11 @@ func isInternalControlPath(path string) bool {
 
 func torConfigUpdaterFrom(value any) interface{ UpdateConfig(config.Tor) error } {
 	updater, _ := value.(interface{ UpdateConfig(config.Tor) error })
+	return updater
+}
+
+func i2pConfigUpdaterFrom(value any) interface{ UpdateConfig(config.I2P) error } {
+	updater, _ := value.(interface{ UpdateConfig(config.I2P) error })
 	return updater
 }
 
@@ -638,7 +661,7 @@ func apiRouteHandlers(fd *frontendDeps, hd *healthDeps, ld *linkDeps, rd *report
 	mcpEndpoint := mcpHandler(fd, middlewareHandler)
 	handlers := map[string]http.HandlerFunc{
 		"getHomepage":             fd.homepageAPIHandler,
-		"getRootHealth":           hd.healthHandler(),
+		"getRootHealth":           fd.healthzHTMLHandler(hd),
 		"getAPIHealth":            hd.healthHandler(),
 		"getVersionedAPIRoot":     cli.autodiscoverHandler,
 		"getCLIAutodiscover":      cli.autodiscoverHandler,
@@ -960,6 +983,9 @@ func ipv4ListenerFallbackWarningText(binaryName, lang string) string {
 // Shutdown gracefully stops the server, waiting up to 30s for in-flight
 // requests to finish, per the AI.md PART 8 "Shutdown Timeouts" table.
 func (s *Server) Shutdown() error {
+	if s.healthDeps != nil {
+		s.healthDeps.setShuttingDown()
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	s.shutdownOverlays(ctx)
@@ -1034,20 +1060,23 @@ func (s *Server) shutdownEndpointsLocked(ctx context.Context) []error {
 	return errs
 }
 
-// ReleaseExpiredBlocks drops every temporary IP block whose window has
-// passed, plus any whose address is now allowlisted, and returns how many
-// were released, per AI.md PART 11 "IP Block Management" -> "Auto-Release"
-// ("checked every minute by scheduler" — the ip_block_release task in
-// src/main.go drives it).
+// ReleaseExpiredBlocks drops expired temporary IP blocks and blocks that
+// have become allowlisted. It returns the number released and any persistence
+// error so the scheduler can retry, per AI.md PART 11 "Auto-Release".
 //
 // Enforcement never depends on this running: BlockStore.Blocked treats an
 // expired entry as released at read time, so a missed sweep can only cost
 // memory, never keep an address blocked past its window.
-func (s *Server) ReleaseExpiredBlocks() int {
+func (s *Server) ReleaseExpiredBlocks() (int, error) {
 	if s.blocks == nil {
-		return 0
+		return 0, nil
 	}
-	return s.blocks.ReleaseExpired(time.Now()) + s.blocks.ReleaseAllowlisted(s.allowlist)
+	expired, err := s.blocks.ReleaseExpired(time.Now())
+	if err != nil {
+		return expired, err
+	}
+	allowlisted, err := s.blocks.ReleaseAllowlisted(s.allowlist)
+	return expired + allowlisted, err
 }
 
 // Addr returns the configured listen address.

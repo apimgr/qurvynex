@@ -93,7 +93,7 @@ func mcpHandler(fd *frontendDeps, router http.Handler) http.Handler {
 		if len(msg.ID) == 0 || strings.TrimSpace(string(msg.ID)) == "null" {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusBadRequest)
-			_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": nil, "error": map[string]any{"code": -32600, "message": "Invalid Request"}})
+			writeMCPJSON(w, map[string]any{"jsonrpc": "2.0", "id": nil, "error": map[string]any{"code": -32600, "message": "Invalid Request"}})
 			return
 		}
 		if !strings.Contains(strings.ToLower(r.Header.Get("Content-Type")), "application/json") {
@@ -171,13 +171,19 @@ func writeMCPResponse(w http.ResponseWriter, id json.RawMessage, result any, rpc
 	} else {
 		response["result"] = result
 	}
-	_ = json.NewEncoder(w).Encode(response)
+	writeMCPJSON(w, response)
 }
 
 func mcpHTTPError(w http.ResponseWriter, status int, code int, name, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": nil, "error": map[string]any{"code": code, "message": message, "data": map[string]string{"type": name}}})
+	writeMCPJSON(w, map[string]any{"jsonrpc": "2.0", "id": nil, "error": map[string]any{"code": code, "message": message, "data": map[string]string{"type": name}}})
+}
+
+func writeMCPJSON(w http.ResponseWriter, value any) {
+	encoder := json.NewEncoder(w)
+	encoder.SetIndent("", "  ")
+	_ = encoder.Encode(value)
 }
 
 func mcpParsedHTTPError(w http.ResponseWriter, status int, id json.RawMessage, code int, name, message string) {
@@ -613,7 +619,7 @@ type mcpHelpPageData struct {
 	Aliases        []string
 	Project        template.HTML
 	ProjectName    string
-	Tools          []mcpTool
+	Tools          []mcpHelpTool
 	Versions       []string
 	Overview       string
 	Authentication string
@@ -623,17 +629,30 @@ type mcpHelpPageData struct {
 	Errors         []mcpHelpError
 }
 
+type mcpHelpTool struct {
+	Name        string
+	Description template.HTML
+}
+
 type mcpHelpError struct{ Status, Problem, Fix string }
 
 func (fd *frontendDeps) mcpHelpPage(w http.ResponseWriter, r *http.Request) {
 	current := fd.branding.load(fd.cfg).Config
+	tools := mcpStandardTools(fd, r)
+	pageTools := make([]mcpHelpTool, 0, len(tools))
+	for _, tool := range tools {
+		pageTools = append(pageTools, mcpHelpTool{
+			Name:        tool.Name,
+			Description: sanitize.RenderMarkdown(tool.Description, r.Host),
+		})
+	}
 	data := mcpHelpPageData{
 		Base:        fd.newPageData(r, requestCSRFToken(r, fd.cfg), t(r, "mcp.title"), t(r, "mcp.subtitle")),
 		URL:         fd.resolver.BuildURL(r, "/api/"+current.Server.APIVersion+"/server/mcp"),
 		Aliases:     []string{fd.resolver.BuildURL(r, "/api/mcp"), fd.resolver.BuildURL(r, "/mcp")},
 		Project:     sanitize.RenderMarkdown(current.Server.Pages.Help.MCP, r.Host),
 		ProjectName: fd.branding.load(fd.cfg).Branding.Title,
-		Tools:       mcpStandardTools(fd, r),
+		Tools:       pageTools,
 		Versions:    []string{mcpProtocolVersion},
 	}
 	data.Overview = t(r, "mcp.overview_text")

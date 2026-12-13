@@ -143,6 +143,46 @@ func TestGrafanaDashboardHandler(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), metricsProjectName+"_http_requests_total") {
 		t.Errorf("dashboard body missing expected metric expression: %s", rec.Body.String())
 	}
+	var dashboard struct {
+		SchemaVersion int `json:"schemaVersion"`
+		Templating    struct {
+			List []struct {
+				Name string `json:"name"`
+				Type string `json:"type"`
+			} `json:"list"`
+		} `json:"templating"`
+		Panels []struct {
+			Type       string          `json:"type"`
+			Datasource json.RawMessage `json:"datasource"`
+		} `json:"panels"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &dashboard); err != nil {
+		t.Fatalf("decode Grafana dashboard: %v", err)
+	}
+	if dashboard.SchemaVersion != 42 {
+		t.Errorf("schemaVersion = %d, want Grafana 12 schema 42", dashboard.SchemaVersion)
+	}
+	hasDatasourceVariable := false
+	for _, variable := range dashboard.Templating.List {
+		if variable.Name == "datasource" && variable.Type == "datasource" {
+			hasDatasourceVariable = true
+		}
+	}
+	if !hasDatasourceVariable {
+		t.Error("dashboard is missing its Prometheus datasource template variable")
+	}
+	panelTypes := make(map[string]bool)
+	for _, panel := range dashboard.Panels {
+		panelTypes[panel.Type] = true
+		if len(panel.Datasource) == 0 || string(panel.Datasource) == "null" {
+			t.Errorf("panel type %q has no datasource template reference", panel.Type)
+		}
+	}
+	for _, kind := range []string{"timeseries", "stat", "gauge"} {
+		if !panelTypes[kind] {
+			t.Errorf("dashboard is missing required %q panel type", kind)
+		}
+	}
 	for _, marker := range []string{
 		metricsProjectName + "_scheduler_tasks_total",
 		metricsProjectName + "_scheduler_task_duration_seconds_bucket",
@@ -151,6 +191,7 @@ func TestGrafanaDashboardHandler(t *testing.T) {
 		metricsProjectName + "_links_total",
 		metricsProjectName + "_links_created_24h",
 		metricsProjectName + "_links_clicked_24h",
+		metricsProjectName + "_api_tokens_active",
 		metricsProjectName + "_remote_log_dropped_events_total",
 	} {
 		if !strings.Contains(rec.Body.String(), marker) {
@@ -198,7 +239,7 @@ func TestRegisterMetricsRoutesMountsAliases(t *testing.T) {
 		if got := status.Header().Get("Content-Type"); got != "application/json" {
 			t.Errorf("Loki status content type = %q, want application/json", got)
 		}
-		if !strings.Contains(status.Body.String(), `"state":"disabled"`) {
+		if !strings.Contains(status.Body.String(), `"state": "disabled"`) {
 			t.Errorf("Loki status body = %s, want disabled state", status.Body.String())
 		}
 		var payload map[string]json.RawMessage

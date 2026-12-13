@@ -6,20 +6,23 @@ import (
 )
 
 type healthModel struct {
-	Project        map[string]any `json:"project"`
-	Status         string         `json:"status"`
-	PendingRestart bool           `json:"pending_restart"`
-	RestartReason  []string       `json:"restart_reason"`
-	Maintenance    map[string]any `json:"maintenance"`
-	Version        string         `json:"version"`
-	GoVersion      string         `json:"go_version"`
-	Build          map[string]any `json:"build"`
-	Uptime         string         `json:"uptime"`
-	Mode           string         `json:"mode"`
-	Timestamp      string         `json:"timestamp"`
-	Features       map[string]any `json:"features"`
-	Checks         map[string]any `json:"checks"`
-	Stats          map[string]any `json:"stats"`
+	Project         map[string]any `json:"project"`
+	Status          string         `json:"status"`
+	PendingRestart  bool           `json:"pending_restart"`
+	RestartReason   []string       `json:"restart_reason"`
+	DegradedReasons []string       `json:"degraded_reasons"`
+	Maintenance     map[string]any `json:"maintenance"`
+	Version         string         `json:"version"`
+	GoVersion       string         `json:"go_version"`
+	Build           map[string]any `json:"build"`
+	Uptime          string         `json:"uptime"`
+	Mode            string         `json:"mode"`
+	DBType          string         `json:"db_type"`
+	DBLocality      string         `json:"db_locality"`
+	Timestamp       string         `json:"timestamp"`
+	Features        map[string]any `json:"features"`
+	Checks          map[string]any `json:"checks"`
+	Stats           map[string]any `json:"stats"`
 }
 
 type cliAutodiscoverModel struct {

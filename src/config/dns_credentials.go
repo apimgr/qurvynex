@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -22,12 +23,28 @@ import (
 const dnsCredentialPrefix = "enc:v1:"
 
 var dnsMigrationDegraded atomic.Bool
+var legacyDNSProviderConflict atomic.Bool
+var legacyDNSProviderConflictWarning atomic.Bool
 
 var dnsCredentialNamePattern = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
 
 // DNSMigrationDegraded reports whether a legacy DNS credential could not be
 // migrated safely during this process lifetime.
-func DNSMigrationDegraded() bool { return dnsMigrationDegraded.Load() }
+func DNSMigrationDegraded() bool {
+	return dnsMigrationDegraded.Load() || legacyDNSProviderConflict.Load()
+}
+
+func resetLegacyDNSProviderConflict() {
+	legacyDNSProviderConflict.Store(false)
+	legacyDNSProviderConflictWarning.Store(false)
+}
+
+func markLegacyDNSProviderConflict() {
+	legacyDNSProviderConflict.Store(true)
+	if legacyDNSProviderConflictWarning.CompareAndSwap(false, true) {
+		log.Printf("config: conflicting legacy DNS provider aliases were preserved; configuration health is degraded")
+	}
+}
 
 // MigrateLegacyDNSCredentials converts encrypted legacy JSON credentials in
 // config sources into the canonical flat encrypted secrets map.
@@ -78,14 +95,11 @@ func MigrateLegacyDNSCredentials(configPath string, cfg *Config) error {
 	if len(sources) == 0 {
 		return nil
 	}
-	serverOriginal, serverErr := os.ReadFile(configPath)
-	if serverErr != nil {
-		dnsMigrationDegraded.Store(true)
-		return serverErr
-	}
-	if err := writeAtomic(configPath+".bak", serverOriginal, 0o600); err != nil {
-		dnsMigrationDegraded.Store(true)
-		return err
+	for _, item := range sources {
+		if err := writeAtomic(item.path+".bak", item.original, 0o600); err != nil {
+			dnsMigrationDegraded.Store(true)
+			return fmt.Errorf("config: preserve legacy DNS credential source %s: %w", filepath.Base(item.path), err)
+		}
 	}
 	if keyErr != nil || provider == "" {
 		dnsMigrationDegraded.Store(true)
@@ -148,10 +162,6 @@ func MigrateLegacyDNSCredentials(configPath string, cfg *Config) error {
 		if readErr != nil || !bytes.Equal(current, item.original) {
 			dnsMigrationDegraded.Store(true)
 			return fmt.Errorf("config: source changed during DNS credential migration")
-		}
-		if err := writeAtomic(item.path+".bak", item.original, 0o600); err != nil {
-			dnsMigrationDegraded.Store(true)
-			return err
 		}
 	}
 	for _, item := range sources {

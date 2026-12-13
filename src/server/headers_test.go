@@ -131,9 +131,16 @@ func TestSecurityHeadersApplySetsExpectedMatrix(t *testing.T) {
 	}
 	if got := rec.Header().Get("Reporting-Endpoints"); got == "" {
 		t.Error("expected Reporting-Endpoints to be set")
+	} else if !strings.Contains(got, `default="https://example.com/api/v1/server/reports/default"`) || !strings.Contains(got, `nel="https://example.com/api/v1/server/reports/nel"`) {
+		t.Errorf("Reporting-Endpoints = %q, want separate default and nel endpoints", got)
+	}
+	if got := rec.Header().Get("Report-To"); !strings.Contains(got, `"group":"default"`) || !strings.Contains(got, `"group":"nel"`) || !strings.Contains(got, `https://example.com/api/v1/server/reports/nel`) {
+		t.Errorf("Report-To = %q, want separate default and nel groups", got)
 	}
 	if got := rec.Header().Get("NEL"); got == "" {
 		t.Error("expected NEL to be set when web.headers.nel.enabled is true")
+	} else if !strings.Contains(got, `"report_to":"nel"`) {
+		t.Errorf("NEL = %q, want report_to nel", got)
 	}
 }
 
@@ -244,7 +251,7 @@ func TestClearSiteData(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	clearSiteData(rec, cfg, "token_revocation")
-	if got := rec.Header().Get("Clear-Site-Data"); got != `"cache", "cookies", "storage", "executionContexts"` {
+	if got := rec.Header().Get("Clear-Site-Data"); got != `"cache", "storage", "executionContexts"` {
 		t.Errorf("token_revocation Clear-Site-Data = %q", got)
 	}
 
@@ -252,6 +259,12 @@ func TestClearSiteData(t *testing.T) {
 	clearSiteData(rec2, cfg, "consent_withdrawal")
 	if got := rec2.Header().Get("Clear-Site-Data"); got != "" {
 		t.Errorf("expected no header when consent_withdrawal toggle is off, got %q", got)
+	}
+	cfg.Web.Headers.ClearSiteData.OnConsentWithdrawal = true
+	recConsent := httptest.NewRecorder()
+	clearSiteData(recConsent, cfg, "consent_withdrawal")
+	if got := recConsent.Header().Get("Clear-Site-Data"); got != `"cache", "storage", "executionContexts"` {
+		t.Errorf("consent_withdrawal Clear-Site-Data = %q, want no cookies", got)
 	}
 
 	rec3 := httptest.NewRecorder()

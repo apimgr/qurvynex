@@ -137,9 +137,9 @@ func printVersion(binaryName string) {
 	fmt.Println(cliTF("version.name_version", map[string]string{
 		"project_name":    binaryName,
 		"project_version": version.Version,
+		"commit":          version.CommitID,
 	}))
 	fmt.Println(cliTF("version.built", map[string]string{"build_date": version.BuildDate}))
-	fmt.Println(cliTF("version.commit", map[string]string{"commit": version.CommitID}))
 	fmt.Println(cliTF("version.go", map[string]string{"go_version": runtime.Version()}))
 	fmt.Println(cliTF("version.os_arch", map[string]string{
 		"goos":   runtime.GOOS,

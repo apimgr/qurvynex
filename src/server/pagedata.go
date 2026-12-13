@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/apimgr/shortner/src/applog"
+	"github.com/apimgr/shortner/src/cache"
 	"github.com/apimgr/shortner/src/common/i18n"
 	"github.com/apimgr/shortner/src/config"
 	"github.com/apimgr/shortner/src/db"
@@ -88,8 +89,8 @@ type PageData struct {
 	TrackingNoscript template.HTML
 	// TorOnionAddress and I2PAddress carry the live overlay addresses
 	// (AI.md PART 31) so the footer can advertise them. Both are empty
-	// whenever that network is not published, which is how a host with no
-	// Tor binary — or with I2P left opt-out — renders no overlay block at
+	// whenever that network is not published, which is how a disabled Tor
+	// service, a host with no Tor binary, or an opt-out I2P config renders no overlay block at
 	// all. They are the addresses themselves, never a full URL: the
 	// templates prepend `http://`, which is the only scheme an overlay
 	// address may ever be served over.
@@ -108,6 +109,8 @@ type PageData struct {
 	HasConsentCookie             bool
 	ConsentPreferences           bool
 	ConsentAnalytics             bool
+	PrivacySignalGPC             bool
+	PrivacySignalDNT             bool
 	ConsentRequired              bool
 	ConsentMessage               string
 	ConsentPolicyURL             string
@@ -144,11 +147,12 @@ type announcementView struct {
 // *linkDeps used by the API routes, reused (never duplicated) for the home
 // page's link-creation POST and the stats page's data lookup.
 type frontendDeps struct {
-	cfg       *config.Config
-	version   string
-	commitID  string
-	buildDate string
-	ld        *linkDeps
+	cfg        *config.Config
+	version    string
+	commitID   string
+	buildDate  string
+	ld         *linkDeps
+	tokenCache cache.Cache
 	// The PART 11 security-page inputs: resolver builds the per-request
 	// URLs the pages display, installSecret derives the rotating
 	// {security_id} the contact form validates, and audit records
@@ -222,7 +226,7 @@ func (fd *frontendDeps) newPageData(r *http.Request, csrfToken, title, descripti
 		resolver = NewProxyResolver(nil)
 	}
 	overlay := resolver.IsOverlay(r)
-	consent := readConsent(r).Analytics && cfg.Server.Privacy.Cookies.Analytics.Enabled
+	consent := readConsent(r).Analytics && cfg.Server.Privacy.Cookies.Analytics.Enabled && !EssentialCookiesOnly(r)
 	consentState := readConsent(r)
 	consentVariant := "none"
 	if hasConsentCookie(r) {
@@ -346,11 +350,13 @@ func (fd *frontendDeps) newPageData(r *http.Request, csrfToken, title, descripti
 		HasConsentCookie:             hasConsentCookie(r),
 		ConsentPreferences:           readConsent(r).Preferences,
 		ConsentAnalytics:             readConsent(r).Analytics,
+		PrivacySignalGPC:             cfg.Web.Headers.HonorSecGPC && r.Header.Get("Sec-GPC") == "1",
+		PrivacySignalDNT:             cfg.Web.Headers.HonorDNT && r.Header.Get("DNT") == "1",
 		ConsentRequired:              r.URL.Query().Get("consent_required") == "1",
 		ConsentMessage:               defaultString(cfg.Server.Privacy.GetConsentMessage(), i18n.Translate(lang, "privacy.consent.message")),
-		ConsentPolicyURL:             cfg.Server.Privacy.Consent.Policy.URL,
-		ConsentPolicyExternal:        strings.HasPrefix(strings.ToLower(cfg.Server.Privacy.Consent.Policy.URL), "https://"),
-		ConsentPolicyText:            defaultString(cfg.Server.Privacy.Consent.Policy.Text, i18n.Translate(lang, "privacy.consent.policy_label")),
+		ConsentPolicyURL:             cfg.Server.Privacy.Consent.PolicyURL,
+		ConsentPolicyExternal:        strings.HasPrefix(strings.ToLower(cfg.Server.Privacy.Consent.PolicyURL), "https://"),
+		ConsentPolicyText:            defaultString(cfg.Server.Privacy.Consent.PolicyText, i18n.Translate(lang, "privacy.consent.policy_label")),
 		ConsentPreferencesText:       defaultString(cfg.Server.Privacy.Consent.PreferencesText, i18n.Translate(lang, "privacy.consent.preferences")),
 		ConsentShowPreferences:       cfg.Server.Privacy.Consent.ShowPreferences,
 		CookiePreferencesEnabled:     cfg.Server.Privacy.Cookies.Preferences.Enabled,
@@ -538,7 +544,15 @@ func overlayTime(t time.Time, overlay bool) time.Time {
 // cookie, i.e. whether the visitor has answered the banner.
 func hasConsentCookie(r *http.Request) bool {
 	c, err := r.Cookie(consentCookieName)
-	return err == nil && c.Value != ""
+	if err != nil || c.Value == "" {
+		return false
+	}
+	raw, err := url.PathUnescape(c.Value)
+	if err != nil {
+		return false
+	}
+	var choice consentChoice
+	return json.Unmarshal([]byte(raw), &choice) == nil && choice.Essential
 }
 
 func defaultString(v, fallback string) string {

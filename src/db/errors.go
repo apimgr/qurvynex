@@ -3,7 +3,7 @@ package db
 import "regexp"
 
 var (
-	databaseCredentialPattern  = regexp.MustCompile(`(?i)(password|passwd|token|auth_token|authtoken|secret)(\s*[:=]\s*|["']\s*:\s*["'])([^&\s,;"']+)`)
+	databaseCredentialPattern    = regexp.MustCompile(`(?i)(password|passwd|token|auth_token|authtoken|secret)(\s*[:=]\s*|["']\s*:\s*["'])([^&\s,;"']+)`)
 	databaseURLCredentialPattern = regexp.MustCompile(`(?i)(://)[^/@\s]+@`)
 )
 

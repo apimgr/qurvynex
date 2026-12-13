@@ -5,9 +5,18 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
+
+func TestUpdateMarkerSanitizesDevelVersionForWindowsPaths(t *testing.T) {
+	version := (Release{TagName: DevelTag, PublishedAt: time.Date(2026, 12, 13, 6, 0, 0, 0, time.UTC)}).Version()
+	path := updateMarker(t.TempDir(), version, ".ready")
+	if strings.ContainsAny(filepath.Base(path), `:/\\`) {
+		t.Fatalf("marker filename %q contains a path-invalid separator", filepath.Base(path))
+	}
+}
 
 func TestAttemptMarkerIsOneShotAndBoundToPendingVersion(t *testing.T) {
 	root := t.TempDir()

@@ -9,9 +9,12 @@ import (
 	"testing"
 
 	"github.com/apimgr/shortner/src/applog"
+	"github.com/apimgr/shortner/src/config"
 	"github.com/apimgr/shortner/src/db"
 	"github.com/apimgr/shortner/src/scheduler"
 )
+
+const testSchedulerTaskID = "update_check"
 
 func testSchedulerDB(t *testing.T) *db.Store {
 	t.Helper()
@@ -72,7 +75,7 @@ func testSchedulerLogger(t *testing.T) *applog.Logger {
 	return l
 }
 
-// testScheduler builds a Scheduler with one registered, started task ("t1")
+// testScheduler builds a Scheduler with one registered, started built-in task
 // for exercising the --maintenance scheduler CLI dispatch.
 func testScheduler(t *testing.T) *scheduler.Scheduler {
 	t.Helper()
@@ -83,7 +86,7 @@ func testScheduler(t *testing.T) *scheduler.Scheduler {
 	}
 	ctx := context.Background()
 	err = sched.Register(ctx, scheduler.TaskDef{
-		ID: "t1", Name: "Test Task", Schedule: "@daily", Enabled: true,
+		ID: testSchedulerTaskID, Name: "Test Task", Schedule: "@daily", Enabled: true, CanDisable: true,
 		Run: func(ctx context.Context) error { return nil },
 	})
 	if err != nil {
@@ -100,10 +103,33 @@ func testScheduler(t *testing.T) *scheduler.Scheduler {
 	return sched
 }
 
+func testSchedulerCLIConfig(t *testing.T) (*config.Config, string) {
+	t.Helper()
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "server.yml")
+	dbPath := filepath.Join(dir, "server.db")
+	cfg := config.Default(dbPath)
+	cfg.Server.Scheduler.Tasks[testSchedulerTaskID] = config.SchedulerTaskYAML{Schedule: "@daily", Enabled: true}
+	if err := config.Save(configPath, cfg); err != nil {
+		t.Fatalf("save scheduler CLI test config: %v", err)
+	}
+	loaded, err := config.Load(configPath, dbPath)
+	if err != nil {
+		t.Fatalf("load scheduler CLI test config: %v", err)
+	}
+	return loaded, configPath
+}
+
+func testRunSchedulerCLI(t *testing.T, sched *scheduler.Scheduler, command, arg string) int {
+	t.Helper()
+	cfg, configPath := testSchedulerCLIConfig(t)
+	return runSchedulerCLI("shortner", sched, cfg, configPath, command, arg)
+}
+
 func TestRunSchedulerCLIHelp(t *testing.T) {
 	sched := testScheduler(t)
 	for _, cmd := range []string{"", "help", "--help", "-h"} {
-		out, _, code := captureOutput(t, func() int { return runSchedulerCLI("shortner", sched, cmd, "") })
+		out, _, code := captureOutput(t, func() int { return testRunSchedulerCLI(t, sched, cmd, "") })
 		if code != 0 {
 			t.Errorf("cmd=%q code = %d, want 0", cmd, code)
 		}
@@ -115,7 +141,7 @@ func TestRunSchedulerCLIHelp(t *testing.T) {
 
 func TestRunSchedulerCLIUnknownCommand(t *testing.T) {
 	sched := testScheduler(t)
-	_, stderr, code := captureOutput(t, func() int { return runSchedulerCLI("shortner", sched, "bogus", "") })
+	_, stderr, code := captureOutput(t, func() int { return testRunSchedulerCLI(t, sched, "bogus", "") })
 	if code != 1 {
 		t.Errorf("code = %d, want 1", code)
 	}
@@ -126,7 +152,7 @@ func TestRunSchedulerCLIUnknownCommand(t *testing.T) {
 
 func TestRunSchedulerCLIList(t *testing.T) {
 	sched := testScheduler(t)
-	out, _, code := captureOutput(t, func() int { return runSchedulerCLI("shortner", sched, "list", "") })
+	out, _, code := captureOutput(t, func() int { return testRunSchedulerCLI(t, sched, "list", "") })
 	if code != 0 {
 		t.Errorf("code = %d, want 0", code)
 	}
@@ -137,7 +163,7 @@ func TestRunSchedulerCLIList(t *testing.T) {
 
 func TestRunSchedulerCLIShow(t *testing.T) {
 	sched := testScheduler(t)
-	out, _, code := captureOutput(t, func() int { return runSchedulerCLI("shortner", sched, "show", "t1") })
+	out, _, code := captureOutput(t, func() int { return testRunSchedulerCLI(t, sched, "show", testSchedulerTaskID) })
 	if code != 0 {
 		t.Errorf("code = %d, want 0", code)
 	}
@@ -145,7 +171,7 @@ func TestRunSchedulerCLIShow(t *testing.T) {
 		t.Errorf("output = %q, want task detail", out)
 	}
 
-	_, stderr, code := captureOutput(t, func() int { return runSchedulerCLI("shortner", sched, "show", "") })
+	_, stderr, code := captureOutput(t, func() int { return testRunSchedulerCLI(t, sched, "show", "") })
 	if code != 2 {
 		t.Errorf("code = %d, want 2 (missing id)", code)
 	}
@@ -153,7 +179,7 @@ func TestRunSchedulerCLIShow(t *testing.T) {
 		t.Errorf("stderr = %q, want missing-id message", stderr)
 	}
 
-	_, stderr, code = captureOutput(t, func() int { return runSchedulerCLI("shortner", sched, "show", "no_such") })
+	_, stderr, code = captureOutput(t, func() int { return testRunSchedulerCLI(t, sched, "show", "no_such") })
 	if code != 1 {
 		t.Errorf("code = %d, want 1 (unknown task)", code)
 	}
@@ -164,7 +190,7 @@ func TestRunSchedulerCLIShow(t *testing.T) {
 
 func TestRunSchedulerCLIRun(t *testing.T) {
 	sched := testScheduler(t)
-	out, _, code := captureOutput(t, func() int { return runSchedulerCLI("shortner", sched, "run", "t1") })
+	out, _, code := captureOutput(t, func() int { return testRunSchedulerCLI(t, sched, "run", testSchedulerTaskID) })
 	if code != 0 {
 		t.Errorf("code = %d, want 0", code)
 	}
@@ -172,7 +198,7 @@ func TestRunSchedulerCLIRun(t *testing.T) {
 		t.Errorf("output = %q, want success message", out)
 	}
 
-	_, stderr, code := captureOutput(t, func() int { return runSchedulerCLI("shortner", sched, "run", "no_such") })
+	_, stderr, code := captureOutput(t, func() int { return testRunSchedulerCLI(t, sched, "run", "no_such") })
 	if code != 1 {
 		t.Errorf("code = %d, want 1", code)
 	}
@@ -183,7 +209,7 @@ func TestRunSchedulerCLIRun(t *testing.T) {
 
 func TestRunSchedulerCLIEnableDisable(t *testing.T) {
 	sched := testScheduler(t)
-	out, _, code := captureOutput(t, func() int { return runSchedulerCLI("shortner", sched, "disable", "t1") })
+	out, _, code := captureOutput(t, func() int { return testRunSchedulerCLI(t, sched, "disable", testSchedulerTaskID) })
 	if code != 0 {
 		t.Errorf("code = %d, want 0", code)
 	}
@@ -191,7 +217,7 @@ func TestRunSchedulerCLIEnableDisable(t *testing.T) {
 		t.Errorf("output = %q, want disabled message", out)
 	}
 
-	out, _, code = captureOutput(t, func() int { return runSchedulerCLI("shortner", sched, "enable", "t1") })
+	out, _, code = captureOutput(t, func() int { return testRunSchedulerCLI(t, sched, "enable", testSchedulerTaskID) })
 	if code != 0 {
 		t.Errorf("code = %d, want 0", code)
 	}
@@ -199,7 +225,7 @@ func TestRunSchedulerCLIEnableDisable(t *testing.T) {
 		t.Errorf("output = %q, want enabled message", out)
 	}
 
-	_, stderr, code := captureOutput(t, func() int { return runSchedulerCLI("shortner", sched, "enable", "") })
+	_, stderr, code := captureOutput(t, func() int { return testRunSchedulerCLI(t, sched, "enable", "") })
 	if code != 2 {
 		t.Errorf("code = %d, want 2 (missing id)", code)
 	}
@@ -211,11 +237,11 @@ func TestRunSchedulerCLIEnableDisable(t *testing.T) {
 func TestRunSchedulerCLIHistory(t *testing.T) {
 	sched := testScheduler(t)
 	ctx := context.Background()
-	if err := sched.RunNow(ctx, "t1"); err != nil {
+	if err := sched.RunNow(ctx, testSchedulerTaskID); err != nil {
 		t.Fatalf("RunNow() error = %v", err)
 	}
 
-	out, _, code := captureOutput(t, func() int { return runSchedulerCLI("shortner", sched, "history", "t1") })
+	out, _, code := captureOutput(t, func() int { return testRunSchedulerCLI(t, sched, "history", testSchedulerTaskID) })
 	if code != 0 {
 		t.Errorf("code = %d, want 0", code)
 	}
@@ -223,7 +249,7 @@ func TestRunSchedulerCLIHistory(t *testing.T) {
 		t.Errorf("output = %q, want a success row", out)
 	}
 
-	_, stderr, code := captureOutput(t, func() int { return runSchedulerCLI("shortner", sched, "history", "") })
+	_, stderr, code := captureOutput(t, func() int { return testRunSchedulerCLI(t, sched, "history", "") })
 	if code != 2 {
 		t.Errorf("code = %d, want 2 (missing id)", code)
 	}
@@ -231,11 +257,29 @@ func TestRunSchedulerCLIHistory(t *testing.T) {
 		t.Errorf("stderr = %q, want missing-id message", stderr)
 	}
 
-	out, _, code = captureOutput(t, func() int { return runSchedulerCLI("shortner", sched, "history", "empty_task") })
+	out, _, code = captureOutput(t, func() int { return testRunSchedulerCLI(t, sched, "history", "empty_task") })
 	if code != 0 {
 		t.Errorf("code = %d, want 0", code)
 	}
 	if !strings.Contains(out, "no history") {
 		t.Errorf("output = %q, want no-history message", out)
+	}
+}
+
+func TestRunSchedulerCLIDisablePersistsInConfig(t *testing.T) {
+	sched := testScheduler(t)
+	cfg, configPath := testSchedulerCLIConfig(t)
+	_, stderr, code := captureOutput(t, func() int {
+		return runSchedulerCLI("shortner", sched, cfg, configPath, "disable", testSchedulerTaskID)
+	})
+	if code != 0 {
+		t.Fatalf("disable exit = %d, stderr=%q", code, stderr)
+	}
+	loaded, err := config.Load(configPath, filepath.Join(filepath.Dir(configPath), "server.db"))
+	if err != nil {
+		t.Fatalf("reload config: %v", err)
+	}
+	if loaded.Server.Scheduler.Tasks[testSchedulerTaskID].Enabled {
+		t.Fatalf("persisted %s.Enabled = true, want false", testSchedulerTaskID)
 	}
 }

@@ -43,6 +43,7 @@ const (
 	viewStats
 	viewHealth
 	viewCreate
+	viewUpdate
 	viewHelp
 )
 
@@ -53,6 +54,7 @@ type (
 	statsMsg   struct{ stats *api.Stats }
 	healthMsg  struct{ health *api.Health }
 	createdMsg struct{ link *api.CreatedLink }
+	updatedMsg struct{ link *api.Link }
 	deletedMsg struct{ slug string }
 	errMsg     struct{ err error }
 )
@@ -93,6 +95,10 @@ type model struct {
 
 	searching bool
 	creating  bool
+	editing   bool
+	editStage int
+	editSlug  string
+	editURL   string
 	query     string
 	input     textinput.Model
 
@@ -227,6 +233,17 @@ func (m model) createLink(destination string) tea.Cmd {
 	}
 }
 
+// updateLink changes a link's destination and/or expiration.
+func (m model) updateLink(slug, destination, expiresAt string) tea.Cmd {
+	return func() tea.Msg {
+		link, err := m.client.UpdateLink(m.ctx, slug, destination, expiresAt)
+		if err != nil {
+			return errMsg{err}
+		}
+		return updatedMsg{link: link}
+	}
+}
+
 // deleteLink removes a link the client owns.
 func (m model) deleteLink(slug string) tea.Cmd {
 	return func() tea.Msg {
@@ -303,6 +320,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.status = i18n.TranslateFormat(m.lang, "client.tui.created_status", map[string]string{"slug": msg.link.ShortCode})
 		return m, m.loadLinks(m.page)
 
+	case updatedMsg:
+		m.loading = false
+		m.err = nil
+		m.detail = msg.link
+		m.view = viewDetail
+		m.status = i18n.Translate(m.lang, "client.tui.updated_status")
+		return m, m.loadLinks(m.page)
+
 	case deletedMsg:
 		m.loading = false
 		m.err = nil
@@ -325,11 +350,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // handleKey routes a keystroke, giving the text input priority whenever it
 // has focus so typing never triggers a shortcut.
 func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	if m.searching || m.creating {
+	if m.searching || m.creating || m.editing {
 		switch msg.Type {
 		case tea.KeyEsc:
 			m.searching = false
 			m.creating = false
+			m.editing = false
+			m.editStage = 0
 			m.input.Blur()
 			m.input.SetValue("")
 			return m, nil
@@ -337,6 +364,22 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			value := strings.TrimSpace(m.input.Value())
 			m.input.Blur()
 			m.input.SetValue("")
+			if m.editing {
+				if m.editStage == 0 {
+					m.editURL = value
+					m.editStage = 1
+					m.input.Placeholder = i18n.Translate(m.lang, "client.tui.expires")
+					m.input.Focus()
+					return m, textinput.Blink
+				}
+				m.editing = false
+				m.editStage = 0
+				if m.editURL == "" && value == "" {
+					return m, nil
+				}
+				m.loading = true
+				return m, m.updateLink(m.editSlug, m.editURL, value)
+			}
 			if m.creating {
 				m.creating = false
 				if value == "" {
@@ -437,6 +480,18 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.input.SetValue("")
 		m.input.Focus()
 		return m, textinput.Blink
+	case "e":
+		if link := m.currentLink(); link != nil {
+			m.editing = true
+			m.editStage = 0
+			m.editSlug = link.ShortCode
+			m.editURL = ""
+			m.view = viewUpdate
+			m.input.Placeholder = i18n.Translate(m.lang, "client.tui.destination")
+			m.input.SetValue("")
+			m.input.Focus()
+			return m, textinput.Blink
+		}
 	case "enter", "l", "right":
 		if link := m.selected(); link != nil {
 			m.loading = true
@@ -513,13 +568,15 @@ func (m model) View() string {
 		b.WriteString(m.statsView())
 	case viewHealth:
 		b.WriteString(m.healthView())
+	case viewUpdate:
+		b.WriteString(m.styles.Title.Render(i18n.Translate(m.lang, "client.tui.update_title")))
 	case viewHelp:
 		b.WriteString(m.helpView())
 	default:
 		b.WriteString(m.listView())
 	}
 
-	if m.searching || m.creating {
+	if m.searching || m.creating || m.editing {
 		b.WriteString("\n" + m.input.View() + "\n")
 	}
 	if m.confirm != "" {
@@ -708,6 +765,7 @@ func (m model) helpView() string {
 		{"enter, l", i18n.Translate(m.lang, "client.tui.help_open")},
 		{"esc, h", i18n.Translate(m.lang, "client.tui.help_back")},
 		{"c", i18n.Translate(m.lang, "client.tui.help_create")},
+		{"e", i18n.Translate(m.lang, "client.tui.help_edit")},
 		{"s", i18n.Translate(m.lang, "client.tui.help_stats")},
 		{"d", i18n.Translate(m.lang, "client.tui.help_delete")},
 		{"/", i18n.Translate(m.lang, "client.tui.help_search")},

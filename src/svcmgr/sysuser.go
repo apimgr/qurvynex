@@ -11,6 +11,7 @@
 package svcmgr
 
 import (
+	"bufio"
 	"fmt"
 	"os"
 	"os/exec"
@@ -117,6 +118,20 @@ func AccountExists(name string) bool {
 	return err == nil
 }
 
+// LegacyMacOSAccountName reports the old underscore-prefixed account when it
+// exists. Startup preserves that account and SetRuntimeOwnership transfers
+// the managed application paths to the canonical account once.
+func LegacyMacOSAccountName(name string) string {
+	if runtime.GOOS != "darwin" {
+		return ""
+	}
+	legacy := "_" + name
+	if AccountExists(legacy) {
+		return legacy
+	}
+	return ""
+}
+
 // accountMarker is the file recording that this binary created the
 // service account, so --service --uninstall only deletes a user it owns
 // (PART 23 "Service Uninstall Logic" step 5, "if created by server").
@@ -150,17 +165,9 @@ func CreateServiceAccount(p Params) (int, error) {
 		return 0, nil
 	}
 	if u, err := user.Lookup(p.InternalName); err == nil {
-		id, convErr := strconv.Atoi(u.Uid)
-		if convErr != nil {
-			return 0, fmt.Errorf("service: existing account %s has a non-numeric uid %q", p.InternalName, u.Uid)
-		}
-		group, groupErr := user.LookupGroup(p.InternalName)
-		if groupErr != nil {
-			return 0, fmt.Errorf("service: existing account %s has no matching group: %w", p.InternalName, groupErr)
-		}
-		gid, convErr := strconv.Atoi(group.Gid)
-		if convErr != nil || gid != id || u.Gid != group.Gid {
-			return 0, fmt.Errorf("service: existing account %s must use matching UID/GID; found uid=%s gid=%s group-gid=%s", p.InternalName, u.Uid, u.Gid, group.Gid)
+		id, err := validateReusableAccount(u.Uid, u.Gid, accountShell(u.Username))
+		if err != nil {
+			return 0, fmt.Errorf("service: existing account %s is not reusable: %w", p.InternalName, err)
 		}
 		return id, nil
 	}
@@ -181,13 +188,73 @@ func CreateServiceAccount(p Params) (int, error) {
 		return 0, err
 	}
 	if p.DataDir != "" {
-		if err := os.MkdirAll(p.DataDir, 0o755); err == nil {
-			// The marker is advisory; failing to write it only means a
-			// later uninstall will leave the account in place.
-			_ = os.WriteFile(accountMarker(p), []byte(p.InternalName+"\n"), 0o644)
+		if err := os.MkdirAll(p.DataDir, 0o755); err != nil {
+			return 0, fmt.Errorf("service: create data directory for account marker: %w", err)
+		}
+		if err := os.WriteFile(accountMarker(p), []byte(p.InternalName+"\n"), 0o600); err != nil {
+			return 0, fmt.Errorf("service: record created service account: %w", err)
 		}
 	}
 	return id, nil
+}
+
+func validateReusableAccount(uidText, gidText, shell string) (int, error) {
+	uid, err := strconv.Atoi(uidText)
+	if err != nil {
+		return 0, fmt.Errorf("non-numeric UID %q", uidText)
+	}
+	gid, err := strconv.Atoi(gidText)
+	if err != nil {
+		return 0, fmt.Errorf("non-numeric primary GID %q", gidText)
+	}
+	if uid < 1 || uid > 999 || gid < 1 || gid > 999 {
+		return 0, fmt.Errorf("UID/GID must each be in 1-999 (uid=%d gid=%d)", uid, gid)
+	}
+	if shell == "/bin/false" || shell == "/usr/bin/false" || shell == "/sbin/nologin" || shell == "/usr/sbin/nologin" {
+		return uid, nil
+	}
+	return 0, fmt.Errorf("login shell %q is not permitted", shell)
+}
+
+func accountShell(name string) string {
+	if runtime.GOOS == "darwin" {
+		out, err := exec.Command("dscl", ".", "-read", "/Users/"+name, "UserShell").Output()
+		if err != nil {
+			return ""
+		}
+		fields := strings.Fields(string(out))
+		if len(fields) == 2 && fields[0] == "UserShell:" {
+			return fields[1]
+		}
+		return ""
+	}
+	paths := []string{"/etc/passwd"}
+	if runtime.GOOS == "freebsd" || runtime.GOOS == "openbsd" || runtime.GOOS == "netbsd" || runtime.GOOS == "dragonfly" {
+		paths = append([]string{"/etc/master.passwd"}, paths...)
+	}
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		scanner := bufio.NewScanner(strings.NewReader(string(data)))
+		for scanner.Scan() {
+			fields := strings.Split(scanner.Text(), ":")
+			if len(fields) >= 7 && fields[0] == name {
+				return fields[6]
+			}
+		}
+	}
+	if hasBinary("getent") {
+		output, err := exec.Command("getent", "passwd", name).Output()
+		if err == nil {
+			fields := strings.Split(strings.TrimSpace(string(output)), ":")
+			if len(fields) >= 7 && fields[0] == name {
+				return fields[6]
+			}
+		}
+	}
+	return ""
 }
 
 // createAccount runs the per-OS account creation commands from PART 23
@@ -291,14 +358,21 @@ func DeleteServiceAccount(name string) error {
 		if err := run("dscl", ".", "-delete", "/Users/"+name); err != nil {
 			return err
 		}
-		// The group may already be gone; that is a success for uninstall.
-		_ = run("dscl", ".", "-delete", "/Groups/"+name)
+		if _, err := user.LookupGroup(name); err == nil {
+			if err := run("dscl", ".", "-delete", "/Groups/"+name); err != nil {
+				return err
+			}
+		}
 		return nil
 	case "freebsd", "openbsd", "netbsd", "dragonfly":
 		if err := run("pw", "userdel", "-n", name); err != nil {
 			return err
 		}
-		_ = run("pw", "groupdel", "-n", name)
+		if _, err := user.LookupGroup(name); err == nil {
+			if err := run("pw", "groupdel", "-n", name); err != nil {
+				return err
+			}
+		}
 		return nil
 	default:
 		commands, err := linuxAccountRemovalCommands(name, exec.LookPath)

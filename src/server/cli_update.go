@@ -89,7 +89,9 @@ func (d *cliUpdateDeps) autodiscoverHandler(w http.ResponseWriter, r *http.Reque
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	if err := json.NewEncoder(w).Encode(struct {
+	encoder := json.NewEncoder(w)
+	encoder.SetIndent("", "  ")
+	if err := encoder.Encode(struct {
 		OK   bool                    `json:"ok"`
 		Data cliAutodiscoverDocument `json:"data"`
 	}{true, doc}); err != nil {

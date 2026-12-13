@@ -46,6 +46,10 @@ __health() {
   curl -q -sS --max-time 2 -H 'Accept: application/json' "http://127.0.0.1:$host_port/api/v1/server/healthz" 2>/dev/null || true
 }
 
+__print_container_logs() {
+  __docker logs "$container_name" 2>&1 | sed -E 's/((Admin|Operator) token[^:]*: ).*/\1xxxxx/I' >&2 || true
+}
+
 response=''
 health_ok=0
 health_deadline=$(($(date +%s) + 60))
@@ -70,7 +74,7 @@ while [ "$(date +%s)" -lt "$health_deadline" ]; do
 done
 if [ "$health_ok" != 1 ]; then
   printf 'image health route failed: %s\n' "$response" >&2
-  __docker logs "$container_name" 2>&1 | sed -E 's/(Operator token[^:]*: ).*/\1[REDACTED]/' >&2 || true
+  __print_container_logs
   exit 1
 fi
 
@@ -136,6 +140,57 @@ __wait_overlay() {
   printf 'SKIP: no outbound network; %s did not bootstrap\n' "$feature" >&2
 }
 
-__wait_overlay tor 300
+__has_outbound_network() {
+  __docker exec "$container_name" curl -q -fsS --max-time 5 https://example.com/ -o /dev/null >/dev/null 2>&1
+}
+
+__container_running() {
+  [ "$(__docker inspect --format '{{.State.Running}}' "$container_name" 2>/dev/null)" = true ]
+}
+
+__wait_tor() {
+  local deadline status
+  deadline=$(($(date +%s) + 180))
+  while [ "$(date +%s)" -lt "$deadline" ]; do
+    response="$(__health)"
+    status="$(printf '%s' "$response" | jq -r '.features.tor.status // empty' 2>/dev/null || true)"
+    case "$status" in
+      healthy)
+        __wait_overlay tor 1
+        return 0
+        ;;
+      error)
+        printf 'tor reported an error: %s\n' "$response" >&2
+        return 1
+        ;;
+      unavailable)
+        break
+        ;;
+    esac
+    sleep 2
+  done
+
+  if ! __container_running; then
+    printf 'image container stopped before Tor health could be verified\n' >&2
+    __print_container_logs
+    return 1
+  fi
+  if [ "$require_overlay" = 1 ] || __has_outbound_network; then
+    printf 'tor did not become healthy within 180s: %s\n' "$response" >&2
+    __print_container_logs
+    return 1
+  fi
+  case "$status" in
+    starting | unavailable)
+      printf 'SKIP: no outbound network; tor did not bootstrap\n' >&2
+      ;;
+    *)
+      printf 'tor reported an unexpected status %s: %s\n' "$status" "$response" >&2
+      return 1
+      ;;
+  esac
+}
+
+__wait_tor
 __wait_overlay i2p 600
 printf 'Image contract passed for %s\n' "$image"

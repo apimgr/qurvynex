@@ -14,18 +14,19 @@ type rowScanner interface {
 // SchedulerTask mirrors the scheduler_tasks table, per AI.md PART 18
 // "Scheduler State (Persistent)".
 type SchedulerTask struct {
-	ID         string
-	Name       string
-	Enabled    bool
-	Schedule   string
-	LastRun    *time.Time
-	NextRun    *time.Time
-	LastStatus string
-	LastError  string
-	RunCount   int64
-	FailCount  int64
-	LockedBy   string
-	LockedAt   *time.Time
+	ID            string
+	Name          string
+	Enabled       bool
+	Schedule      string
+	LastRun       *time.Time
+	NextRun       *time.Time
+	LastStatus    string
+	LastStatusSet bool
+	LastError     string
+	RunCount      int64
+	FailCount     int64
+	LockedBy      string
+	LockedAt      *time.Time
 }
 
 // UpsertSchedulerTask inserts task if it does not already exist, or updates
@@ -39,9 +40,30 @@ func UpsertSchedulerTask(ctx context.Context, sqlDB Handle, id, name, schedule s
 	_, err := sqlDB.ExecContext(ctx, `
 		INSERT INTO scheduler_tasks (id, name, schedule, enabled)
 		VALUES (?, ?, ?, 1)
-		ON CONFLICT(id) DO UPDATE SET name = excluded.name`,
+		ON CONFLICT(id) DO UPDATE SET name = excluded.name,
+			next_run = CASE WHEN scheduler_tasks.schedule <> excluded.schedule THEN NULL ELSE scheduler_tasks.next_run END,
+			schedule = excluded.schedule`,
 		id, name, schedule)
 	return HandleQueryError(err)
+}
+
+// UpdateSchedulerTaskConfig stores the effective schedule and enabled state
+// selected from the configuration file.
+func UpdateSchedulerTaskConfig(ctx context.Context, sqlDB Handle, id, schedule string, enabled bool) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	result, err := sqlDB.ExecContext(ctx, `UPDATE scheduler_tasks SET schedule = ?, enabled = ? WHERE id = ?`, schedule, enabled, id)
+	if err != nil {
+		return HandleQueryError(err)
+	}
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return HandleQueryError(err)
+	}
+	if changed == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // GetSchedulerTask returns a single task's persisted state.
@@ -151,6 +173,34 @@ func MarkSchedulerTaskInterrupted(ctx context.Context, sqlDB Handle, id string) 
 	return HandleQueryError(err)
 }
 
+// NormalizeSchedulerTaskStatus marks an unknown legacy status interrupted
+// only while the lock identity still matches the row inspected at startup.
+func NormalizeSchedulerTaskStatus(ctx context.Context, sqlDB Handle, id, status, holder string, lockedAt *time.Time) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	var lockedAtValue any
+	if lockedAt != nil {
+		lockedAtValue = lockedAt.Unix()
+	}
+	lockPredicate := "locked_by = ?"
+	if holder == "" {
+		lockPredicate = "(locked_by IS NULL OR locked_by = '')"
+	}
+	query := `UPDATE scheduler_tasks SET last_status = 'interrupted', locked_by=NULL, locked_at=NULL
+		WHERE id = ? AND last_status = ? AND ` + lockPredicate + ` AND locked_at IS ?`
+	args := []any{id, status}
+	if holder != "" {
+		args = append(args, holder)
+	}
+	args = append(args, lockedAtValue)
+	result, err := sqlDB.ExecContext(ctx, query, args...)
+	if err != nil {
+		return false, HandleQueryError(err)
+	}
+	changed, err := result.RowsAffected()
+	return changed == 1, HandleQueryError(err)
+}
+
 // RecordSchedulerRun updates a task's run-state columns after an execution
 // and appends a scheduler_history row, per AI.md PART 18 "Task Execution
 // Flow".
@@ -244,7 +294,7 @@ func PruneSchedulerHistory(ctx context.Context, sqlDB Handle, keep int) error {
 
 // SchedulerHistoryEntry mirrors one scheduler_history row.
 type SchedulerHistoryEntry struct {
-	ID         int64
+	ID         any
 	TaskID     string
 	StartedAt  time.Time
 	FinishedAt *time.Time
@@ -280,6 +330,7 @@ func scanSchedulerTask(row rowScanner) (*SchedulerTask, error) {
 		t.NextRun = &v
 	}
 	t.LastStatus = lastStatus.String
+	t.LastStatusSet = lastStatus.Valid
 	t.LastError = lastError.String
 	t.LockedBy = lockedBy.String
 	if lockedAt.Valid {

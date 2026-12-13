@@ -62,6 +62,9 @@ TEST_NETWORK="$test_network"
 export TEST_NETWORK
 
 __section "Build"
+temp_dir="$(__make_temp_dir)"
+bin_dir="$temp_dir/bin"
+mkdir -p "$bin_dir"
 __build_binaries
 if [ ! -x "$bin_dir/$project_name" ]; then
   printf 'build produced no %s binary\n' "$bin_dir/$project_name" >&2
@@ -75,7 +78,6 @@ else
 fi
 
 __section "Container: $docker_test_image"
-temp_dir="$(__make_temp_dir)"
 printf 'test root: %s\n' "$temp_dir"
 
 # The server drops to its dedicated UID and needs to traverse the mounted

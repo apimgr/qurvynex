@@ -26,6 +26,37 @@ func TestNextScheduledInterval(t *testing.T) {
 	}
 }
 
+func TestNextScheduledHandlesDaylightSavingTransitions(t *testing.T) {
+	loc, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Run("missing local time runs at first valid instant", func(t *testing.T) {
+		from := time.Date(2026, 3, 8, 6, 59, 0, 0, time.UTC).In(loc)
+		got := nextScheduled("30 2 * * *", from, loc)
+		want := time.Date(2026, 3, 8, 7, 0, 0, 0, time.UTC)
+		if !got.Equal(want) {
+			t.Fatalf("nextScheduled() = %s, want %s", got, want)
+		}
+	})
+	t.Run("repeated local time runs only at its first occurrence", func(t *testing.T) {
+		from := time.Date(2026, 11, 1, 5, 31, 0, 0, time.UTC).In(loc)
+		got := nextScheduled("30 1 * * *", from, loc)
+		want := time.Date(2026, 11, 2, 6, 30, 0, 0, time.UTC)
+		if !got.Equal(want) {
+			t.Fatalf("nextScheduled() = %s, want %s", got, want)
+		}
+	})
+	t.Run("startup during overlap does not schedule the second occurrence", func(t *testing.T) {
+		from := time.Date(2026, 11, 1, 6, 10, 0, 0, time.UTC).In(loc)
+		got := nextScheduled("30 1 * * *", from, loc)
+		want := time.Date(2026, 11, 2, 6, 30, 0, 0, time.UTC)
+		if !got.Equal(want) {
+			t.Fatalf("nextScheduled() = %s, want %s", got, want)
+		}
+	})
+}
+
 func TestLogRotationUsesUTCIndependentOfSchedulerTimezone(t *testing.T) {
 	loc, err := time.LoadLocation("America/New_York")
 	if err != nil {

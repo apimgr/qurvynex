@@ -75,6 +75,8 @@ type Deps struct {
 	MaintainSecrets      func(context.Context) error
 	HealthRefresh        func(context.Context) error
 	DatasetHealthRefresh func(context.Context) error
+	WarmSecurityCache    func(context.Context)
+	IPBlockCleanup       func(context.Context) error
 	PublicIPRefresh      func(context.Context) error
 	// Tor and I2P feed tor_health and i2p_health (AI.md PART 18, PART 31).
 	// Nil means that overlay network is not configured at all, in which
@@ -95,7 +97,13 @@ func BuiltinTasks(cfg config.Scheduler, deps Deps) []TaskDef {
 	}
 
 	tasks := []TaskDef{
-		{ID: "health_refresh", Name: "Health Check Refresh", Run: func(ctx context.Context) error {
+		{ID: "ip_block_cleanup", Name: "IP Block Cleanup", Run: func(ctx context.Context) error {
+			if deps.IPBlockCleanup == nil {
+				return errors.New("ip_block_cleanup: block store is unavailable")
+			}
+			return deps.IPBlockCleanup(ctx)
+		}},
+		{ID: "health_probe", Name: "Health Probe Refresh", Run: func(ctx context.Context) error {
 			if deps.HealthRefresh == nil {
 				return nil
 			}
@@ -130,8 +138,9 @@ func BuiltinTasks(cfg config.Scheduler, deps Deps) []TaskDef {
 	}
 	for i := range tasks {
 		s := get(tasks[i].ID)
+		tasks[i].CanDisable = taskCanDisable(tasks[i].ID)
 		tasks[i].Schedule = s.Schedule
-		tasks[i].Enabled = s.Enabled
+		tasks[i].Enabled = s.Enabled || !tasks[i].CanDisable
 		tasks[i].RetryOnFail = s.RetryOnFail
 		if s.RetryDelay != "" {
 			if delay, err := time.ParseDuration(s.RetryDelay); err == nil {
@@ -163,6 +172,15 @@ func BuiltinTasks(cfg config.Scheduler, deps Deps) []TaskDef {
 		}
 	}
 	return tasks
+}
+
+func taskCanDisable(id string) bool {
+	switch id {
+	case "geoip_update", "blocklist_update", "cve_update", "update_check", "public_ip_refresh", "backup_daily", "backup_hourly", "disk_check", "database_check":
+		return true
+	default:
+		return false
+	}
 }
 
 type databaseProbeState struct {
@@ -258,7 +276,11 @@ func blocklistUpdateTask(deps Deps) TaskFunc {
 		if deps.Blocklists == nil {
 			return fmt.Errorf("blocklist_update: manager unavailable")
 		}
-		return refreshDatasetHealthAfterUpdate(ctx, "blocklist_update", deps.Blocklists.Update(ctx), deps.DatasetHealthRefresh)
+		updateErr := deps.Blocklists.Update(ctx)
+		if deps.WarmSecurityCache != nil {
+			deps.WarmSecurityCache(ctx)
+		}
+		return refreshDatasetHealthAfterUpdate(ctx, "blocklist_update", updateErr, deps.DatasetHealthRefresh)
 	}
 }
 
@@ -458,6 +480,9 @@ func geoipUpdateTask(deps Deps) TaskFunc {
 		err := downloadAndReloadGeoIP(deps.GeoIP, func() error {
 			return geoip.Download(ctx, deps.GeoIPDir, config.GeoIPDatabases{ASN: true, Country: true, City: true})
 		})
+		if deps.WarmSecurityCache != nil {
+			deps.WarmSecurityCache(ctx)
+		}
 		return refreshDatasetHealthAfterUpdate(ctx, "geoip_update", err, deps.DatasetHealthRefresh)
 	}
 }

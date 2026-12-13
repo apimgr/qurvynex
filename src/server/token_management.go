@@ -20,14 +20,16 @@ import (
 
 	"github.com/apimgr/shortner/src/apperr"
 	"github.com/apimgr/shortner/src/applog"
+	"github.com/apimgr/shortner/src/cache"
 	"github.com/apimgr/shortner/src/config"
 	"github.com/apimgr/shortner/src/db"
 	"github.com/apimgr/shortner/src/security"
 )
 
 const (
-	ownerTokenCookieName = "shortner_owner_token_zgnygola"
-	tokenViewCookieName  = "shortner_token_view"
+	ownerTokenCookieName      = "shortner_owner_token_zgnygola"
+	tokenViewCookieName       = "shortner_token_view"
+	tokenPageNoticeCookieName = "shortner_token_page_notice"
 )
 
 type tokenCard struct {
@@ -50,6 +52,23 @@ type tokenCard struct {
 	Last4           string  `json:"-"`
 	Last4Available  bool    `json:"-"`
 	RevealAvailable bool    `json:"-"`
+	IsOperator      bool    `json:"-"`
+}
+
+func ownerTokenLookupCacheKey(tokenHash string) string {
+	return cache.Key("tokens", "owner", tokenHash)
+}
+
+func (fd *frontendDeps) invalidateTokenLookup(tokenHash string) {
+	if fd.tokenCache != nil && tokenHash != "" {
+		fd.tokenCache.Delete(context.Background(), ownerTokenLookupCacheKey(tokenHash))
+	}
+}
+
+func (fd *frontendDeps) invalidateTokenLookups(tokens []db.APIToken) {
+	for i := range tokens {
+		fd.invalidateTokenLookup(tokens[i].TokenHash)
+	}
 }
 
 type tokenPageData struct {
@@ -57,17 +76,30 @@ type tokenPageData struct {
 	Restore       bool
 	Primary       tokenCard
 	Linked        []tokenCard
-	NewToken      string
 	Notice        string
+	NoticeKind    string
 	ResourceLabel string
 	OwnerID       string
 	ResourceCount int
 }
 
+func (fd *frontendDeps) configuredOperatorToken() string {
+	if fd.operatorToken == nil {
+		return ""
+	}
+	return fd.operatorToken()
+}
+
 func (fd *frontendDeps) tokenPageHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	owner, primary, ok := fd.webPrimaryOwner(w, r)
-	data := tokenPageData{Base: fd.newPageData(r, requestCSRFToken(r, fd.cfg), t(r, "token_page.title"), fd.cfg.Server.Branding.Description), Restore: !ok, ResourceLabel: "items"}
+	data := tokenPageData{Base: fd.newPageData(r, requestCSRFToken(r, fd.cfg), t(r, "token_page.title"), fd.cfg.Server.Branding.Description), Restore: !ok, ResourceLabel: projectInfo.ResourceLabelPlural}
+	if !requestWasHEAD(r) {
+		data.Notice = fd.takeTokenPageNotice(w, r)
+	}
+	if data.Notice != "" {
+		data.NoticeKind = "success"
+	}
 	viewCard := ""
 	if !requestWasHEAD(r) {
 		if view, cookieErr := r.Cookie(tokenViewCookieName); cookieErr == nil {
@@ -127,21 +159,77 @@ func (fd *frontendDeps) tokenRestoreHandler(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	raw := strings.TrimSpace(r.FormValue("token"))
-	tok, err := db.LookupTokenByRaw(r.Context(), fd.ld.sqlDB, raw, fd.ld.tokenKey)
+	if security.CompareServerToken(raw, fd.configuredOperatorToken()) {
+		owner, err := db.GetOwner(r.Context(), fd.ld.sqlDB, "system")
+		if err != nil {
+			sendError(w, r, apperr.Wrap(apperr.CodeServerError, err))
+			return
+		}
+		fd.auditToken(r, "token.restored", owner.ID, security.TokenPrefix(raw), applog.ResultSuccess)
+		setOwnerTokenCookie(w, r, fd.cfg, fd.resolver, raw)
+		fd.tokenRedirect(w, r, "/server/preferences/tokens#primary")
+		return
+	}
+	tok, err := db.LookupTokenForRateLimit(r.Context(), fd.ld.sqlDB, raw)
 	if err != nil || tok.Kind != "primary" {
 		fd.auditToken(r, "token.restored", "", "", applog.ResultFailure)
 		fd.renderTokensNotice(w, r, "token_page.restore_failed", http.StatusOK)
 		return
 	}
+	mergeNotice := ""
+	if currentOwner, _, currentOK := fd.webPrimaryOwner(w, r); currentOK && currentOwner.ID != tok.OwnerID && currentOwner.ID != "system" {
+		sourceTokens, listErr := db.ListOwnerTokens(r.Context(), fd.ld.sqlDB, currentOwner.ID)
+		if listErr != nil {
+			sendError(w, r, apperr.Wrap(apperr.CodeServerError, listErr))
+			return
+		}
+		maximum := fd.cfg.Server.Tokens.MaxLinked
+		if maximum <= 0 {
+			maximum = 25
+		}
+		linksMoved, tokensMoved, prefixes, mergeErr := db.MergeOwners(r.Context(), fd.ld.sqlDB, currentOwner.ID, tok.OwnerID, maximum)
+		if mergeErr != nil {
+			var limitErr *db.TokenMergeLimitError
+			if errors.As(mergeErr, &limitErr) {
+				fd.renderTokensNoticeText(w, r, tf(r, "token_page.restore_limit", map[string]string{"active": strconv.Itoa(limitErr.Active), "maximum": strconv.Itoa(limitErr.Maximum)}), http.StatusOK)
+				return
+			}
+			sendError(w, r, apperr.Wrap(apperr.CodeServerError, mergeErr))
+			return
+		}
+		fd.invalidateTokenLookups(sourceTokens)
+		fd.auditTokenMerge(r, currentOwner.ID, tok.OwnerID, tok.TokenPrefix, prefixes, linksMoved, tokensMoved)
+		mergeNotice = tf(r, "token_page.restore_merged", map[string]string{"count": strconv.Itoa(linksMoved), "resources": projectInfo.ResourceLabelPlural})
+	} else {
+		fd.auditToken(r, "token.restored", tok.OwnerID, tok.TokenPrefix, applog.ResultSuccess)
+	}
 	setOwnerTokenCookie(w, r, fd.cfg, fd.resolver, raw)
-	fd.auditToken(r, "token.restored", tok.OwnerID, tok.TokenPrefix, applog.ResultSuccess)
+	if mergeNotice != "" {
+		fd.setTokenPageNotice(w, r, mergeNotice)
+	}
 	fd.tokenRedirect(w, r, "/server/preferences/tokens#primary")
 }
 
 func (fd *frontendDeps) tokenIssueHandler(w http.ResponseWriter, r *http.Request) {
-	if _, _, ok := fd.webPrimaryOwner(w, r); ok {
-		sendError(w, r, apperr.New(apperr.CodeConflict))
-		return
+	if raw := bearerToken(r); raw != "" {
+		if security.CompareServerToken(raw, fd.configuredOperatorToken()) {
+			sendError(w, r, apperr.New(apperr.CodeConflict))
+			return
+		}
+		if _, lookupErr := db.LookupTokenByRaw(r.Context(), fd.ld.sqlDB, raw, fd.ld.tokenKey); lookupErr == nil {
+			sendError(w, r, apperr.New(apperr.CodeConflict))
+			return
+		}
+	}
+	if cookie, exists := ownerTokenCookie(r); exists {
+		if security.CompareServerToken(cookie.Value, fd.configuredOperatorToken()) {
+			sendError(w, r, apperr.New(apperr.CodeConflict))
+			return
+		}
+		if _, lookupErr := db.LookupTokenByRaw(r.Context(), fd.ld.sqlDB, cookie.Value, fd.ld.tokenKey); lookupErr == nil {
+			sendError(w, r, apperr.New(apperr.CodeConflict))
+			return
+		}
 	}
 	ownerID, err := db.CreateOwner(r.Context(), fd.ld.sqlDB)
 	if err != nil {
@@ -150,8 +238,8 @@ func (fd *frontendDeps) tokenIssueHandler(w http.ResponseWriter, r *http.Request
 	}
 	raw, token, err := db.CreatePrimaryToken(r.Context(), fd.ld.sqlDB, ownerID, fd.ld.tokenKey)
 	if err != nil {
-		_, _ = fd.ld.sqlDB.ExecContext(r.Context(), `DELETE FROM owners WHERE id=?`, ownerID)
-		sendError(w, r, apperr.Wrap(apperr.CodeServerError, err))
+		_, _, cleanupErr := db.DeleteOwner(r.Context(), fd.ld.sqlDB, ownerID)
+		sendError(w, r, apperr.Wrap(apperr.CodeServerError, errors.Join(err, cleanupErr)))
 		return
 	}
 	setOwnerTokenCookie(w, r, fd.cfg, fd.resolver, raw)
@@ -162,6 +250,7 @@ func (fd *frontendDeps) tokenIssueHandler(w http.ResponseWriter, r *http.Request
 
 func (fd *frontendDeps) tokenForgetHandler(w http.ResponseWriter, r *http.Request) {
 	clearOwnerTokenCookie(w, r, fd.cfg, fd.resolver)
+	w.Header().Set("Clear-Site-Data", `"storage"`)
 	fd.tokenRedirect(w, r, "/server/preferences/tokens")
 }
 
@@ -171,17 +260,33 @@ func (fd *frontendDeps) tokenPrimaryRevokeHandler(w http.ResponseWriter, r *http
 		fd.tokenRedirect(w, r, "/server/preferences/tokens")
 		return
 	}
-	confirmation := r.FormValue("confirm")
-	if len(confirmation) != 4 || len(primary.TokenLast4) != 4 || subtle.ConstantTimeCompare([]byte(confirmation), []byte(primary.TokenLast4)) != 1 {
-		fd.tokenRedirect(w, r, "/server/preferences/tokens#revoke-primary")
+	if strings.HasPrefix(primary.TokenPrefix, "adm_") {
+		sendError(w, r, apperr.New(apperr.CodeForbidden))
 		return
 	}
-	if _, _, err := db.DeleteOwner(r.Context(), fd.ld.sqlDB, owner.ID); err != nil {
+	if err := r.ParseForm(); err != nil {
+		fd.renderTokensNotice(w, r, "token_page.confirm_failed", http.StatusBadRequest)
+		return
+	}
+	confirmation := r.FormValue("confirm")
+	if len(confirmation) != 4 || len(primary.TokenLast4) != 4 || subtle.ConstantTimeCompare([]byte(confirmation), []byte(primary.TokenLast4)) != 1 {
+		fd.renderTokensNotice(w, r, "token_page.confirm_failed", http.StatusBadRequest)
+		return
+	}
+	ownerTokens, err := db.ListOwnerTokens(r.Context(), fd.ld.sqlDB, owner.ID)
+	if err != nil {
 		sendError(w, r, apperr.Wrap(apperr.CodeServerError, err))
 		return
 	}
-	fd.auditToken(r, "token.revoked", owner.ID, primary.TokenPrefix, applog.ResultSuccess)
+	links, tokens, err := db.DeleteOwner(r.Context(), fd.ld.sqlDB, owner.ID)
+	if err != nil {
+		sendError(w, r, apperr.Wrap(apperr.CodeServerError, err))
+		return
+	}
+	fd.invalidateTokenLookups(ownerTokens)
+	fd.auditTokenOwnerRevoked(r, owner.ID, primary.TokenPrefix, tokens, links, "web")
 	clearOwnerTokenCookie(w, r, fd.cfg, fd.resolver)
+	clearSiteData(w, fd.cfg, "token_revocation")
 	fd.tokenRedirect(w, r, "/server/preferences/tokens")
 }
 
@@ -189,6 +294,10 @@ func (fd *frontendDeps) tokenPrimaryRevealHandler(w http.ResponseWriter, r *http
 	owner, tok, ok := fd.webPrimaryOwner(w, r)
 	if !ok {
 		fd.tokenRedirect(w, r, "/server/preferences/tokens")
+		return
+	}
+	if strings.HasPrefix(tok.TokenPrefix, "adm_") {
+		sendError(w, r, apperr.New(apperr.CodeForbidden))
 		return
 	}
 	_, err := db.RevealToken(tok, fd.ld.tokenKey)
@@ -207,6 +316,10 @@ func (fd *frontendDeps) tokenPrimaryRotateHandler(w http.ResponseWriter, r *http
 		fd.tokenRedirect(w, r, "/server/preferences/tokens")
 		return
 	}
+	if strings.HasPrefix(tok.TokenPrefix, "adm_") {
+		sendError(w, r, apperr.New(apperr.CodeForbidden))
+		return
+	}
 	if r.FormValue("confirm") != "rotate" {
 		fd.tokenRedirect(w, r, "/server/preferences/tokens#primary")
 		return
@@ -216,6 +329,7 @@ func (fd *frontendDeps) tokenPrimaryRotateHandler(w http.ResponseWriter, r *http
 		sendError(w, r, apperr.Wrap(apperr.CodeServerError, err))
 		return
 	}
+	fd.invalidateTokenLookup(tok.TokenHash)
 	if err := fd.refreshProjectSecretKeys(r); err != nil {
 		sendError(w, r, apperr.Wrap(apperr.CodeServerError, err))
 		return
@@ -223,6 +337,7 @@ func (fd *frontendDeps) tokenPrimaryRotateHandler(w http.ResponseWriter, r *http
 	setOwnerTokenCookie(w, r, fd.cfg, fd.resolver, raw)
 	fd.auditToken(r, "token.rotated", owner.ID, next.TokenPrefix, applog.ResultSuccess)
 	setTokenViewCookie(w, r, fd.resolver, fd.secretKeys, "primary", "/server/preferences/tokens")
+	fd.setTokenPageNotice(w, r, t(r, "token_page.primary_rotated"))
 	fd.tokenRedirect(w, r, "/server/preferences/tokens#primary")
 }
 
@@ -261,6 +376,7 @@ func (fd *frontendDeps) tokenCreateHandler(w http.ResponseWriter, r *http.Reques
 	}
 	fd.auditToken(r, "token.created", owner.ID, tok.TokenPrefix, applog.ResultSuccess)
 	setTokenViewCookie(w, r, fd.resolver, fd.secretKeys, tok.PublicID, "/server/preferences/tokens")
+	fd.setTokenPageNotice(w, r, t(r, "token_page.linked_created"))
 	fd.tokenRedirect(w, r, "/server/preferences/tokens#token-"+tok.PublicID)
 }
 
@@ -307,12 +423,14 @@ func (fd *frontendDeps) tokenLinkedRotateHandler(w http.ResponseWriter, r *http.
 		sendError(w, r, apperr.New(apperr.CodeNotFound))
 		return
 	}
+	fd.invalidateTokenLookup(existing.TokenHash)
 	if err := fd.refreshProjectSecretKeys(r); err != nil {
 		sendError(w, r, apperr.Wrap(apperr.CodeServerError, err))
 		return
 	}
 	fd.auditToken(r, "token.rotated", owner.ID, tok.TokenPrefix, applog.ResultSuccess)
 	setTokenViewCookie(w, r, fd.resolver, fd.secretKeys, id, "/server/preferences/tokens")
+	fd.setTokenPageNotice(w, r, t(r, "token_page.linked_rotated"))
 	fd.tokenRedirect(w, r, "/server/preferences/tokens#token-"+id)
 }
 
@@ -341,6 +459,7 @@ func (fd *frontendDeps) tokenLinkedUpdateHandler(w http.ResponseWriter, r *http.
 		sendError(w, r, apperr.New(apperr.CodeNotFound))
 		return
 	}
+	fd.setTokenPageNotice(w, r, t(r, "token_page.linked_updated"))
 	fd.tokenRedirect(w, r, "/server/preferences/tokens#token-"+id)
 }
 
@@ -364,12 +483,14 @@ func (fd *frontendDeps) tokenLinkedRevokeHandler(w http.ResponseWriter, r *http.
 		sendError(w, r, apperr.New(apperr.CodeNotFound))
 		return
 	}
+	fd.invalidateTokenLookup(tok.TokenHash)
 	fd.auditToken(r, "token.revoked", owner.ID, tok.TokenPrefix, applog.ResultSuccess)
+	fd.setTokenPageNotice(w, r, t(r, "token_page.linked_revoked"))
 	fd.tokenRedirect(w, r, "/server/preferences/tokens#linked")
 }
 
 func (fd *frontendDeps) tokenAPISnapshotHandler(w http.ResponseWriter, r *http.Request) {
-	owner, _, ok := fd.apiPrimaryOwner(w, r)
+	owner, primaryToken, ok := fd.apiPrimaryOwner(w, r)
 	if !ok {
 		return
 	}
@@ -379,6 +500,10 @@ func (fd *frontendDeps) tokenAPISnapshotHandler(w http.ResponseWriter, r *http.R
 		return
 	}
 	var primary *tokenCard
+	if strings.HasPrefix(primaryToken.TokenPrefix, "adm_") {
+		card := tokenCardFor(primaryToken, "", fd.ld.tokenKey)
+		primary = &card
+	}
 	linked := make([]tokenCard, 0, len(tokens))
 	for i := range tokens {
 		card := tokenCardFor(&tokens[i], "", fd.ld.tokenKey)
@@ -452,6 +577,10 @@ func (fd *frontendDeps) tokenAPICreateHandler(w http.ResponseWriter, r *http.Req
 
 func (fd *frontendDeps) tokenAPIIssueHandler(w http.ResponseWriter, r *http.Request) {
 	if raw := bearerToken(r); raw != "" {
+		if security.CompareServerToken(raw, fd.configuredOperatorToken()) {
+			sendError(w, r, apperr.New(apperr.CodeConflict))
+			return
+		}
 		if _, err := db.LookupTokenByRaw(r.Context(), fd.ld.sqlDB, raw, fd.ld.tokenKey); err == nil {
 			sendError(w, r, apperr.New(apperr.CodeConflict))
 			return
@@ -464,8 +593,8 @@ func (fd *frontendDeps) tokenAPIIssueHandler(w http.ResponseWriter, r *http.Requ
 	}
 	raw, token, err := db.CreatePrimaryToken(r.Context(), fd.ld.sqlDB, ownerID, fd.ld.tokenKey)
 	if err != nil {
-		_, _ = fd.ld.sqlDB.ExecContext(r.Context(), `DELETE FROM owners WHERE id=?`, ownerID)
-		sendError(w, r, apperr.Wrap(apperr.CodeServerError, err))
+		_, _, cleanupErr := db.DeleteOwner(r.Context(), fd.ld.sqlDB, ownerID)
+		sendError(w, r, apperr.Wrap(apperr.CodeServerError, errors.Join(err, cleanupErr)))
 		return
 	}
 	fd.auditToken(r, "token.created", ownerID, token.TokenPrefix, applog.ResultSuccess, "issue")
@@ -476,8 +605,12 @@ func (fd *frontendDeps) tokenAPIIssueHandler(w http.ResponseWriter, r *http.Requ
 }
 
 func (fd *frontendDeps) tokenAPIActionHandler(w http.ResponseWriter, r *http.Request) {
-	owner, _, ok := fd.apiPrimaryOwner(w, r)
+	owner, primaryToken, ok := fd.apiPrimaryOwner(w, r)
 	if !ok {
+		return
+	}
+	if strings.HasPrefix(primaryToken.TokenPrefix, "adm_") && (strings.HasSuffix(r.URL.Path, "/primary") || strings.Contains(r.URL.Path, "/primary/")) {
+		sendError(w, r, apperr.New(apperr.CodeForbidden))
 		return
 	}
 	if r.Method == http.MethodDelete && strings.HasSuffix(r.URL.Path, "/primary") {
@@ -493,12 +626,18 @@ func (fd *frontendDeps) tokenAPIActionHandler(w http.ResponseWriter, r *http.Req
 			sendError(w, r, apperr.New(apperr.CodeValidationFailed))
 			return
 		}
+		ownerTokens, err := db.ListOwnerTokens(r.Context(), fd.ld.sqlDB, owner.ID)
+		if err != nil {
+			sendError(w, r, apperr.Wrap(apperr.CodeServerError, err))
+			return
+		}
 		links, tokens, err := db.DeleteOwner(r.Context(), fd.ld.sqlDB, owner.ID)
 		if err != nil {
 			sendError(w, r, apperr.Wrap(apperr.CodeServerError, err))
 			return
 		}
-		fd.auditToken(r, "token.revoked", owner.ID, tok.TokenPrefix, applog.ResultSuccess)
+		fd.invalidateTokenLookups(ownerTokens)
+		fd.auditTokenOwnerRevoked(r, owner.ID, tok.TokenPrefix, tokens, links, "api")
 		apperr.SendOK(w, map[string]any{"tokens": tokens, "resources": links})
 		return
 	}
@@ -551,6 +690,7 @@ func (fd *frontendDeps) tokenAPIActionHandler(w http.ResponseWriter, r *http.Req
 			sendError(w, r, apperr.New(apperr.CodeNotFound))
 			return
 		}
+		fd.invalidateTokenLookup(tok.TokenHash)
 		if err := fd.refreshProjectSecretKeys(r); err != nil {
 			sendError(w, r, apperr.Wrap(apperr.CodeServerError, err))
 			return
@@ -576,6 +716,7 @@ func (fd *frontendDeps) tokenAPIActionHandler(w http.ResponseWriter, r *http.Req
 			sendError(w, r, apperr.New(apperr.CodeNotFound))
 			return
 		}
+		fd.invalidateTokenLookup(tok.TokenHash)
 		fd.auditToken(r, "token.revoked", owner.ID, tok.TokenPrefix, applog.ResultSuccess)
 		apperr.SendOK(w, map[string]string{"id": tok.PublicID, "status": "revoked"})
 		return
@@ -637,6 +778,14 @@ func (fd *frontendDeps) apiPrimaryOwner(w http.ResponseWriter, r *http.Request) 
 		sendError(w, r, apperr.New(apperr.CodeUnauthorized))
 		return nil, nil, false
 	}
+	if security.CompareServerToken(raw, fd.configuredOperatorToken()) {
+		owner, err := db.GetOwner(r.Context(), fd.ld.sqlDB, "system")
+		if err != nil {
+			sendError(w, r, apperr.New(apperr.CodeUnauthorized))
+			return nil, nil, false
+		}
+		return owner, operatorPrimaryToken(raw), true
+	}
 	tok, err := db.LookupTokenByRaw(r.Context(), fd.ld.sqlDB, raw, fd.ld.tokenKey)
 	if err != nil {
 		sendError(w, r, apperr.New(apperr.CodeUnauthorized))
@@ -658,6 +807,30 @@ func (fd *frontendDeps) webPrimaryOwner(w http.ResponseWriter, r *http.Request) 
 	cookie, ok := ownerTokenCookie(r)
 	if !ok {
 		return nil, nil, false
+	}
+	authenticated := false
+	defer func() {
+		if fd.metrics != nil {
+			status := "failed"
+			if authenticated {
+				status = "success"
+			}
+			fd.metrics.AuthAttemptsTotal.WithLabelValues("owner_token", status).Inc()
+		}
+	}()
+	if security.CompareServerToken(cookie.Value, fd.configuredOperatorToken()) {
+		owner, err := db.GetOwner(r.Context(), fd.ld.sqlDB, "system")
+		if err != nil {
+			if !requestWasHEAD(r) {
+				clearOwnerTokenCookie(w, r, fd.cfg, fd.resolver)
+			}
+			return nil, nil, false
+		}
+		if !requestWasHEAD(r) {
+			setOwnerTokenCookie(w, r, fd.cfg, fd.resolver, cookie.Value)
+		}
+		authenticated = true
+		return owner, operatorPrimaryToken(cookie.Value), true
 	}
 	var tok *db.APIToken
 	var err error
@@ -682,16 +855,24 @@ func (fd *frontendDeps) webPrimaryOwner(w http.ResponseWriter, r *http.Request) 
 	if !requestWasHEAD(r) {
 		setOwnerTokenCookie(w, r, fd.cfg, fd.resolver, cookie.Value)
 	}
+	authenticated = true
 	return owner, tok, true
 }
 
 func (fd *frontendDeps) renderTokensNotice(w http.ResponseWriter, r *http.Request, key string, status int) {
+	fd.renderTokensNoticeText(w, r, t(r, key), status)
+}
+
+func (fd *frontendDeps) renderTokensNoticeText(w http.ResponseWriter, r *http.Request, notice string, status int) {
 	owner, primary, ok := fd.webPrimaryOwner(w, r)
-	data := tokenPageData{Base: fd.newPageData(r, requestCSRFToken(r, fd.cfg), t(r, "token_page.title"), fd.cfg.Server.Branding.Description), Restore: !ok, ResourceLabel: "items", Notice: t(r, key)}
+	data := tokenPageData{Base: fd.newPageData(r, requestCSRFToken(r, fd.cfg), t(r, "token_page.title"), fd.cfg.Server.Branding.Description), Restore: !ok, ResourceLabel: projectInfo.ResourceLabelPlural, Notice: notice, NoticeKind: "error"}
 	if ok {
 		data.OwnerID = owner.ID
 		data.Primary = tokenCardFor(primary, "", fd.ld.tokenKey)
-		_ = fd.ld.sqlDB.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM links WHERE owner_id=?`, owner.ID).Scan(&data.ResourceCount)
+		if err := fd.ld.sqlDB.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM links WHERE owner_id=?`, owner.ID).Scan(&data.ResourceCount); err != nil {
+			sendError(w, r, apperr.Wrap(apperr.CodeServerError, err))
+			return
+		}
 		items, err := db.ListOwnerTokens(r.Context(), fd.ld.sqlDB, owner.ID)
 		if err != nil {
 			sendError(w, r, apperr.Wrap(apperr.CodeServerError, err))
@@ -704,7 +885,56 @@ func (fd *frontendDeps) renderTokensNotice(w http.ResponseWriter, r *http.Reques
 		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	_ = renderPage(w, status, "tokens", data)
+	if err := renderPage(w, status, "tokens", data); err != nil {
+		sendError(w, r, apperr.New(apperr.CodeServerError))
+	}
+}
+
+func (fd *frontendDeps) setTokenPageNotice(w http.ResponseWriter, r *http.Request, notice string) {
+	sealed, err := security.Seal(fd.ld.tokenKey, []byte(notice))
+	if err != nil {
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: tokenPageNoticeCookieName, Value: sealed, Path: "/server/preferences/tokens", MaxAge: 60, HttpOnly: true, Secure: requestIsHTTPS(r), SameSite: http.SameSiteStrictMode})
+}
+
+func (fd *frontendDeps) takeTokenPageNotice(w http.ResponseWriter, r *http.Request) string {
+	cookie, err := r.Cookie(tokenPageNoticeCookieName)
+	if err != nil {
+		return ""
+	}
+	http.SetCookie(w, &http.Cookie{Name: tokenPageNoticeCookieName, Value: "", Path: "/server/preferences/tokens", MaxAge: -1, HttpOnly: true, Secure: requestIsHTTPS(r), SameSite: http.SameSiteStrictMode})
+	plain, err := security.Open(fd.ld.tokenKey, cookie.Value)
+	if err != nil {
+		return ""
+	}
+	return string(plain)
+}
+
+func (fd *frontendDeps) auditTokenMerge(r *http.Request, sourceOwner, targetOwner, targetPrefix string, prefixes []string, linksMoved, tokensMoved int) {
+	if fd.audit == nil {
+		return
+	}
+	ip := ""
+	if fd.resolver != nil {
+		ip = fd.resolver.ResolveClientIP(r)
+	}
+	if err := fd.audit.Write(applog.Entry{Event: "token.merged", Category: "token", Severity: applog.SeverityInfo, Actor: applog.Actor{Type: "owner", IP: ip, UserID: sourceOwner}, Target: &applog.Target{Type: "owner", ID: targetOwner}, Details: map[string]any{"source_owner_id": sourceOwner, "target_owner_id": targetOwner, "source_token_prefixes": prefixes, "target_token_prefix": targetPrefix, "tokens_moved": tokensMoved, "resources_moved": linksMoved}, Result: applog.ResultSuccess}); err != nil && fd.accessLog != nil {
+		_ = fd.accessLog.WriteLine(applog.LevelError, "audit write failed event=token.merged")
+	}
+}
+
+func (fd *frontendDeps) auditTokenOwnerRevoked(r *http.Request, owner, prefix string, tokens, resources int, source string) {
+	if fd.audit == nil {
+		return
+	}
+	ip := ""
+	if fd.resolver != nil {
+		ip = fd.resolver.ResolveClientIP(r)
+	}
+	if err := fd.audit.Write(applog.Entry{Event: "token.revoked", Category: "token", Severity: applog.SeverityInfo, Actor: applog.Actor{Type: "owner", IP: ip, UserID: owner}, Target: &applog.Target{Type: "owner", ID: owner}, Details: map[string]any{"owner_id": owner, "token_prefix": prefix, "scope": "owner", "tokens_deleted": tokens, "resources_deleted": resources, "source": source}, Result: applog.ResultSuccess}); err != nil && fd.accessLog != nil {
+		_ = fd.accessLog.WriteLine(applog.LevelError, "audit write failed event=token.revoked")
+	}
 }
 
 func tokenCardFor(t *db.APIToken, revealed string, encryptionKey []byte) tokenCard {
@@ -730,7 +960,21 @@ func tokenCardFor(t *db.APIToken, revealed string, encryptionKey []byte) tokenCa
 		expires = &value
 	}
 	masked, created := db.MaskAPIToken(t), t.CreatedAt.UTC().Format(time.RFC3339)
-	return tokenCard{ID: t.PublicID, Name: t.Name, Kind: kind, Scope: scope, TokenMasked: masked, CreatedAt: created, LastUsedAt: lastUsed, ExpiresAt: expires, Masked: masked, Created: created, LastUsed: formatOptionalTime(t.LastUsedAt), Expires: formatOptionalTime(t.ExpiresAt), Status: t.Status(), Revealed: revealed, Last4: t.TokenLast4, Last4Available: t.TokenLast4 != "", RevealAvailable: revealAvailable}
+	isOperator := strings.HasPrefix(t.TokenPrefix, "adm_")
+	if isOperator {
+		masked = "adm_••••••••••••••••••••••••" + t.TokenLast4
+		revealAvailable = false
+		revealed = ""
+	}
+	return tokenCard{ID: t.PublicID, Name: t.Name, Kind: kind, Scope: scope, TokenMasked: masked, CreatedAt: created, LastUsedAt: lastUsed, ExpiresAt: expires, Masked: masked, Created: created, LastUsed: formatOptionalTime(t.LastUsedAt), Expires: formatOptionalTime(t.ExpiresAt), Status: t.Status(), Revealed: revealed, Last4: t.TokenLast4, Last4Available: t.TokenLast4 != "", RevealAvailable: revealAvailable, IsOperator: isOperator}
+}
+
+func operatorPrimaryToken(raw string) *db.APIToken {
+	last4 := raw
+	if len(last4) > 4 {
+		last4 = last4[len(last4)-4:]
+	}
+	return &db.APIToken{ID: "system", PublicID: "system", OwnerID: "system", Kind: "primary", Scope: "global", TokenPrefix: security.TokenPrefix(raw), TokenLast4: last4, CreatedAt: time.Now().UTC()}
 }
 func formatOptionalTime(t *time.Time) string {
 	if t == nil {
@@ -762,10 +1006,12 @@ func ownerTokenCookiePresent(r *http.Request) bool {
 
 func setOwnerTokenCookie(w http.ResponseWriter, r *http.Request, cfg *config.Config, resolver *ProxyResolver, raw string) {
 	maxAge := cfg.Server.Tokens.CookieMaxAgeSeconds()
-	w.Header().Add("Set-Cookie", (&http.Cookie{Name: ownerTokenCookieName, Value: raw, Path: "/", MaxAge: maxAge, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode}).String())
+	secure := resolver == nil || resolver.OverlayOf(r) != OverlayI2P
+	w.Header().Add("Set-Cookie", (&http.Cookie{Name: ownerTokenCookieName, Value: raw, Path: "/", MaxAge: maxAge, HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode}).String())
 }
 func clearOwnerTokenCookie(w http.ResponseWriter, r *http.Request, cfg *config.Config, resolver *ProxyResolver) {
-	w.Header().Add("Set-Cookie", (&http.Cookie{Name: ownerTokenCookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode}).String())
+	secure := resolver == nil || resolver.OverlayOf(r) != OverlayI2P
+	w.Header().Add("Set-Cookie", (&http.Cookie{Name: ownerTokenCookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode}).String())
 }
 
 func setTokenViewCookie(w http.ResponseWriter, r *http.Request, resolver *ProxyResolver, keys *security.SecretKeyring, card, path string) {
@@ -947,9 +1193,28 @@ func (fd *frontendDeps) auditToken(r *http.Request, event, owner, prefix string,
 	if fd.resolver != nil {
 		ip = fd.resolver.ResolveClientIP(r)
 	}
+	actor := applog.Actor{Type: "owner", IP: ip, UserID: owner}
+	raw := bearerToken(r)
+	if raw == "" {
+		if cookie, ok := ownerTokenCookie(r); ok {
+			raw = cookie.Value
+		}
+	}
+	if raw == "" && event == "token.restored" {
+		raw = strings.TrimSpace(r.FormValue("token"))
+	}
+	if security.CompareServerToken(raw, fd.configuredOperatorToken()) {
+		actor.Type = "operator"
+		actor.UserID = ""
+	} else if token, err := db.LookupTokenForRateLimit(r.Context(), fd.ld.sqlDB, raw); err == nil && token.OwnerID == "system" {
+		actor.Type = "operator:" + token.TokenPrefix
+		actor.UserID = "system"
+	}
 	details := map[string]any{"owner_id": owner, "token_prefix": prefix}
 	if len(source) > 0 && source[0] != "" {
 		details["source"] = source[0]
 	}
-	_ = fd.audit.Write(applog.Entry{Event: event, Category: "token", Severity: applog.SeverityInfo, Actor: applog.Actor{Type: "owner", IP: ip, UserID: owner}, Target: &applog.Target{Type: "api_token", ID: prefix}, Details: details, Result: result})
+	if err := fd.audit.Write(applog.Entry{Event: event, Category: "token", Severity: applog.SeverityInfo, Actor: actor, Target: &applog.Target{Type: "api_token", ID: prefix}, Details: details, Result: result}); err != nil && fd.accessLog != nil {
+		_ = fd.accessLog.WriteLine(applog.LevelError, "audit write failed event="+event)
+	}
 }

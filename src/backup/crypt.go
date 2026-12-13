@@ -27,15 +27,17 @@ const (
 	legacyEncMagic  = "SHRTBAK1"
 	backupArgonM    = 64 * 1024
 	backupArgonT    = 3
-	backupArgonP    = 2
+	backupArgonP    = 4
+	legacyArgonP    = 2
 	backupKeyBytes  = 32
 	backupNonceLen  = 12
 	backupKeyIDLen  = 8
 	backupBaseMax   = 255
 	backupHeaderLen = 55
-	maxArgonMemory  = 256 * 1024
-	maxArgonTime    = 10
-	maxArgonThreads = 8
+	minArgonMemory  = 8192
+	maxArgonMemory  = 64 * 1024
+	maxArgonTime    = 3
+	maxArgonThreads = 4
 )
 
 var (
@@ -121,7 +123,7 @@ func ParseEncryptionHeader(sealed []byte) (EncryptionHeader, error) {
 			return EncryptionHeader{}, ErrNotEncrypted
 		}
 		start := len(legacyEncMagic)
-		return EncryptionHeader{Salt: append([]byte(nil), sealed[start:start+16]...), MemoryKiB: backupArgonM, Iterations: backupArgonT, Parallelism: backupArgonP, Nonce: append([]byte(nil), sealed[start+16:length]...), Legacy: true, Length: length}, nil
+		return EncryptionHeader{Salt: append([]byte(nil), sealed[start:start+16]...), MemoryKiB: backupArgonM, Iterations: backupArgonT, Parallelism: legacyArgonP, Nonce: append([]byte(nil), sealed[start+16:length]...), Legacy: true, Length: length}, nil
 	}
 	if len(sealed) < backupHeaderLen || string(sealed[:len(encMagic)]) != encMagic {
 		return EncryptionHeader{}, ErrNotEncrypted
@@ -236,7 +238,7 @@ func validBaseName(name string) bool {
 }
 
 func validArgonParameters(memory, iterations, parallelism uint32) bool {
-	return memory >= 8*parallelism && memory <= maxArgonMemory && iterations > 0 && iterations <= maxArgonTime && parallelism > 0 && parallelism <= maxArgonThreads
+	return memory >= minArgonMemory && memory >= 8*parallelism && memory <= maxArgonMemory && iterations > 0 && iterations <= maxArgonTime && parallelism > 0 && parallelism <= maxArgonThreads
 }
 
 func deriveBackupKey(password string, salt []byte, memory, iterations, parallelism uint32) []byte {

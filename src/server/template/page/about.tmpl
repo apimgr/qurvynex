@@ -30,7 +30,7 @@
 </ul>
 </section>
 
-{{if .AboutContent}}<div>{{.AboutContent}}</div>{{end}}
+{{if .AboutContent}}<section class="section-card" aria-labelledby="about-operator-content"><h2 class="section-card-title" id="about-operator-content">{{t .Base.Lang "about.operator_content_title"}}</h2>{{.AboutContent}}</section>{{end}}
 
 <section class="section-card" aria-labelledby="about-geoip"><h2 class="section-card-title" id="about-geoip">{{t .Base.Lang "about.geoip_title"}}</h2>
 <p>{{t .Base.Lang "about.geoip_details"}}</p>

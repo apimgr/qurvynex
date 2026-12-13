@@ -146,6 +146,51 @@ func TestSecFetchMiddlewareLeavesBackendRequestsAlone(t *testing.T) {
 	}
 }
 
+func TestSecFetchMiddlewareBlocksUnapprovedCrossSiteIframe(t *testing.T) {
+	d := testDeps(t)
+	d.cfgHeaders.SecFetchValidation = true
+	h := d.secFetchMiddleware(okHandler())
+	req := httptest.NewRequest(http.MethodGet, "/server/privacy", nil)
+	req.Header.Set("Sec-Fetch-Site", "cross-site")
+	req.Header.Set("Sec-Fetch-Dest", "iframe")
+	req.Header.Set("Origin", "https://embed.example")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("unapproved iframe status = %d, want 403", rec.Code)
+	}
+}
+
+func TestSecFetchMiddlewareAllowsConfiguredFrameAncestor(t *testing.T) {
+	d := testDeps(t)
+	d.cfgHeaders.SecFetchValidation = true
+	d.headers.cfg.Web.CSP.FrameAncestorsExtra = "https://embed.example"
+	h := d.secFetchMiddleware(okHandler())
+	req := httptest.NewRequest(http.MethodGet, "/server/privacy", nil)
+	req.Header.Set("Sec-Fetch-Site", "cross-site")
+	req.Header.Set("Sec-Fetch-Dest", "iframe")
+	req.Header.Set("Origin", "https://embed.example")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("configured iframe status = %d, want 200", rec.Code)
+	}
+}
+
+func TestSecFetchMiddlewareRejectsNonUserInitiatedOperatorFlow(t *testing.T) {
+	d := testDeps(t)
+	d.cfgHeaders.SecFetchValidation = true
+	h := d.secFetchMiddleware(okHandler())
+	req := httptest.NewRequest(http.MethodPost, "/server/preferences/token/revoke", nil)
+	req.Header.Set("Sec-Fetch-User", "?0")
+	req.Header.Set("Authorization", "Bearer "+d.operatorTok)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("non-user-initiated operator request status = %d, want 403", rec.Code)
+	}
+}
+
 // TestSecFetchMiddlewareAllowsAbsentHeaders proves that missing Fetch
 // Metadata headers (older browsers) fall through as a legacy pass-through.
 func TestSecFetchMiddlewareAllowsAbsentHeaders(t *testing.T) {

@@ -183,6 +183,28 @@ func TestNologinShell(t *testing.T) {
 	}
 }
 
+func TestValidateReusableAccountPreservesExistingIDs(t *testing.T) {
+	uid, err := validateReusableAccount("640", "33", "/usr/sbin/nologin")
+	if err != nil {
+		t.Fatalf("validateReusableAccount: %v", err)
+	}
+	if uid != 640 {
+		t.Fatalf("uid = %d, want existing UID 640", uid)
+	}
+	for _, tc := range []struct {
+		uid, gid, shell string
+	}{
+		{"0", "0", "/usr/sbin/nologin"},
+		{"1000", "33", "/usr/sbin/nologin"},
+		{"640", "1000", "/usr/sbin/nologin"},
+		{"640", "33", "/bin/sh"},
+	} {
+		if _, err := validateReusableAccount(tc.uid, tc.gid, tc.shell); err == nil {
+			t.Errorf("validateReusableAccount(%q, %q, %q) accepted an unsafe account", tc.uid, tc.gid, tc.shell)
+		}
+	}
+}
+
 // TestCreateServiceAccountLinux drives the PART 23 account creation with
 // the external commands stubbed out — creating a real system user is not
 // something a test may do, so the assertion is on the exact command

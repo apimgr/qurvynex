@@ -20,6 +20,8 @@ type RateLimitCounter struct {
 
 // LoadRateLimitCounters restores the last persisted counter snapshot.
 func LoadRateLimitCounters(ctx context.Context, handle Handle) (counters []RateLimitCounter, resultErr error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
 	rows, err := handle.QueryContext(ctx, `SELECT key, count, prev_count, window_start, updated_at FROM rate_limits`)
 	if err != nil {
 		return nil, fmt.Errorf("db: load rate-limit counters: %w", err)
@@ -48,6 +50,8 @@ func SaveRateLimitCounters(ctx context.Context, handle Handle, counters []RateLi
 	if handle == nil || len(counters) == 0 {
 		return nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
 	stamp := time.Now().Unix()
 	err := WithTransaction(ctx, handle, func(tx *sql.Tx) error {
 		for _, counter := range counters {

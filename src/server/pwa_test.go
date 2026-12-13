@@ -158,6 +158,28 @@ func TestPWAServiceWorkerUsesBuildStampAndNoCache(t *testing.T) {
 	}
 }
 
+func TestAppRecoveryWatchdogIsBoundedAndSelfContained(t *testing.T) {
+	body, err := fs.ReadFile(StaticFS, "static/js/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, required := range []string{
+		"}, 10000)",
+		"shortner_recovered",
+		"getRegistrations()",
+		"registration.unregister()",
+		"window.caches.keys()",
+		"window.caches.delete(key)",
+		"Promise.allSettled([unregister, clearCaches])",
+		"recoveryPanel(recoveryStrings())",
+		"panel.append(heading, message, link)",
+	} {
+		if !strings.Contains(string(body), required) {
+			t.Errorf("app recovery watchdog is missing %q", required)
+		}
+	}
+}
+
 func TestPWAResourcesUseConfiguredBaseURL(t *testing.T) {
 	resolver := NewProxyResolver(nil)
 	resolver.SetStartupOrigin("https", "example.com", "443", "/myproject")

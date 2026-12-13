@@ -17,6 +17,12 @@ import (
 // EnforcePrivateACL protects an existing private subtree when the server is
 // using system paths. User-mode paths keep their profile-inherited ACLs.
 func EnforcePrivateACL(root string) error {
+	return EnforceServiceACL(root, internalName)
+}
+
+// EnforceServiceACL grants the named virtual service account access to a
+// managed system path while retaining access for SYSTEM and Administrators.
+func EnforceServiceACL(root, name string) error {
 	if root == "" || !IsAdministrator() {
 		return nil
 	}
@@ -31,7 +37,7 @@ func EnforcePrivateACL(root string) error {
 		return fmt.Errorf("paths: refusing symlink in private path %s", root)
 	}
 
-	serviceSID, err := serviceSID(internalName)
+	serviceSID, err := serviceSID(name)
 	if err != nil {
 		return fmt.Errorf("paths: resolve service SID for private path %s: %w", root, err)
 	}

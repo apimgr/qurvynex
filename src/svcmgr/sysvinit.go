@@ -20,6 +20,10 @@ func (m *sysvinitManager) scriptPath() string {
 	return filepath.Join("/etc/init.d", m.p.InternalName)
 }
 
+func sysvinitPIDFile(p Params) string {
+	return filepath.Join("/var/run", p.InternalOrg+"-"+p.InternalName+".pid")
+}
+
 func (m *sysvinitManager) Files() []string { return []string{m.scriptPath()} }
 
 func (m *sysvinitManager) Install() error {
@@ -93,7 +97,7 @@ func (m *sysvinitManager) Status() Status {
 	// running/stopped; it exits 0 only when the recorded PID is alive.
 	if _, err := runOutput(m.scriptPath(), "status"); err == nil {
 		st.State = "running"
-		st.PID = pidFromFile(m.p.PIDFile)
+		st.PID = pidFromFile(sysvinitPIDFile(m.p))
 	}
 
 	st.AutoStart = sysvRunlevelLinked(m.p.InternalName)

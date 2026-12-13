@@ -53,7 +53,9 @@ func metricsAuth(cfg config.Metrics, token string, h http.HandlerFunc) http.Hand
 func lokiStatusHandler(remote *remotelog.RemoteLogs) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(remote.LokiStatus())
+		encoder := json.NewEncoder(w)
+		encoder.SetIndent("", "  ")
+		_ = encoder.Encode(remote.LokiStatus())
 	}
 }
 
@@ -64,15 +66,25 @@ func lokiStatusHandler(remote *remotelog.RemoteLogs) http.HandlerFunc {
 func grafanaDashboardHandler() http.HandlerFunc {
 	p := metricsProjectName
 	dashboard := map[string]any{
-		"title": p + " Metrics",
+		"title":         p + " Metrics",
+		"uid":           p + "-metrics",
+		"schemaVersion": 42,
+		"version":       1,
+		"editable":      true,
+		"timezone":      "browser",
+		"templating": map[string]any{"list": []map[string]any{{
+			"name": "datasource", "type": "datasource", "query": "prometheus",
+			"label": "Prometheus", "current": map[string]any{"selected": false, "text": "", "value": ""},
+			"refresh": 1, "options": []any{}, "hide": 0,
+		}}},
 		"panels": []map[string]any{
-			{"title": "Request Rate", "type": "graph", "targets": []map[string]string{
+			{"title": "Request Rate", "type": "timeseries", "targets": []map[string]string{
 				{"expr": fmt.Sprintf("sum(rate(%s_http_requests_total[5m]))", p)},
 			}},
-			{"title": "Error Rate", "type": "graph", "targets": []map[string]string{
+			{"title": "Error Rate", "type": "timeseries", "targets": []map[string]string{
 				{"expr": fmt.Sprintf(`sum(rate(%s_http_requests_total{status=~"5.."}[5m])) / sum(rate(%s_http_requests_total[5m]))`, p, p)},
 			}},
-			{"title": "Latency (p50, p95, p99)", "type": "graph", "targets": []map[string]string{
+			{"title": "Latency (p50, p95, p99)", "type": "timeseries", "targets": []map[string]string{
 				{"expr": fmt.Sprintf("histogram_quantile(0.50, rate(%s_http_request_duration_seconds_bucket[5m]))", p), "legendFormat": "p50"},
 				{"expr": fmt.Sprintf("histogram_quantile(0.95, rate(%s_http_request_duration_seconds_bucket[5m]))", p), "legendFormat": "p95"},
 				{"expr": fmt.Sprintf("histogram_quantile(0.99, rate(%s_http_request_duration_seconds_bucket[5m]))", p), "legendFormat": "p99"},
@@ -80,47 +92,53 @@ func grafanaDashboardHandler() http.HandlerFunc {
 			{"title": "Active Requests", "type": "stat", "targets": []map[string]string{
 				{"expr": p + "_http_active_requests"},
 			}},
-			{"title": "Database Connections", "type": "graph", "targets": []map[string]string{
+			{"title": "Database Connections", "type": "timeseries", "targets": []map[string]string{
 				{"expr": p + "_db_connections_open", "legendFormat": "open"},
 				{"expr": p + "_db_connections_in_use", "legendFormat": "in_use"},
 			}},
-			{"title": "Cache Hit Rate", "type": "graph", "targets": []map[string]string{
+			{"title": "Cache Hit Rate", "type": "timeseries", "targets": []map[string]string{
 				{"expr": fmt.Sprintf("sum(rate(%s_cache_hits_total[5m])) / (sum(rate(%s_cache_hits_total[5m])) + sum(rate(%s_cache_misses_total[5m])))", p, p, p)},
 			}},
 			{"title": "Memory Usage", "type": "gauge", "targets": []map[string]string{
 				{"expr": p + "_system_memory_usage_percent"},
 			}},
-			{"title": "Goroutines", "type": "graph", "targets": []map[string]string{
+			{"title": "Goroutines", "type": "timeseries", "targets": []map[string]string{
 				{"expr": p + "_go_goroutines"},
 			}},
 			{"title": "Uptime", "type": "stat", "targets": []map[string]string{
 				{"expr": p + "_app_uptime_seconds"},
 			}},
-			{"title": "Scheduler Task Runs", "type": "graph", "targets": []map[string]string{
+			{"title": "Scheduler Task Runs", "type": "timeseries", "targets": []map[string]string{
 				{"expr": fmt.Sprintf("sum by (task, status) (rate(%s_scheduler_tasks_total[5m]))", p), "legendFormat": "{{task}} {{status}}"},
 			}},
-			{"title": "Scheduler Task Duration (p95)", "type": "graph", "targets": []map[string]string{
+			{"title": "Scheduler Task Duration (p95)", "type": "timeseries", "targets": []map[string]string{
 				{"expr": fmt.Sprintf("histogram_quantile(0.95, sum by (task, le) (rate(%s_scheduler_task_duration_seconds_bucket[1h])))", p), "legendFormat": "{{task}}"},
 			}},
 			{"title": "Scheduler Tasks Running", "type": "stat", "targets": []map[string]string{
 				{"expr": fmt.Sprintf("sum(%s_scheduler_tasks_running)", p)},
 			}},
-			{"title": "Seconds Since Last Task Run", "type": "graph", "targets": []map[string]string{
+			{"title": "Seconds Since Last Task Run", "type": "timeseries", "targets": []map[string]string{
 				{"expr": fmt.Sprintf("time() - %s_scheduler_last_run_timestamp", p), "legendFormat": "{{task}}"},
 			}},
-			{"title": "Links and Click Analytics", "type": "graph", "targets": []map[string]string{
+			{"title": "Links and Click Analytics", "type": "timeseries", "targets": []map[string]string{
 				{"expr": p + "_links_total", "legendFormat": "total links"},
 				{"expr": p + "_links_created_24h", "legendFormat": "links created (24h)"},
 				{"expr": p + "_links_clicked_24h", "legendFormat": "clicks (24h)"},
+				{"expr": p + "_api_tokens_active", "legendFormat": "active API tokens"},
 			}},
-			{"title": "Remote Log Delivery Drops", "type": "graph", "targets": []map[string]string{
+			{"title": "Remote Log Delivery Drops", "type": "timeseries", "targets": []map[string]string{
 				{"expr": fmt.Sprintf("sum by (sink) (rate(%s_remote_log_dropped_events_total[5m]))", p), "legendFormat": "{{sink}}"},
 			}},
 		},
 	}
+	for _, panel := range dashboard["panels"].([]map[string]any) {
+		panel["datasource"] = map[string]string{"type": "prometheus", "uid": "${datasource}"}
+	}
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(dashboard)
+		encoder := json.NewEncoder(w)
+		encoder.SetIndent("", "  ")
+		_ = encoder.Encode(dashboard)
 	}
 }
 

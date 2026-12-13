@@ -10,6 +10,7 @@ package signal
 import (
 	"os"
 	"sync"
+	"sync/atomic"
 )
 
 var (
@@ -18,6 +19,8 @@ var (
 	reopenHooks   []func()
 	statusHooks   []func()
 	exitCode      = 0
+	shutdownOnce  sync.Once
+	shutdownDone  atomic.Bool
 )
 
 // SetExitCode selects the process status used after graceful signal
@@ -41,6 +44,16 @@ func ExitWithCode(code int) {
 	runShutdownHooks()
 	os.Exit(code)
 }
+
+// Shutdown runs the registered graceful-shutdown hooks without exiting the
+// process. Service hosts use it after receiving their platform stop request.
+func Shutdown() {
+	runShutdownHooks()
+}
+
+// ShutdownComplete reports whether every registered graceful-shutdown hook
+// has finished. Service-host cleanup uses it to avoid closing resources twice.
+func ShutdownComplete() bool { return shutdownDone.Load() }
 
 // Register adds a hook run during graceful shutdown (SIGTERM/SIGINT/
 // SIGQUIT/SIGRTMIN+3 on Unix, os.Interrupt on Windows). Hooks run in
@@ -69,12 +82,15 @@ func RegisterStatusDump(fn func()) {
 
 // runShutdownHooks runs every registered shutdown hook, in order.
 func runShutdownHooks() {
-	mu.Lock()
-	hooks := append([]func(){}, shutdownHooks...)
-	mu.Unlock()
-	for _, fn := range hooks {
-		fn()
-	}
+	shutdownOnce.Do(func() {
+		mu.Lock()
+		hooks := append([]func(){}, shutdownHooks...)
+		mu.Unlock()
+		for _, fn := range hooks {
+			fn()
+		}
+		shutdownDone.Store(true)
+	})
 }
 
 // runReopenHooks runs every registered log-reopen hook, in order.

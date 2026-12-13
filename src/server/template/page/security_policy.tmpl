@@ -1,7 +1,6 @@
 {{define "content"}}
+<nav class="breadcrumb" aria-label="{{t .Base.Lang "common.breadcrumb"}}"><a class="breadcrumb-link" href="{{path "/server/security"}}">← {{t .Base.Lang "security.title"}}</a></nav>
 <header class="page-header"><h1 class="page-title">{{t .Base.Lang "security.disclosure_policy_title"}}</h1><p class="page-lead">{{.Base.Description}}</p></header>
 
 <section class="section-card" aria-labelledby="disclosure-policy-title"><h2 class="section-card-title" id="disclosure-policy-title">{{t .Base.Lang "security.policy_heading"}}</h2>{{.Policy}}</section>
-
-<p><a href="{{path "/server/security"}}">{{t .Base.Lang "security.back_to_security"}}</a></p>
 {{end}}

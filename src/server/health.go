@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/apimgr/shortner/src/apperr"
+	"github.com/apimgr/shortner/src/common/i18n"
 	"github.com/apimgr/shortner/src/config"
 	"github.com/apimgr/shortner/src/db"
 	"github.com/apimgr/shortner/src/health"
@@ -33,18 +34,20 @@ type HealthResponse struct {
 	Project ProjectInfo `json:"project"`
 
 	Status          string           `json:"status"`
-	DegradedReasons []string         `json:"degraded_reasons,omitempty"`
 	PendingRestart  bool             `json:"pending_restart,omitempty"`
 	RestartReason   []string         `json:"restart_reason,omitempty"`
+	DegradedReasons []string         `json:"degraded_reasons,omitempty"`
 	Maintenance     *MaintenanceInfo `json:"maintenance,omitempty"`
 
 	Version   string    `json:"version"`
 	GoVersion string    `json:"go_version"`
 	Build     BuildInfo `json:"build"`
 
-	Uptime    string    `json:"uptime"`
-	Mode      string    `json:"mode"`
-	Timestamp time.Time `json:"timestamp"`
+	Uptime     string    `json:"uptime"`
+	Mode       string    `json:"mode"`
+	DBType     string    `json:"db_type"`
+	DBLocality string    `json:"db_locality"`
+	Timestamp  time.Time `json:"timestamp"`
 
 	Features FeaturesInfo `json:"features"`
 	Checks   ChecksInfo   `json:"checks"`
@@ -72,9 +75,10 @@ type SelfHealingInfo struct {
 // ProjectInfo identifies the running application, per AI.md PART 13. These
 // canonical project values are sourced from IDEA.md.
 type ProjectInfo struct {
-	Name        string `json:"name"`
-	Tagline     string `json:"tagline"`
-	Description string `json:"description"`
+	Name                string `json:"name"`
+	Tagline             string `json:"tagline"`
+	Description         string `json:"description"`
+	ResourceLabelPlural string `json:"-"`
 }
 
 // BuildInfo carries build-time version metadata, per AI.md PART 13.
@@ -88,7 +92,13 @@ type FeaturesInfo struct {
 	Tor      TorInfo              `json:"tor"`
 	I2P      I2PInfo              `json:"i2p"`
 	GeoIP    string               `json:"geoip"`
+	Cache    CacheInfo            `json:"cache"`
 	Database *DatabaseFeatureInfo `json:"database,omitempty"`
+}
+
+// CacheInfo exposes only whether the external cache fallback is active.
+type CacheInfo struct {
+	Fallback bool `json:"fallback"`
 }
 
 type DatabaseFeatureInfo struct {
@@ -182,9 +192,10 @@ type StatsInfo struct {
 // projectInfo is static until AI.md PART 16 branding config exists, per
 // IDEA.md "Project variables" (app_name) and "Project description".
 var projectInfo = ProjectInfo{
-	Name:        "Shortner",
-	Tagline:     "Self-hosted URL shortening",
-	Description: "A self-hosted URL shortening service with an API and web interface.",
+	Name:                "Shortner",
+	Tagline:             "Self-hosted URL shortening",
+	Description:         "A self-hosted URL shortening service with an API and web interface.",
+	ResourceLabelPlural: "items",
 }
 
 // TorReporter is the slice of *tor.Manager the health endpoint needs. It is
@@ -223,6 +234,8 @@ type SchedulerReporter interface {
 // healthDeps bundles what the health handler needs to build a
 // HealthResponse.
 type healthDeps struct {
+	cfg             *config.Config
+	cacheFallback   bool
 	sqlDB           db.Handle
 	store           *db.Store
 	cacheStatus     func(context.Context) string
@@ -247,6 +260,8 @@ type healthDeps struct {
 	healthDatasets   []DatasetCheck
 	healthCoreAt     time.Time
 	healthDatasetsAt time.Time
+	pendingRestart   []string
+	shuttingDown     bool
 }
 
 type healthCoreChecks struct {
@@ -304,11 +319,51 @@ func (h *healthDeps) readDatasetChecks() []DatasetCheck {
 	return checks
 }
 
+func (h *healthDeps) setRestartSettings(settings []string) {
+	h.healthMu.Lock()
+	h.pendingRestart = append([]string(nil), settings...)
+	h.healthMu.Unlock()
+}
+
+func (h *healthDeps) restartSettings() []string {
+	h.healthMu.RLock()
+	defer h.healthMu.RUnlock()
+	return append([]string(nil), h.pendingRestart...)
+}
+
+func (h *healthDeps) setShuttingDown() {
+	h.healthMu.Lock()
+	h.shuttingDown = true
+	h.healthMu.Unlock()
+}
+
+func (h *healthDeps) isShuttingDown() bool {
+	h.healthMu.RLock()
+	defer h.healthMu.RUnlock()
+	return h.shuttingDown
+}
+
 func (h *healthDeps) cacheHealth(ctx context.Context) string {
+	if h.cacheFallback {
+		return "error"
+	}
 	if h.cacheStatus == nil {
 		return "ok"
 	}
 	return healthCheckStatus(h.cacheStatus(ctx))
+}
+
+func healthDatabaseIdentity(cfg *config.Config) (string, string) {
+	driver := "sqlite"
+	if cfg != nil && strings.TrimSpace(cfg.Server.Database.Driver) != "" {
+		driver = strings.ToLower(strings.TrimSpace(cfg.Server.Database.Driver))
+	} else if cfg != nil && strings.HasPrefix(strings.ToLower(strings.TrimSpace(cfg.Server.Database.URL)), "libsql://") {
+		driver = "libsql"
+	}
+	if driver != "libsql" {
+		return "sqlite", "local"
+	}
+	return "libsql", "remote"
 }
 
 func (h *healthDeps) schedulerHealth() string {
@@ -327,6 +382,9 @@ func (h *healthDeps) torInfo() (TorInfo, string) {
 		return TorInfo{State: "no_provider", Status: "disabled"}, ""
 	}
 	info := TorInfo{Enabled: true, Running: h.tor.Running(), State: h.tor.State()}
+	if info.State == "no_provider" {
+		return TorInfo{State: "no_provider", Status: "disabled"}, ""
+	}
 	if info.State == "" {
 		info.State = "starting"
 	}
@@ -462,8 +520,15 @@ func (h *healthDeps) buildHealthResponse(ctx context.Context) HealthResponse {
 	if len(degradedReasons) > 0 && status == "healthy" {
 		status = "degraded"
 	}
+	restartReasons := h.restartSettings()
+	if status == "healthy" && len(restartReasons) > 0 {
+		status = "restart_required"
+	}
 	if status != "degraded" {
 		degradedReasons = nil
+	}
+	if h.isShuttingDown() {
+		status = "shutting_down"
 	}
 
 	total, last24h, active := h.stats.Snapshot()
@@ -481,12 +546,18 @@ func (h *healthDeps) buildHealthResponse(ctx context.Context) HealthResponse {
 		}
 	}
 	features := FeaturesInfo{Tor: torInfo, I2P: i2pInfo, GeoIP: "active"}
+	if h.cfg != nil && (strings.EqualFold(h.cfg.Server.Cache.Type, "valkey") || strings.EqualFold(h.cfg.Server.Cache.Type, "redis")) {
+		features.Cache.Fallback = h.cacheFallback || coreChecks.cache != "ok"
+	}
 	if h.store.HasLocalMirror() {
 		features.Database = &DatabaseFeatureInfo{Fallback: h.store.MirrorFallback()}
 	}
+	dbType, dbLocality := healthDatabaseIdentity(h.cfg)
 	return HealthResponse{
 		Project:         project,
 		Status:          status,
+		PendingRestart:  len(restartReasons) > 0,
+		RestartReason:   restartReasons,
 		DegradedReasons: degradedReasons,
 		Version:         h.version,
 		GoVersion:       runtime.Version(),
@@ -494,10 +565,12 @@ func (h *healthDeps) buildHealthResponse(ctx context.Context) HealthResponse {
 			Commit: h.commit,
 			Date:   h.buildDate,
 		},
-		Uptime:    formatUptime(time.Since(h.startTime)),
-		Mode:      mode.GetAppModeString(),
-		Timestamp: time.Now().UTC().Truncate(time.Second),
-		Features:  features,
+		Uptime:     formatUptime(time.Since(h.startTime)),
+		Mode:       mode.GetAppModeString(),
+		DBType:     dbType,
+		DBLocality: dbLocality,
+		Timestamp:  time.Now().UTC().Truncate(time.Second),
+		Features:   features,
 		Checks: ChecksInfo{
 			Database:  dbStatus,
 			Cache:     coreChecks.cache,
@@ -686,7 +759,7 @@ func (h *healthDeps) healthHandler() http.HandlerFunc {
 		resp := h.buildHealthResponse(r.Context())
 
 		status := http.StatusOK
-		if resp.Status == "unhealthy" || resp.Status == "maintenance" {
+		if resp.Status == "unhealthy" || resp.Status == "maintenance" || resp.Status == "shutting_down" {
 			status = http.StatusServiceUnavailable
 		}
 
@@ -695,7 +768,7 @@ func (h *healthDeps) healthHandler() http.HandlerFunc {
 			w.WriteHeader(status)
 			body := formatHealthText(resp)
 			if !strings.HasPrefix(r.URL.Path, "/api/") {
-				body = formatHealthFrontendText(resp)
+				body = formatHealthFrontendText(resp, r)
 			}
 			_, _ = w.Write([]byte(body))
 			return
@@ -742,6 +815,8 @@ func formatHealthText(resp HealthResponse) string {
 	fmt.Fprintf(&b, "build.date: %s\n", resp.Build.Date)
 	fmt.Fprintf(&b, "uptime: %s\n", resp.Uptime)
 	fmt.Fprintf(&b, "mode: %s\n", resp.Mode)
+	fmt.Fprintf(&b, "db_type: %s\n", resp.DBType)
+	fmt.Fprintf(&b, "db_locality: %s\n", resp.DBLocality)
 	fmt.Fprintf(&b, "timestamp: %s\n", resp.Timestamp.Format(time.RFC3339))
 	fmt.Fprintf(&b, "features.tor: %s", resp.Features.Tor.Status)
 	if resp.Features.Tor.Hostname != "" {
@@ -758,6 +833,10 @@ func formatHealthText(resp HealthResponse) string {
 	fmt.Fprintf(&b, " state=%s", resp.Features.I2P.State)
 	b.WriteByte('\n')
 	fmt.Fprintf(&b, "features.geoip: %s\n", resp.Features.GeoIP)
+	fmt.Fprintf(&b, "features.cache.fallback: %t\n", resp.Features.Cache.Fallback)
+	if resp.Features.Database != nil {
+		fmt.Fprintf(&b, "features.database.fallback: %t\n", resp.Features.Database.Fallback)
+	}
 	fmt.Fprintf(&b, "checks.database: %s\n", resp.Checks.Database)
 	fmt.Fprintf(&b, "checks.cache: %s\n", resp.Checks.Cache)
 	fmt.Fprintf(&b, "checks.disk: %s\n", resp.Checks.Disk)
@@ -768,77 +847,112 @@ func formatHealthText(resp HealthResponse) string {
 	if resp.Checks.I2P != "" {
 		fmt.Fprintf(&b, "checks.i2p: %s\n", resp.Checks.I2P)
 	}
+	for _, dataset := range resp.Checks.Datasets {
+		fmt.Fprintf(&b, "checks.%s: %s\n", dataset.Key, dataset.Status)
+	}
 	fmt.Fprintf(&b, "stats.requests_total: %d\n", resp.Stats.RequestsTotal)
 	fmt.Fprintf(&b, "stats.requests_24h: %d\n", resp.Stats.Requests24h)
 	fmt.Fprintf(&b, "stats.active_connections: %d\n", resp.Stats.ActiveConns)
 	return b.String()
 }
 
-func formatHealthFrontendText(resp HealthResponse) string {
+func formatHealthFrontendText(resp HealthResponse, requests ...*http.Request) string {
+	lang := "en"
+	var request *http.Request
+	if len(requests) > 0 {
+		request = requests[0]
+		lang = langFromContext(request)
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s - %s\n\n", resp.Project.Name, resp.Project.Tagline)
-	fmt.Fprintf(&b, "Status:    %s\n", titleHealthStatus(resp.Status))
+	fmt.Fprintf(&b, "%s:    %s\n", i18n.Translate(lang, "health.status"), healthValueLabel(lang, resp.Status))
 	if resp.Status == "degraded" {
 		for _, reason := range resp.DegradedReasons {
-			fmt.Fprintf(&b, "Degraded reason: %s\n", healthDegradedReasonLabel(reason))
+			fmt.Fprintf(&b, "%s: %s\n", i18n.Translate(lang, "health.degraded_reasons"), i18n.Translate(lang, "health.reason_"+reason))
 		}
 	}
+	fmt.Fprintf(&b, "%s:   %s\n", i18n.Translate(lang, "health.version"), resp.Version)
+	fmt.Fprintf(&b, "%s:     %s (%s)\n", i18n.Translate(lang, "health.build"), resp.Build.Commit, formatRequestHealthTimestamp(request, resp.Build.Date, lang))
+	fmt.Fprintf(&b, "%s: %s\n", i18n.Translate(lang, "health.go_version"), resp.GoVersion)
+	fmt.Fprintf(&b, "%s:    %s\n", i18n.Translate(lang, "health.uptime"), formatHumanUptime(parseCompactUptime(resp.Uptime)))
+	fmt.Fprintf(&b, "%s:      %s\n", i18n.Translate(lang, "health.mode"), i18n.Translate(lang, "health."+resp.Mode))
+	fmt.Fprintf(&b, "%s:  %s (%s)\n", i18n.Translate(lang, "health.database"), resp.DBType, resp.DBLocality)
+	fmt.Fprintf(&b, "%s:   %s\n\n", strings.TrimSuffix(i18n.Translate(lang, "health.last_checked"), ":"), i18n.FormatTime(request, resp.Timestamp, lang))
 	if resp.Maintenance != nil {
-		fmt.Fprintf(&b, "Maintenance: %s\n", resp.Maintenance.Message)
-		fmt.Fprintf(&b, "Retry attempts: %d\n", resp.Maintenance.SelfHealing.Attempts)
+		fmt.Fprintf(&b, "%s: %s\n", i18n.Translate(lang, "status_values.maintenance"), i18n.Translate(lang, "health.maintenance_message"))
+		fmt.Fprintf(&b, "%s: %s\n", i18n.Translate(lang, "health.reason"), i18n.Translate(lang, "health.database"))
+		fmt.Fprintf(&b, "%s: %s\n", i18n.Translate(lang, "health.since"), formatRequestHealthTimestamp(request, resp.Maintenance.Since, lang))
+		fmt.Fprintf(&b, "%s: %s, %s %d", i18n.Translate(lang, "health.recovery"), healthBoolLabel(lang, resp.Maintenance.SelfHealing.Enabled), i18n.Translate(lang, "health.retry_attempts"), resp.Maintenance.SelfHealing.Attempts)
+		if resp.Maintenance.SelfHealing.Exhausted {
+			fmt.Fprintf(&b, ", %s", i18n.Translate(lang, "health.exhausted"))
+		}
+		b.WriteByte('\n')
+		if resp.Maintenance.SelfHealing.LastAttempt != nil {
+			fmt.Fprintf(&b, "%s: %s\n", i18n.Translate(lang, "health.last_attempt"), i18n.FormatTime(request, *resp.Maintenance.SelfHealing.LastAttempt, lang))
+		}
 		if resp.Maintenance.SelfHealing.NextAttempt != nil {
-			fmt.Fprintf(&b, "Next retry: %s\n", resp.Maintenance.SelfHealing.NextAttempt.Format(time.RFC3339))
+			fmt.Fprintf(&b, "%s: %s\n", i18n.Translate(lang, "health.next_retry"), i18n.FormatTime(request, *resp.Maintenance.SelfHealing.NextAttempt, lang))
 		}
 	}
-	fmt.Fprintf(&b, "Version:   %s\n", resp.Version)
-	fmt.Fprintf(&b, "Build:     %s (%s)\n", resp.Build.Commit, humanHealthTimestamp(resp.Build.Date))
-	fmt.Fprintf(&b, "Go:        %s\n", resp.GoVersion)
-	fmt.Fprintf(&b, "Uptime:    %s\n", formatHumanUptime(parseCompactUptime(resp.Uptime)))
-	fmt.Fprintf(&b, "Mode:      %s\n", resp.Mode)
-	fmt.Fprintf(&b, "Checked:   %s\n\n", resp.Timestamp.UTC().Format("January 02, 2006 at 15:04:05 MST"))
-	b.WriteString("Features\n")
-	fmt.Fprintf(&b, "  Tor:     %s", resp.Features.Tor.Status)
-	fmt.Fprintf(&b, " (%s)", resp.Features.Tor.State)
+	if resp.PendingRestart {
+		fmt.Fprintf(&b, "%s\n", i18n.Translate(lang, "health.restart_required"))
+		for _, setting := range resp.RestartReason {
+			fmt.Fprintf(&b, "  %s: %s\n", i18n.Translate(lang, "health.restart_setting"), setting)
+		}
+	}
+	fmt.Fprintf(&b, "%s\n", i18n.Translate(lang, "health.features"))
+	fmt.Fprintf(&b, "  %s:     %s", i18n.Translate(lang, "health.tor"), healthValueLabel(lang, resp.Features.Tor.Status))
 	if resp.Features.Tor.Hostname != "" {
 		fmt.Fprintf(&b, " - %s", resp.Features.Tor.Hostname)
 	}
 	b.WriteByte('\n')
-	fmt.Fprintf(&b, "  I2P:     %s", resp.Features.I2P.Status)
-	fmt.Fprintf(&b, " (%s)", resp.Features.I2P.State)
+	fmt.Fprintf(&b, "  %s:     %s", i18n.Translate(lang, "health.i2p"), healthValueLabel(lang, resp.Features.I2P.Status))
 	if resp.Features.I2P.Hostname != "" {
 		fmt.Fprintf(&b, " - %s", resp.Features.I2P.Hostname)
 	}
 	b.WriteByte('\n')
-	fmt.Fprintf(&b, "  GeoIP:   %s\n", resp.Features.GeoIP)
-	b.WriteString("\nChecks\n")
-	fmt.Fprintf(&b, "  Database:  %s\n  Cache:     %s\n  Disk:      %s\n  Scheduler: %s\n", resp.Checks.Database, resp.Checks.Cache, resp.Checks.Disk, resp.Checks.Scheduler)
+	fmt.Fprintf(&b, "  %s:   %s\n", i18n.Translate(lang, "health.geoip"), i18n.Translate(lang, "health.geoip_active"))
+	fmt.Fprintf(&b, "  %s fallback: %s\n", i18n.Translate(lang, "health.cache_component"), healthBoolLabel(lang, resp.Features.Cache.Fallback))
+	if resp.Features.Database != nil {
+		fmt.Fprintf(&b, "  %s fallback: %s\n", i18n.Translate(lang, "health.database"), healthBoolLabel(lang, resp.Features.Database.Fallback))
+	}
+	fmt.Fprintf(&b, "\n%s\n", i18n.Translate(lang, "health.component_status"))
+	fmt.Fprintf(&b, "  %s:  %s\n  %s:     %s\n  %s:       %s\n  %s: %s\n", i18n.Translate(lang, "health.database"), healthValueLabel(lang, resp.Checks.Database), i18n.Translate(lang, "health.cache_component"), healthValueLabel(lang, resp.Checks.Cache), i18n.Translate(lang, "health.disk"), healthValueLabel(lang, resp.Checks.Disk), i18n.Translate(lang, "health.scheduler"), healthValueLabel(lang, resp.Checks.Scheduler))
 	if resp.Checks.Tor != "" {
-		fmt.Fprintf(&b, "  Tor:       %s\n", resp.Checks.Tor)
+		fmt.Fprintf(&b, "  %s:       %s\n", i18n.Translate(lang, "health.tor"), healthValueLabel(lang, resp.Checks.Tor))
 	}
 	if resp.Checks.I2P != "" {
-		fmt.Fprintf(&b, "  I2P:       %s\n", resp.Checks.I2P)
+		fmt.Fprintf(&b, "  %s:       %s\n", i18n.Translate(lang, "health.i2p"), healthValueLabel(lang, resp.Checks.I2P))
 	}
-	fmt.Fprintf(&b, "\nStatistics\n  Total requests:      %s\n  Requests (24 hours): %s\n  Active connections:  %s\n", groupHealthCount(resp.Stats.RequestsTotal), groupHealthCount(resp.Stats.Requests24h), groupHealthCount(int64(resp.Stats.ActiveConns)))
+	for _, dataset := range resp.Checks.Datasets {
+		fmt.Fprintf(&b, "  %s: %s\n", i18n.TranslateFormat(lang, "health.check.unknown", map[string]string{"key": dataset.Key}), healthValueLabel(lang, dataset.Status))
+	}
+	fmt.Fprintf(&b, "\n%s\n  %s:      %s\n  %s: %s\n  %s:  %s\n", i18n.Translate(lang, "health.server_statistics"), i18n.Translate(lang, "health.total_requests"), groupHealthCount(resp.Stats.RequestsTotal, lang), i18n.Translate(lang, "health.requests_24h"), groupHealthCount(resp.Stats.Requests24h, lang), i18n.Translate(lang, "health.active_connections"), groupHealthCount(int64(resp.Stats.ActiveConns), lang))
 	return b.String()
 }
 
-func healthDegradedReasonLabel(reason string) string {
-	switch reason {
-	case "server_token_invalid":
-		return "Operator token is invalid; operator authentication is unavailable."
-	case "secrets_unreadable":
-		return "Secrets file is unreadable; configured secrets are unavailable."
-	default:
-		return "A configuration issue is degrading service."
-	}
-}
-
-func humanHealthTimestamp(value string) string {
-	parsed, err := time.Parse(time.RFC3339, value)
-	if err != nil {
+func healthValueLabel(lang, value string) string {
+	if value == "" {
 		return value
 	}
-	return parsed.UTC().Format("January 02, 2006 at 15:04:05 MST")
+	if value == "maintenance" {
+		return i18n.Translate(lang, "status_values.maintenance")
+	}
+	if value == "disabled" {
+		return i18n.Translate(lang, "common.disabled")
+	}
+	key := "health." + value
+	if i18n.Has(lang, key) {
+		return i18n.Translate(lang, key)
+	}
+	return value
+}
+
+func healthBoolLabel(lang string, value bool) string {
+	if value {
+		return i18n.Translate(lang, "common.enabled")
+	}
+	return i18n.Translate(lang, "common.disabled")
 }
 
 func formatHumanUptime(value time.Duration) string {
@@ -900,20 +1014,9 @@ func parseCompactUptime(value string) time.Duration {
 	return total
 }
 
-func groupHealthCount(value int64) string {
+func groupHealthCount(value int64, lang string) string {
 	if value < 0 {
 		value = 0
 	}
-	text := strconv.FormatInt(value, 10)
-	for index := len(text) - 3; index > 0; index -= 3 {
-		text = text[:index] + "," + text[index:]
-	}
-	return text
-}
-
-func titleHealthStatus(status string) string {
-	if status == "" {
-		return status
-	}
-	return strings.ToUpper(status[:1]) + status[1:]
+	return i18n.FormatInt(value, lang)
 }

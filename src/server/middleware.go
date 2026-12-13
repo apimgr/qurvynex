@@ -38,6 +38,7 @@ import (
 	"github.com/apimgr/shortner/src/apperr"
 	"github.com/apimgr/shortner/src/applog"
 	"github.com/apimgr/shortner/src/blocklist"
+	"github.com/apimgr/shortner/src/cache"
 	"github.com/apimgr/shortner/src/config"
 	"github.com/apimgr/shortner/src/db"
 	"github.com/apimgr/shortner/src/geoip"
@@ -53,10 +54,12 @@ type deps struct {
 	runtimeConfig   *brandingStateStore
 	activeRequests  *activeRequestLimiter
 	sqlDB           db.Handle
+	tokenCache      cache.Cache
 	store           *db.Store
 	resolver        *ProxyResolver
 	rateLimiter     *RateLimiter
 	stats           *Stats
+	audit           *applog.AuditLogger
 	access          *applog.Logger
 	serverLog       *applog.Logger
 	errorLog        *applog.Logger
@@ -360,7 +363,7 @@ func maintenanceHealthPath(path string) bool {
 }
 
 func maintenanceStaticPath(path string) bool {
-	return strings.HasPrefix(path, "/static/") || strings.HasPrefix(path, "/locales/")
+	return strings.HasPrefix(path, "/static/")
 }
 
 func maintenanceSecretPath(path string) bool {
@@ -508,7 +511,7 @@ func (d *deps) currentCSRFConfig() config.CSRF {
 func frontendRequestPath(path string) bool {
 	for _, prefix := range []string{
 		"/api/", "/cli/", "/metrics/", "/server/metrics/", "/.well-known/",
-		"/static/", "/assets/", "/locales/",
+		"/static/", "/assets/",
 	} {
 		if strings.HasPrefix(path, prefix) {
 			return false
@@ -808,9 +811,32 @@ func (d *deps) rateLimitMiddleware(next http.Handler) http.Handler {
 		class := classify(r.Method, r.URL.Path)
 		token := ExtractToken(r)
 		identity, ownerIdentity, failedAuth := d.rateLimitIdentities(r.Context(), ip, token)
+		ipFlood, tokenAbuse := d.abuse.Record(ip, identity, class, time.Now())
+		if ipFlood && d.blocks != nil {
+			now := time.Now()
+			if err := d.blocks.BlockTemporarily(ip, "request flood", d.abuse.BlockDuration(), now); err != nil && d.errorLog != nil {
+				_ = d.errorLog.WriteLine(applog.LevelError, "security: persist temporary IP block failed\n")
+			}
+			if d.audit != nil {
+				_ = d.audit.Write(applog.Entry{Event: "abuse.request_flood", Category: "security", Severity: applog.SeverityWarn,
+					Actor: abuseAuditActor(identity, ownerIdentity, ip, token, d.operatorToken()), Details: map[string]any{"endpoint_class": class.String(), "duration": "1h"}, Result: applog.ResultFailure})
+			}
+			d.notifyAbuseBlock(ip, now)
+			sendError(w, r, apperr.New(apperr.CodeForbidden))
+			return
+		}
+		if tokenAbuse {
+			if d.audit != nil {
+				_ = d.audit.Write(applog.Entry{Event: "security.suspicious_activity", Category: "security", Severity: applog.SeverityWarn,
+					Actor: abuseAuditActor(identity, ownerIdentity, ip, token, d.operatorToken()), Details: map[string]any{"activity_type": "api_abuse", "details": "valid token exceeded its endpoint-class threshold", "endpoint_class": class.String()}, Result: applog.ResultFailure})
+			}
+			_ = d.notifier.Send(notify.EventSecurityAlert, map[string]string{"event": "API token abuse detected", "details": "A valid API token exceeded the abuse threshold for its endpoint class."})
+		}
 		if d.sqlDB != nil && strictRateLimitPath(r.URL.Path, r.Method) && token == "" && !strings.HasPrefix(r.URL.Path, "/api/") {
 			if cookie, ok := ownerTokenCookie(r); ok {
-				if cookieOwner, err := db.LookupTokenForRateLimit(r.Context(), d.sqlDB, cookie.Value); err == nil && cookieOwner.Kind == "primary" {
+				if security.CompareServerToken(cookie.Value, d.operatorToken()) {
+					ownerIdentity = "owner:system"
+				} else if cookieOwner, err := db.LookupTokenForRateLimit(r.Context(), d.sqlDB, cookie.Value); err == nil && cookieOwner.Kind == "primary" {
 					ownerIdentity = "owner:" + cookieOwner.OwnerID
 				}
 			}
@@ -848,6 +874,19 @@ func (d *deps) rateLimitMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+func abuseAuditActor(identity, ownerIdentity, ip, token, operatorToken string) applog.Actor {
+	actor := applog.Actor{Type: "anonymous", IP: ip}
+	if strings.HasPrefix(ownerIdentity, "owner:") {
+		actor.Type = "owner"
+		actor.ID = strings.TrimPrefix(ownerIdentity, "owner:")
+		return actor
+	}
+	if strings.HasPrefix(identity, "token:") && security.CompareServerToken(token, operatorToken) {
+		actor.Type = "operator"
+	}
+	return actor
+}
+
 func (d *deps) rateLimitIdentities(ctx context.Context, ip, raw string) (identity, ownerIdentity string, failedAuth bool) {
 	identity = "ip:" + ip
 	ownerIdentity = identity
@@ -858,6 +897,20 @@ func (d *deps) rateLimitIdentities(ctx context.Context, ip, raw string) (identit
 		identity = "token:" + security.HashToken(raw)
 		return identity, identity, false
 	}
+	tokenHash := security.HashToken(raw)
+	cacheKey := ownerTokenLookupCacheKey(tokenHash)
+	if d.tokenCache != nil {
+		if cached, ok := d.tokenCache.Get(ctx, cacheKey); ok {
+			if value, valid := cached.(map[string]any); valid {
+				ownerID, ownerOK := value["owner_id"].(string)
+				expiresAt, expiryOK := value["expires_at"].(float64)
+				if ownerOK && ownerID != "" && expiryOK && (expiresAt == 0 || float64(time.Now().Unix()) < expiresAt) {
+					return "token:" + tokenHash, "owner:" + ownerID, false
+				}
+				d.tokenCache.Delete(ctx, cacheKey)
+			}
+		}
+	}
 	if d.sqlDB == nil {
 		return identity, ownerIdentity, true
 	}
@@ -865,8 +918,21 @@ func (d *deps) rateLimitIdentities(ctx context.Context, ip, raw string) (identit
 	if err != nil {
 		return identity, ownerIdentity, true
 	}
-	identity = "token:" + security.HashToken(raw)
+	identity = "token:" + tokenHash
 	ownerIdentity = "owner:" + token.OwnerID
+	if d.tokenCache != nil {
+		var expiresAt int64
+		ttl := cache.TTLTokenOwnerLookup
+		if token.ExpiresAt != nil {
+			expiresAt = token.ExpiresAt.Unix()
+			if remaining := time.Until(*token.ExpiresAt); remaining < ttl {
+				ttl = remaining
+			}
+		}
+		if ttl > 0 {
+			d.tokenCache.Set(ctx, cacheKey, map[string]any{"owner_id": token.OwnerID, "expires_at": float64(expiresAt)}, ttl)
+		}
+	}
 	return identity, ownerIdentity, false
 }
 

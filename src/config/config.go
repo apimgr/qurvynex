@@ -9,9 +9,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -411,23 +413,84 @@ type GeoIPDatabases struct {
 	City    bool `yaml:"city"`
 }
 
-// Scheduler holds `server.scheduler`, per AI.md PART 18 "Task
+// Scheduler holds `scheduler`, per AI.md PART 18 "Task
 // Configuration". The scheduler itself is always running — there is no
 // top-level enable/disable, only per-task overrides.
 type Scheduler struct {
 	Timezone      string                       `yaml:"timezone"`
 	CatchUpWindow string                       `yaml:"catch_up_window"`
-	Tasks         map[string]SchedulerTaskYAML `yaml:"tasks"`
+	Tasks         map[string]SchedulerTaskYAML `yaml:"-"`
 }
 
-// SchedulerTaskYAML is one entry under `server.scheduler.tasks`.
+// SchedulerTaskYAML is one entry under `scheduler.{id}`.
 type SchedulerTaskYAML struct {
 	Schedule    string `yaml:"schedule"`
 	Enabled     bool   `yaml:"enabled"`
 	RetryOnFail bool   `yaml:"retry_on_fail"`
 	RetryDelay  string `yaml:"retry_delay"`
 	Timeout     string `yaml:"timeout"`
-	Retention   int    `yaml:"retention,omitempty"`
+}
+
+// UnmarshalYAML reads scheduler task IDs directly beside the scheduler-wide
+// settings, matching AI.md PART 5 and PART 18.
+func (s *Scheduler) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind != yaml.MappingNode {
+		return fmt.Errorf("scheduler must be a mapping")
+	}
+	if s.Tasks == nil {
+		s.Tasks = make(map[string]SchedulerTaskYAML)
+	}
+	for index := 0; index+1 < len(node.Content); index += 2 {
+		key, value := node.Content[index].Value, node.Content[index+1]
+		switch key {
+		case "timezone":
+			if err := value.Decode(&s.Timezone); err != nil {
+				return fmt.Errorf("scheduler.timezone: %w", err)
+			}
+		case "catch_up_window":
+			if err := value.Decode(&s.CatchUpWindow); err != nil {
+				return fmt.Errorf("scheduler.catch_up_window: %w", err)
+			}
+		default:
+			if _, ok := Default("").Server.Scheduler.Tasks[key]; !ok {
+				continue
+			}
+			var task SchedulerTaskYAML
+			if err := value.Decode(&task); err != nil {
+				return fmt.Errorf("scheduler.%s: %w", key, err)
+			}
+			s.Tasks[key] = task
+		}
+	}
+	return nil
+}
+
+// MarshalYAML writes the direct task paths used by the configuration schema.
+func (s Scheduler) MarshalYAML() (any, error) {
+	values := make(map[string]any, len(s.Tasks)+2)
+	if s.Timezone != "" {
+		values["timezone"] = s.Timezone
+	}
+	if s.CatchUpWindow != "" {
+		values["catch_up_window"] = s.CatchUpWindow
+	}
+	for id, task := range s.Tasks {
+		fields := map[string]any{
+			"schedule": task.Schedule,
+			"enabled":  task.Enabled,
+		}
+		if task.RetryOnFail {
+			fields["retry_on_fail"] = true
+		}
+		if task.RetryDelay != "" {
+			fields["retry_delay"] = task.RetryDelay
+		}
+		if task.Timeout != "" {
+			fields["timeout"] = task.Timeout
+		}
+		values[id] = fields
+	}
+	return values, nil
 }
 
 // CORS holds `web.cors`, per AI.md PART 16 "CORS" -> "Configuration".
@@ -758,17 +821,12 @@ type PrivacyConsent struct {
 	Message               string                `yaml:"message"`
 	MessageIfSold         string                `yaml:"message_if_sold"`
 	ShowUntilAcknowledged bool                  `yaml:"show_until_acknowledged"`
-	Policy                PrivacyConsentPolicy  `yaml:"policy"`
+	PolicyText            string                `yaml:"policy_text"`
+	PolicyURL             string                `yaml:"policy_url"`
+	PolicyVersion         string                `yaml:"policy_version"`
 	Buttons               PrivacyConsentButtons `yaml:"buttons"`
 	ShowPreferences       bool                  `yaml:"show_preferences"`
 	PreferencesText       string                `yaml:"preferences_text"`
-}
-
-// PrivacyConsentPolicy holds the consent banner's policy link.
-type PrivacyConsentPolicy struct {
-	URL     string `yaml:"url"`
-	Text    string `yaml:"text"`
-	Version string `yaml:"version"`
 }
 
 // PrivacyConsentButtons holds the consent banner's button labels.
@@ -1251,7 +1309,8 @@ func Default(dbPath string) *Config {
 				Timezone:      "America/New_York",
 				CatchUpWindow: "1h",
 				Tasks: map[string]SchedulerTaskYAML{
-					"health_refresh":    {Schedule: "@every 30s", Enabled: true},
+					"ip_block_cleanup":  {Schedule: "* * * * *", Enabled: true},
+					"health_probe":      {Schedule: "@every 30s", Enabled: true},
 					"ssl_renewal":       {Schedule: "0 3 * * *", Enabled: true},
 					"geoip_update":      {Schedule: "0 3 * * 0", Enabled: true},
 					"public_ip_refresh": {Schedule: "@every 12h", Enabled: true},
@@ -1323,11 +1382,9 @@ func Default(dbPath string) *Config {
 					ShowUntilAcknowledged: true,
 					Message:               "In accordance with the EU GDPR law this message is being displayed. We use cookies for essential site functionality and, with your consent, for preferences and analytics. Your data is stored on our servers and is never sold.",
 					MessageIfSold:         "In accordance with the EU GDPR law this message is being displayed. We use cookies for essential site functionality and, with your consent, for preferences and analytics. Your data may be shared with or sold to third parties as described in our Privacy Policy.",
-					Policy: PrivacyConsentPolicy{
-						URL:     "/server/privacy",
-						Text:    "Privacy Policy",
-						Version: "1",
-					},
+					PolicyURL:             "/server/privacy",
+					PolicyText:            "Privacy Policy",
+					PolicyVersion:         "1",
 					Buttons: PrivacyConsentButtons{
 						Decline: "Decline",
 						Accept:  "Accept",
@@ -1635,16 +1692,22 @@ func readMergedConfigWithLocations(path string) ([]byte, map[string]SettingLocat
 		data = []byte("{}\n")
 	}
 	data, locations := validateConfigLayer([]byte("{}\n"), data, path)
+	data = migrateConfigLayerInMemory(data)
+	warnUnknownConfigLayer(data, path)
 	configDir := filepath.Dir(path)
 	dropDir := filepath.Join(configDir, "server.d")
 	if _, err := os.Stat(dropDir); os.IsNotExist(err) {
 		legacyDir := filepath.Join(configDir, "yaml.d")
 		if _, legacyErr := os.Stat(legacyDir); legacyErr == nil {
 			dropDir = legacyDir
-			log.Printf("config: using legacy yaml.d as server.d because the configuration directory is read-only: %s", legacyDir)
+			if !legacyAreaMigrationWriteFailed.Load() {
+				log.Printf("config: using legacy yaml.d as server.d because the configuration directory is read-only: %s", legacyDir)
+			}
 		}
 	} else if _, legacyErr := os.Stat(filepath.Join(configDir, "yaml.d")); legacyErr == nil {
-		log.Printf("config: ignoring legacy yaml.d because server.d exists: %s", configDir)
+		if !legacyAreaMigrationWriteFailed.Load() {
+			log.Printf("config: ignoring legacy yaml.d because server.d exists: %s", configDir)
+		}
 	}
 	entries, err := os.ReadDir(dropDir)
 	if err != nil && !os.IsNotExist(err) {
@@ -1689,6 +1752,8 @@ func readMergedConfigWithLocations(path string) ([]byte, map[string]SettingLocat
 			continue
 		}
 		part, partLocations := validateConfigLayer(merged, part, candidate)
+		part = migrateConfigLayerInMemory(part)
+		warnUnknownConfigLayer(part, candidate)
 		merged, err = mergeYAML(merged, part)
 		if err != nil {
 			log.Printf("config: ignoring unmergeable drop-in %s: %v", candidate, err)
@@ -1696,7 +1761,134 @@ func readMergedConfigWithLocations(path string) ([]byte, map[string]SettingLocat
 		}
 		mergeSettingLocations(locations, partLocations)
 	}
+	if legacyAreaMigrationWriteFailed.Load() && legacyAreaFallbackWarningLogged.CompareAndSwap(false, true) {
+		log.Printf("config: legacy settings could not be rewritten; canonical values are being used in memory for this start")
+	}
 	return merged, locations, nil
+}
+
+var unknownConfigWarnings sync.Map
+
+func warnUnknownConfigLayer(data []byte, file string) {
+	document, err := parseConfigDocument(data)
+	if err != nil {
+		return
+	}
+	root := cloneYAMLNode(document.Content[0])
+	moveCanonicalSectionsToServer(root)
+	var inspect func(reflect.Type, *yaml.Node, string)
+	inspect = func(kind reflect.Type, node *yaml.Node, prefix string) {
+		for kind.Kind() == reflect.Pointer {
+			kind = kind.Elem()
+		}
+		switch kind.Kind() {
+		case reflect.Struct:
+			if node.Kind != yaml.MappingNode {
+				return
+			}
+			if kind == reflect.TypeOf(Scheduler{}) {
+				pathPrefix := prefix
+				if pathPrefix == "server.scheduler" {
+					pathPrefix = "scheduler"
+				}
+				for index := 0; index+1 < len(node.Content); index += 2 {
+					key, value := node.Content[index].Value, node.Content[index+1]
+					fullPath := key
+					if pathPrefix != "" {
+						fullPath = pathPrefix + "." + key
+					}
+					switch key {
+					case "timezone", "catch_up_window":
+						inspect(reflect.TypeOf(""), value, fullPath)
+					default:
+						if _, known := Default("").Server.Scheduler.Tasks[key]; !known {
+							warnUnknownConfigKey(fullPath, file)
+							continue
+						}
+						inspect(reflect.TypeOf(SchedulerTaskYAML{}), value, fullPath)
+					}
+				}
+				return
+			}
+			if implementsConfigYAMLDecoder(kind) {
+				return
+			}
+			fields := make(map[string]reflect.Type, kind.NumField())
+			for index := 0; index < kind.NumField(); index++ {
+				field := kind.Field(index)
+				if field.PkgPath != "" {
+					continue
+				}
+				tag := strings.Split(field.Tag.Get("yaml"), ",")[0]
+				if tag == "-" {
+					continue
+				}
+				if tag == "" {
+					tag = strings.ToLower(field.Name)
+				}
+				fields[tag] = field.Type
+			}
+			for index := 0; index+1 < len(node.Content); index += 2 {
+				key, value := node.Content[index].Value, node.Content[index+1]
+				fieldType, ok := fields[key]
+				fullPath := key
+				if prefix != "" {
+					fullPath = prefix + "." + key
+				}
+				if !ok {
+					warnUnknownConfigKey(fullPath, file)
+					continue
+				}
+				inspect(fieldType, value, fullPath)
+			}
+		case reflect.Map:
+			for index := 0; index+1 < len(node.Content); index += 2 {
+				key := node.Content[index].Value
+				fullPath := key
+				if prefix != "" {
+					fullPath = prefix + "." + key
+				}
+				inspect(kind.Elem(), node.Content[index+1], fullPath)
+			}
+		case reflect.Slice, reflect.Array:
+			if node.Kind != yaml.SequenceNode {
+				return
+			}
+			for index, value := range node.Content {
+				inspect(kind.Elem(), value, prefix+"["+strconv.Itoa(index)+"]")
+			}
+		}
+	}
+	inspect(reflect.TypeOf(configAlias{}), root, "")
+}
+
+type configYAMLDecoder interface {
+	UnmarshalYAML(*yaml.Node) error
+}
+
+var configYAMLDecoderType = reflect.TypeOf((*configYAMLDecoder)(nil)).Elem()
+
+func implementsConfigYAMLDecoder(kind reflect.Type) bool {
+	return reflect.PointerTo(kind).Implements(configYAMLDecoderType) || kind.Implements(configYAMLDecoderType)
+}
+
+func warnUnknownConfigKey(key, file string) {
+	if _, loaded := unknownConfigWarnings.LoadOrStore(key, struct{}{}); loaded {
+		return
+	}
+	log.Printf("config: ignoring unknown setting %s in %s", key, filepath.Base(file))
+}
+
+func migrateConfigLayerInMemory(data []byte) []byte {
+	document, err := parseConfigDocument(data)
+	if err != nil || !migrateLegacyConfig(document.Content[0]) {
+		return data
+	}
+	canonical, err := encodeYAML(document)
+	if err != nil {
+		return data
+	}
+	return canonical
 }
 
 func parseConfigDocument(data []byte) (*yaml.Node, error) {
@@ -1983,21 +2175,14 @@ func PeekServerBaseURL(path string) string {
 	return strings.TrimSpace(probe.Server.BaseURL)
 }
 
-// PeekServerTLSEnabled reads only the TLS listener toggle without loading
-// secrets or applying migrations.
+// PeekServerTLSEnabled loads the merged configuration to read the TLS listener
+// toggle, which the startup-only listener peek is not allowed to inspect.
 func PeekServerTLSEnabled(path string) bool {
-	data, _, err := readMergedConfigWithLocations(path)
+	cfg, err := Load(path, "")
 	if err != nil {
 		return false
 	}
-	var probe struct {
-		Server struct {
-			TLS struct {
-				Enabled bool `yaml:"enabled"`
-			} `yaml:"ssl"`
-		} `yaml:"server"`
-	}
-	return yaml.Unmarshal(data, &probe) == nil && probe.Server.TLS.Enabled
+	return cfg.Server.TLS.Enabled
 }
 
 // PeekServerStartupSettings reads only the startup-only listener and
@@ -2254,6 +2439,16 @@ func Save(path string, cfg *Config) (resultErr error) {
 // SaveSecrets atomically writes the server-generated credentials to the
 // private secrets.yml file beside server.yml.
 func SaveSecrets(configPath string, cfg *Config) error {
+	return saveSecretsFile(configPath, filepath.Join(filepath.Dir(configPath), "secrets.yml"), cfg)
+}
+
+// StageSecrets atomically writes the candidate credentials to secrets.yml.new
+// while leaving secrets.yml active until the caller commits its database row.
+func StageSecrets(configPath string, cfg *Config) error {
+	return saveSecretsFile(configPath, filepath.Join(filepath.Dir(configPath), "secrets.yml.new"), cfg)
+}
+
+func saveSecretsFile(configPath, targetPath string, cfg *Config) error {
 	if cfg.secretsUnreadable {
 		return nil
 	}
@@ -2523,7 +2718,42 @@ func SaveSecrets(configPath string, cfg *Config) error {
 	if err != nil {
 		return fmt.Errorf("config: encode canonical secrets: %w", err)
 	}
-	return writeAtomic(filepath.Join(dir, "secrets.yml"), secretData, 0o600)
+	return writeAtomic(targetPath, secretData, 0o600)
+}
+
+// StagedEncryptionKey returns the encryption key from secrets.yml.new, if a
+// staged rotation exists. It never reads or modifies the active secrets file.
+func StagedEncryptionKey(configPath string) (string, bool, error) {
+	path := filepath.Join(filepath.Dir(configPath), "secrets.yml.new")
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("config: read staged secrets: %w", err)
+	}
+	document, err := parseConfigDocument(data)
+	if err != nil {
+		return "", false, fmt.Errorf("config: parse staged secrets: %w", err)
+	}
+	moveCanonicalSectionsToServer(document.Content[0])
+	var staged configAlias
+	if err := document.Content[0].Decode(&staged); err != nil {
+		return "", false, fmt.Errorf("config: decode staged secrets: %w", err)
+	}
+	if staged.Server.Security.EncryptionKey == "" {
+		return "", false, errors.New("config: staged secrets lack server.security.encryption_key")
+	}
+	return staged.Server.Security.EncryptionKey, true, nil
+}
+
+// ActivateStagedSecrets atomically promotes secrets.yml.new to secrets.yml.
+func ActivateStagedSecrets(configPath string) error {
+	dir := filepath.Dir(configPath)
+	if err := os.Rename(filepath.Join(dir, "secrets.yml.new"), filepath.Join(dir, "secrets.yml")); err != nil {
+		return fmt.Errorf("config: activate staged secrets: %w", err)
+	}
+	return nil
 }
 
 func removeRemovedWebhookSecrets(root *yaml.Node, cfg *Config) {

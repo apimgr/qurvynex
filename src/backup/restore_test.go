@@ -3,6 +3,7 @@ package backup
 import (
 	"database/sql"
 	"encoding/base64"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -29,6 +30,69 @@ func TestAuthorizeMatrix(t *testing.T) {
 		if got := Authorize(c.env); got != c.want {
 			t.Errorf("%s: Authorize = %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+func TestApplyRestoreFilesRollsBackEarlierWritesOnFailure(t *testing.T) {
+	root := t.TempDir()
+	stage := filepath.Join(root, "stage")
+	if err := os.Mkdir(stage, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	live := filepath.Join(root, "config.yml")
+	if err := os.WriteFile(live, []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(stage, "config.yml")
+	if err := os.WriteFile(source, []byte("restored"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	blocked := filepath.Join(root, "not-a-directory")
+	if err := os.WriteFile(blocked, []byte("block"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := applyRestoreFiles(stage, []restoreFileOperation{
+		{name: "config.yml", source: source, dest: live},
+		{name: "nested/file", source: source, dest: filepath.Join(blocked, "file")},
+	}, nil)
+	if err == nil {
+		t.Fatal("applyRestoreFiles succeeded despite an invalid destination")
+	}
+	got, readErr := os.ReadFile(live)
+	if readErr != nil {
+		t.Fatalf("read restored config after rollback: %v", readErr)
+	}
+	if string(got) != "original" {
+		t.Fatalf("config after rollback = %q, want original", got)
+	}
+}
+
+func TestApplyRestoreFilesRollsBackWhenRemoteFinalizationFails(t *testing.T) {
+	root := t.TempDir()
+	stage := filepath.Join(root, "stage")
+	if err := os.Mkdir(stage, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	live := filepath.Join(root, "config.yml")
+	if err := os.WriteFile(live, []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(stage, "config.yml")
+	if err := os.WriteFile(source, []byte("restored"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := applyRestoreFiles(stage, []restoreFileOperation{{name: "config.yml", source: source, dest: live}}, func() error {
+		return errors.New("remote database restore failed")
+	})
+	if err == nil {
+		t.Fatal("applyRestoreFiles succeeded despite remote finalization failure")
+	}
+	got, readErr := os.ReadFile(live)
+	if readErr != nil {
+		t.Fatalf("read config after finalization rollback: %v", readErr)
+	}
+	if string(got) != "original" {
+		t.Fatalf("config after finalization rollback = %q, want original", got)
 	}
 }
 

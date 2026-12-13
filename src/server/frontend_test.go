@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -43,6 +44,26 @@ func testFrontendDeps(t *testing.T) (*frontendDeps, *linkDeps) {
 	}
 	fd.setContactAntispam(cfg.Server.Pages.Contact.Antispam)
 	return fd, ld
+}
+
+func TestAPIContactFailureUsesCanonicalErrorEnvelope(t *testing.T) {
+	fd, _ := testFrontendDeps(t)
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/server/contact", nil)
+	fd.writeAPIContactFailure(recorder, request, http.StatusBadRequest, "invalid form", false)
+
+	var payload map[string]any
+	if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode contact failure: %v", err)
+	}
+	if recorder.Code != http.StatusBadRequest || payload["ok"] != false || payload["error"] != "VALIDATION_FAILED" || payload["message"] != "invalid form" {
+		t.Fatalf("contact failure = status %d, payload %#v", recorder.Code, payload)
+	}
+	for key := range payload {
+		if key != "ok" && key != "error" && key != "message" && key != "details" {
+			t.Errorf("noncanonical top-level error field %q", key)
+		}
+	}
 }
 
 func TestStoreSecurityReportUsesProjectPGPKeyWhenConfigured(t *testing.T) {
@@ -341,8 +362,8 @@ func TestHomeHandler_POSTReservedSlug(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), "already in use") {
 		t.Errorf("reserved-slug response exposed a different error message: %s", rec.Body.String())
 	}
-	if got := testOwnerCount(t, ld.sqlDB); got != 0 {
-		t.Errorf("owner count after reserved slug = %d, want 0", got)
+	if got := testOwnerCount(t, ld.sqlDB); got != 1 {
+		t.Errorf("owner count after reserved slug = %d, want only the reserved system owner", got)
 	}
 }
 
@@ -432,6 +453,24 @@ func TestPrivacyHandler(t *testing.T) {
 	for _, required := range []string{"Pages visited and features used", "API token identifiers (hashed", "Connections are encrypted with HTTPS/TLS", "Your data is used solely to", "Last updated:"} {
 		if !strings.Contains(rec.Body.String(), required) {
 			t.Errorf("privacy page missing %q", required)
+		}
+	}
+}
+
+func TestPreferencesPageShowsHonoredPrivacySignals(t *testing.T) {
+	fd, _ := testFrontendDeps(t)
+	fd.cfg.Web.Headers.HonorDNT = true
+	req := htmlRequest(http.MethodGet, "/server/preferences", nil)
+	req.Header.Set("Sec-GPC", "1")
+	req.Header.Set("DNT", "1")
+	rec := httptest.NewRecorder()
+	fd.preferencesHandler(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	for _, notice := range []string{"Global Privacy Control was received", "Do Not Track was received and honored"} {
+		if !strings.Contains(rec.Body.String(), notice) {
+			t.Errorf("preferences page missing privacy signal notice %q", notice)
 		}
 	}
 }
@@ -705,7 +744,7 @@ func TestConsentHandler_Accept(t *testing.T) {
 		t.Fatal(err)
 	}
 	fd.audit = audit
-	fd.cfg.Server.Privacy.Consent.Policy.Version = "2.1"
+	fd.cfg.Server.Privacy.Consent.PolicyVersion = "2.1"
 	form := url.Values{"choice": {"accept"}}
 	rec := httptest.NewRecorder()
 	request := htmlRequest(http.MethodPost, "/server/consent", form)
@@ -718,7 +757,7 @@ func TestConsentHandler_Accept(t *testing.T) {
 	for _, c := range rec.Result().Cookies() {
 		if c.Name == consentCookieName {
 			found = true
-			decoded, err := url.QueryUnescape(c.Value)
+			decoded, err := url.PathUnescape(c.Value)
 			if err != nil {
 				t.Fatalf("cookie value not valid base64: %v", err)
 			}
@@ -757,11 +796,37 @@ func TestConsentHandler_Accept(t *testing.T) {
 	}
 }
 
+func TestConsentHandlerGPCOverridesAcceptance(t *testing.T) {
+	fd, _ := testFrontendDeps(t)
+	request := htmlRequest(http.MethodPost, "/server/consent", url.Values{"choice": {"accept"}})
+	request = request.WithContext(context.WithValue(request.Context(), ctxKeyGPCOptOut, true))
+	rec := httptest.NewRecorder()
+	fd.consentHandler(rec, request)
+	for _, cookie := range rec.Result().Cookies() {
+		if cookie.Name != consentCookieName {
+			continue
+		}
+		decoded, err := url.PathUnescape(cookie.Value)
+		if err != nil {
+			t.Fatalf("consent cookie decode error: %v", err)
+		}
+		var choice consentChoice
+		if err := json.Unmarshal([]byte(decoded), &choice); err != nil {
+			t.Fatalf("consent cookie JSON error: %v", err)
+		}
+		if choice.Preferences || choice.Analytics {
+			t.Fatalf("GPC consent choice = %+v, want non-essential categories disabled", choice)
+		}
+		return
+	}
+	t.Fatal("consent cookie was not written")
+}
+
 func TestCookieConsentHidesPreferencesLinkWhenDisabled(t *testing.T) {
 	fd, _ := testFrontendDeps(t)
 	fd.cfg.Server.Privacy.Consent.ShowPreferences = false
-	fd.cfg.Server.Privacy.Consent.Policy.URL = "https://policy.example.test/privacy"
-	fd.cfg.Server.Privacy.Consent.Policy.Text = "Privacy Policy"
+	fd.cfg.Server.Privacy.Consent.PolicyURL = "https://policy.example.test/privacy"
+	fd.cfg.Server.Privacy.Consent.PolicyText = "Privacy Policy"
 	fd.cfg.Server.Privacy.Cookies.Preferences.Enabled = false
 	fd.cfg.Server.Privacy.Cookies.Analytics.Enabled = false
 	rec := httptest.NewRecorder()
@@ -798,7 +863,7 @@ func TestConsentHandlerIgnoresDisabledCategories(t *testing.T) {
 		if cookie.Name != consentCookieName {
 			continue
 		}
-		data, err := url.QueryUnescape(cookie.Value)
+		data, err := url.PathUnescape(cookie.Value)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -894,8 +959,28 @@ func TestHealthzHTMLHandler_RendersHTMLForBrowsers(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), "Server Health") {
 		t.Errorf("expected HTML health page, got: %s", rec.Body.String())
 	}
+	previous := -1
+	for _, heading := range []string{"Version</h2>", "Runtime</h2>", "Features</h2>", "Component Status</h2>", "Server Statistics</h2>"} {
+		index := strings.Index(rec.Body.String(), heading)
+		if index <= previous {
+			t.Errorf("health section %q missing or out of order in rendered page", heading)
+		}
+		previous = index
+	}
 	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
 		t.Errorf("Content-Type = %q, want text/html", ct)
+	}
+}
+
+func TestFrontendWriteJSONUsesCanonicalIndentation(t *testing.T) {
+	rec := httptest.NewRecorder()
+	writeJSON(rec, http.StatusOK, map[string]any{"ok": true, "data": map[string]string{"name": "Shortner"}})
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "\n  \"data\": {") || !strings.Contains(rec.Body.String(), "\n  \"ok\": true") || !strings.HasSuffix(rec.Body.String(), "\n") || strings.HasSuffix(rec.Body.String(), "\n\n") {
+		t.Errorf("JSON body is not indented with one trailing newline: %q", rec.Body.String())
 	}
 }
 
@@ -975,6 +1060,46 @@ func TestListHTMLHandler_RendersHTMLForBrowsers(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), "example.com") {
 		t.Errorf("expected list page to include created link, got: %s", rec.Body.String())
+	}
+}
+
+func TestListHTMLHandlerSearchExpirySortAndPaginationWorkWithoutJavaScript(t *testing.T) {
+	fd, ld := testFrontendDeps(t)
+	for i := 0; i < 26; i++ {
+		destination := fmt.Sprintf("https://example.com/alpha-%02d", i)
+		if _, err := db.CreateLinkAutoCode(context.Background(), ld.sqlDB, destination, nil); err != nil {
+			t.Fatalf("CreateLinkAutoCode: %v", err)
+		}
+	}
+	req := htmlRequest(http.MethodGet, "/list?q=alpha-&expiry=never&sort=oldest&limit=25", nil)
+	rec := httptest.NewRecorder()
+	fd.listHTMLHandler(ld)(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body: %s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`<form class="search-form" role="search" method="get"`,
+		`id="list-q" name="q" type="search" enterkeyhint="search" value="alpha-"`,
+		`<option value="never" selected>`,
+		`<option value="oldest" selected>`,
+		`<option value="25" selected>`,
+		"/list?expiry=never&amp;limit=25&amp;page=2&amp;q=alpha-&amp;sort=oldest",
+		"https://example.com/alpha-00",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("filtered list response missing %q", want)
+		}
+	}
+	if strings.Contains(body, "https://example.com/alpha-25") {
+		t.Error("first page exceeded the selected page size")
+	}
+
+	emptyReq := htmlRequest(http.MethodGet, "/list?q=missing", nil)
+	emptyRec := httptest.NewRecorder()
+	fd.listHTMLHandler(ld)(emptyRec, emptyReq)
+	if !strings.Contains(emptyRec.Body.String(), `No links found for “missing”.`) || !strings.Contains(emptyRec.Body.String(), `href="/list"`) {
+		t.Errorf("empty search state does not repeat the query and provide reset: %s", emptyRec.Body.String())
 	}
 }
 

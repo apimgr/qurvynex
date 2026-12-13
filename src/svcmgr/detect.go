@@ -1,13 +1,15 @@
 // Init-system detection. See AI.md PART 23 "Service Installation Logic"
 // step 1 and PART 24's per-manager "Installation path" / "Detection"
-// notes — most importantly the SysVinit rule, which only applies when
-// openrc-run and systemctl are both absent.
+// notes. Detection follows the running host init, not installed tools.
 package svcmgr
 
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
+	"strconv"
+	"strings"
 )
 
 // InitSystem identifies a detected platform service manager.
@@ -19,6 +21,7 @@ const (
 	OpenRC         InitSystem = "openrc"
 	SysVinit       InitSystem = "sysvinit"
 	Runit          InitSystem = "runit"
+	S6             InitSystem = "s6"
 	RCd            InitSystem = "rcd"
 	Launchd        InitSystem = "launchd"
 	WindowsService InitSystem = "windows"
@@ -28,9 +31,10 @@ const (
 // probe abstracts the PATH and filesystem lookups the detection rules
 // depend on, so those rules are testable without a live init system.
 type probe struct {
-	goos     string
-	lookPath func(string) (string, error)
-	exists   func(string) bool
+	goos           string
+	lookPath       func(string) (string, error)
+	exists         func(string) bool
+	processRunning func(string) bool
 }
 
 // hostProbe probes the real machine.
@@ -38,6 +42,9 @@ func hostProbe() probe {
 	return probe{
 		goos:     runtime.GOOS,
 		lookPath: exec.LookPath,
+		processRunning: func(name string) bool {
+			return s6ScanProcess(name) != "" || exec.Command("pgrep", "-x", name).Run() == nil
+		},
 		exists: func(path string) bool {
 			_, err := os.Stat(path)
 			return err == nil
@@ -64,10 +71,7 @@ func DetectName() string {
 	return string(Detect())
 }
 
-// detect implements PART 23 step 1's platform split and, for Linux, the
-// systemd → OpenRC → runit → SysVinit precedence. SysVinit is last
-// because PART 24 only permits it when openrc-run and systemctl are both
-// absent and /etc/init.d exists with a working update-rc.d or chkconfig.
+// detect implements PART 23's host-init detection order.
 func (p probe) detect() InitSystem {
 	switch p.goos {
 	case "darwin":
@@ -78,23 +82,58 @@ func (p probe) detect() InitSystem {
 		return RCd
 	}
 
-	hasSystemctl := p.has("systemctl")
-	hasOpenRCRun := p.exists("/sbin/openrc-run") || p.exists("/usr/sbin/openrc-run") || p.has("openrc-run")
-
-	if hasSystemctl || p.exists("/run/systemd/system") {
+	if p.exists("/run/systemd/system") {
 		return Systemd
 	}
-	if hasOpenRCRun || p.has("rc-service") {
+	if p.exists("/sbin/openrc-run") && p.exists("/run/openrc") {
 		return OpenRC
 	}
-	if p.exists("/etc/runit") || p.exists("/etc/sv") || p.has("runsvdir") {
+	if p.exists("/etc/runit") || p.has("sv") {
 		return Runit
 	}
-	// PART 24 SysVinit detection, verbatim: openrc-run absent, systemctl
-	// absent, /etc/init.d present, and update-rc.d or chkconfig working.
-	if !hasOpenRCRun && !hasSystemctl && p.exists("/etc/init.d") &&
+	if p.has("s6-svc") && p.processRunning != nil && p.processRunning("s6-svscan") {
+		return S6
+	}
+	if p.exists("/etc/init.d") &&
 		(p.has("update-rc.d") || p.has("chkconfig")) {
 		return SysVinit
 	}
 	return UnknownInit
+}
+
+func s6ScanProcess(name string) string {
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return ""
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		if _, err := strconv.Atoi(entry.Name()); err != nil {
+			continue
+		}
+		cmdline, err := os.ReadFile(filepath.Join("/proc", entry.Name(), "cmdline"))
+		if err != nil {
+			continue
+		}
+		args := strings.Split(strings.TrimRight(string(cmdline), "\x00"), "\x00")
+		if len(args) == 0 || filepath.Base(args[0]) != name {
+			continue
+		}
+		for _, arg := range args[1:] {
+			if filepath.IsAbs(arg) {
+				return arg
+			}
+		}
+		return "/run/service"
+	}
+	return ""
+}
+
+func s6Scandir() string {
+	if path := s6ScanProcess("s6-svscan"); path != "" {
+		return path
+	}
+	return "/run/service"
 }

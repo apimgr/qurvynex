@@ -68,6 +68,7 @@ func TestSystemdUnit(t *testing.T) {
 		"ReadWritePaths=-/var/lib/apimgr/shortner/backups",
 		"ReadWritePaths=-/var/run/apimgr/shortner",
 		"ReadWritePaths=-/mnt/Backups/apimgr/shortner",
+		"ReadWritePaths=-/usr/local/bin",
 		"[Install]",
 		"WantedBy=multi-user.target",
 	})
@@ -107,6 +108,8 @@ func TestOpenRCScript(t *testing.T) {
 		"after firewall",
 		"use dns logger",
 		"start_pre() {",
+		"checkpath -d -m 0755 /var/run/apimgr",
+		"checkpath -d -m 0755 /var/log/apimgr",
 		"checkpath -d -m 0755 -o shortner:shortner /var/run/apimgr/shortner",
 	})
 	if strings.Contains(out, "command_user=") {
@@ -126,12 +129,16 @@ func TestSysVinitScript(t *testing.T) {
 		"NAME=shortner",
 		"DAEMON=/usr/local/bin/shortner",
 		"DAEMON_USER=shortner",
-		"PIDFILE=/var/run/apimgr/shortner/shortner.pid",
+		"PIDFILE=/var/run/apimgr-shortner.pid",
 		"LOGFILE=/var/log/apimgr/shortner/server.log",
 		"start-stop-daemon --start",
 		"start-stop-daemon --stop",
+		"--pidfile $PIDFILE --exec $DAEMON",
 		"Usage: $0 {start|stop|restart|status}",
 	})
+	if strings.Contains(out, "--chuid") || strings.Contains(out, "dirname $PIDFILE") {
+		t.Fatalf("SysVinit script must run the binary elevated and keep the supervisor PID path shared:\n%s", out)
+	}
 }
 
 func TestRunitScripts(t *testing.T) {
@@ -144,6 +151,12 @@ func TestRunitScripts(t *testing.T) {
 		"#!/bin/sh",
 		"exec svlogd -tt /var/log/apimgr/shortner",
 	})
+}
+
+func TestS6Scripts(t *testing.T) {
+	p := templateParams()
+	mustContain(t, "s6 run", s6RunScript(p), []string{"#!/bin/sh", "exec /usr/local/bin/shortner 2>&1"})
+	mustContain(t, "s6 log/run", s6LogRunScript(p), []string{"#!/bin/sh", "exec s6-log n10 s1000000 /var/log/apimgr/shortner"})
 }
 
 func TestRCdScript(t *testing.T) {

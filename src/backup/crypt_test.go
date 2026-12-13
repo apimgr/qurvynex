@@ -2,6 +2,7 @@ package backup
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"strings"
 	"testing"
@@ -77,6 +78,30 @@ func TestParseEncryptionHeaderRejectsOversizedBaseName(t *testing.T) {
 	sealed[baseLengthOffset+1] = 0x00
 	if _, err := ParseEncryptionHeader(sealed); !errors.Is(err, ErrNotEncrypted) {
 		t.Fatalf("ParseEncryptionHeader = %v, want ErrNotEncrypted", err)
+	}
+}
+
+func TestParseEncryptionHeaderRejectsArgonParametersOutsideSpecBounds(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		offset int
+		value  uint32
+	}{
+		{name: "memory below minimum", offset: len(encMagic) + 16, value: minArgonMemory - 1},
+		{name: "memory above maximum", offset: len(encMagic) + 16, value: maxArgonMemory + 1},
+		{name: "iterations above maximum", offset: len(encMagic) + 20, value: maxArgonTime + 1},
+		{name: "parallelism above maximum", offset: len(encMagic) + 24, value: maxArgonThreads + 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sealed, err := Encrypt([]byte("payload"), "pw")
+			if err != nil {
+				t.Fatalf("Encrypt: %v", err)
+			}
+			binary.BigEndian.PutUint32(sealed[tc.offset:tc.offset+4], tc.value)
+			if _, err := ParseEncryptionHeader(sealed); !errors.Is(err, ErrNotEncrypted) {
+				t.Fatalf("ParseEncryptionHeader() error = %v, want ErrNotEncrypted", err)
+			}
+		})
 	}
 }
 

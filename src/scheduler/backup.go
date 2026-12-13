@@ -18,13 +18,13 @@ import (
 // the backup directory resolved and cached at startup step 7 — PART 21
 // "Backup Cleanup Logic" requires it never be re-resolved at run time.
 type BackupDeps struct {
-	Dir        string
-	Prefix     string
-	ConfigFile string
-	DBPath     string
-	ConfigDir  string
-	DataDir    string
-	AppVersion string
+	Dir          string
+	Prefix       string
+	ConfigFile   string
+	DBPath       string
+	ConfigDir    string
+	DataDir      string
+	AppVersion   string
 	SourceDriver string
 	Database     db.Handle
 	Logger       *applog.Logger
@@ -83,20 +83,20 @@ func (b BackupDeps) Policy(status backup.DiskStatus) backup.Policy {
 // kind.
 func (b BackupDeps) options(kind backup.Kind) backup.Options {
 	opts := backup.Options{
-		Dir:        b.Dir,
-		Prefix:     b.Prefix,
-		Kind:       kind,
-		ConfigFile: b.ConfigFile,
-		DBPath:     b.DBPath,
-		ConfigDir:  b.ConfigDir,
-		DataDir:    b.DataDir,
-		Encrypt:    b.encrypt(),
-		Password:   b.password(),
-		Compliance: b.Compliance,
-		CreatedBy:  "scheduler",
-		AppVersion: b.AppVersion,
+		Dir:          b.Dir,
+		Prefix:       b.Prefix,
+		Kind:         kind,
+		ConfigFile:   b.ConfigFile,
+		DBPath:       b.DBPath,
+		ConfigDir:    b.ConfigDir,
+		DataDir:      b.DataDir,
+		Encrypt:      b.encrypt(),
+		Password:     b.password(),
+		Compliance:   b.Compliance,
+		CreatedBy:    "scheduler",
+		AppVersion:   b.AppVersion,
 		SourceDriver: b.SourceDriver,
-		Database:    b.Database,
+		Database:     b.Database,
 		// Pinned here rather than left to backup.Create so the failure
 		// audit event can name the file that would have been written.
 		Now: time.Now().UTC(),

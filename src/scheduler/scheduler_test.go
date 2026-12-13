@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/apimgr/shortner/src/config"
+
 	"github.com/apimgr/shortner/src/applog"
 	"github.com/apimgr/shortner/src/db"
 )
@@ -258,7 +260,7 @@ func TestSetEnabled(t *testing.T) {
 	}
 	ctx := context.Background()
 	if err := sched.Register(ctx, TaskDef{
-		ID: "toggle_task", Name: "Toggle Task", Schedule: "@daily", Enabled: true,
+		ID: "toggle_task", Name: "Toggle Task", Schedule: "@daily", Enabled: true, CanDisable: true,
 		Run: func(ctx context.Context) error { return nil },
 	}); err != nil {
 		t.Fatalf("Register() error = %v", err)
@@ -277,6 +279,52 @@ func TestSetEnabled(t *testing.T) {
 
 	if err := sched.SetEnabled(ctx, "unknown_task", true); err == nil {
 		t.Error("SetEnabled(unknown) expected error, got nil")
+	}
+}
+
+func TestSetEnabledCannotDisableRequiredTask(t *testing.T) {
+	sqlDB := openTestDB(t)
+	sched, err := New(sqlDB, testLogger(t), "UTC", "1h")
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	ctx := context.Background()
+	if err := sched.Register(ctx, TaskDef{
+		ID: "required_task", Name: "Required Task", Schedule: "@daily", Enabled: true,
+		Run: func(context.Context) error { return nil },
+	}); err != nil {
+		t.Fatalf("Register() error = %v", err)
+	}
+	if err := sched.SetEnabled(ctx, "required_task", false); err == nil {
+		t.Fatal("SetEnabled() error = nil, want required-task protection")
+	}
+}
+
+func TestReloadConfigAppliesTaskScheduleAndEnabledState(t *testing.T) {
+	sqlDB := openTestDB(t)
+	sched, err := New(sqlDB, testLogger(t), "UTC", "1h")
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	ctx := context.Background()
+	if err := sched.Register(ctx, TaskDef{
+		ID: "reloadable", Name: "Reloadable", Schedule: "@hourly", Enabled: true, CanDisable: true,
+		Run: func(context.Context) error { return nil },
+	}); err != nil {
+		t.Fatalf("Register() error = %v", err)
+	}
+	updated := config.Scheduler{Tasks: map[string]config.SchedulerTaskYAML{
+		"reloadable": {Schedule: "@daily", Enabled: false},
+	}}
+	if err := sched.ReloadConfig(ctx, updated); err != nil {
+		t.Fatalf("ReloadConfig() error = %v", err)
+	}
+	row, err := sched.Show(ctx, "reloadable")
+	if err != nil {
+		t.Fatalf("Show() error = %v", err)
+	}
+	if row.Enabled || row.Schedule != "@daily" {
+		t.Fatalf("reloaded task = enabled %v schedule %q, want false/@daily", row.Enabled, row.Schedule)
 	}
 }
 

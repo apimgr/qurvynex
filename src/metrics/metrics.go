@@ -77,8 +77,8 @@ type Metrics struct {
 	GoGCRunsTotal         prometheus.Counter
 	GoGCPauseTotalSeconds prometheus.Counter
 
-	AuthAttemptsTotal  *prometheus.CounterVec
-	AuthSessionsActive prometheus.Gauge
+	AuthAttemptsTotal *prometheus.CounterVec
+	OwnerTokensActive *prometheus.GaugeVec
 
 	RateLimitRequestsTotal *prometheus.CounterVec
 	RateLimitBlockedTotal  *prometheus.CounterVec
@@ -166,8 +166,8 @@ func New(cfg config.Metrics) *Metrics {
 		GoGCRunsTotal:         f.NewCounter(prometheus.CounterOpts{Name: namePrefix + "go_gc_runs_total", Help: "Total garbage collection runs"}),
 		GoGCPauseTotalSeconds: f.NewCounter(prometheus.CounterOpts{Name: namePrefix + "go_gc_pause_total_seconds", Help: "Total time spent in GC pauses"}),
 
-		AuthAttemptsTotal:  f.NewCounterVec(prometheus.CounterOpts{Name: namePrefix + "auth_attempts_total", Help: "Auth attempts"}, []string{"method", "status"}),
-		AuthSessionsActive: f.NewGauge(prometheus.GaugeOpts{Name: namePrefix + "auth_sessions_active", Help: "Active sessions (this project is token-based; always 0 — no session store)"}),
+		AuthAttemptsTotal: f.NewCounterVec(prometheus.CounterOpts{Name: namePrefix + "auth_attempts_total", Help: "Auth attempts"}, []string{"method", "status"}),
+		OwnerTokensActive: f.NewGaugeVec(prometheus.GaugeOpts{Name: namePrefix + "owner_tokens_active", Help: "Active (not revoked, not expired) owner tokens"}, []string{"kind"}),
 
 		RateLimitRequestsTotal: f.NewCounterVec(prometheus.CounterOpts{Name: namePrefix + "ratelimit_requests_total", Help: "Total rate-limited requests"}, []string{"limit", "status"}),
 		RateLimitBlockedTotal:  f.NewCounterVec(prometheus.CounterOpts{Name: namePrefix + "ratelimit_blocked_total", Help: "Requests blocked by rate limiter"}, []string{"limit"}),
@@ -184,6 +184,8 @@ func New(cfg config.Metrics) *Metrics {
 		TorCircuitEstablished: f.NewGauge(prometheus.GaugeOpts{Name: namePrefix + "tor_circuit_established", Help: "1 if a Tor circuit is established, 0 otherwise"}),
 		TorRequestsTotal:      f.NewCounter(prometheus.CounterOpts{Name: namePrefix + "tor_requests_total", Help: "Total requests via the Tor hidden service"}),
 	}
+	m.OwnerTokensActive.WithLabelValues("primary").Set(0)
+	m.OwnerTokensActive.WithLabelValues("linked").Set(0)
 	return m
 }
 

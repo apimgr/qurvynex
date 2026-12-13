@@ -56,10 +56,7 @@ func (m *systemdManager) Remove() error {
 	if err := removeFiles(m.unitPath()); err != nil {
 		return err
 	}
-	// A reload after removal is best effort: the unit file is already
-	// gone, which is what uninstall promised.
-	_ = run("systemctl", m.ctl("daemon-reload")...)
-	return nil
+	return run("systemctl", m.ctl("daemon-reload")...)
 }
 
 func (m *systemdManager) Enable() error {

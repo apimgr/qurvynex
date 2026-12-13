@@ -217,6 +217,9 @@ func (m *Manager) stopLocked() {
 	if m.service != nil {
 		_ = m.service.Close()
 		m.service = nil
+		if m.serve != nil {
+			m.serve(nil)
+		}
 	}
 }
 

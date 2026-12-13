@@ -68,3 +68,34 @@ func TestDebugCacheReportsScopedStats(t *testing.T) {
 		t.Fatalf("debug cache = %d %v, want one scoped item and its byte count", rec.Code, result)
 	}
 }
+
+func TestDebugComponentGalleryRendersThemeAndDirectionVariants(t *testing.T) {
+	mode.SetDebugEnabled(true)
+	defer mode.SetDebugEnabled(false)
+	cfg := config.Default("")
+	cfg.Server.Token = "adm_FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+	server := New(Options{Config: cfg})
+	unauthorized := httptest.NewRecorder()
+	server.httpServer.Handler.ServeHTTP(unauthorized, httptest.NewRequest(http.MethodGet, "/debug/components", nil))
+	if unauthorized.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated component gallery status = %d; want %d", unauthorized.Code, http.StatusUnauthorized)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/debug/components", nil)
+	req.Header.Set("Authorization", "Bearer adm_FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF")
+	rec := httptest.NewRecorder()
+	server.httpServer.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("component gallery status = %d; want %d: %s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	for _, required := range []string{
+		`data-theme="dark" dir="ltr"`, `data-theme="dark" dir="rtl"`,
+		`data-theme="light" dir="ltr"`, `data-theme="light" dir="rtl"`,
+		`class="toggle"`, `class="tile`, `class="toast toast-success"`,
+		`class="toast toast-info toast-removing"`, `class="panel`, `class="data-table`,
+		`data-js-gallery-indeterminate`, `data-js-gallery-modal`,
+	} {
+		if !strings.Contains(rec.Body.String(), required) {
+			t.Errorf("component gallery is missing %q", required)
+		}
+	}
+}

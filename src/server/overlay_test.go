@@ -571,7 +571,7 @@ func TestHealthDepsOverlayLifecycleStates(t *testing.T) {
 		enabled, running, starting bool
 		err                        string
 	}{
-		{name: "no provider", state: "no_provider", status: "disabled"},
+		{name: "no provider", state: "no_provider", status: "disabled", enabled: true, err: "tor binary not found"},
 		{name: "starting", state: "starting", status: "starting", check: "ok", enabled: true, starting: true},
 		{name: "running", state: "running", status: "healthy", check: "ok", enabled: true, running: true},
 		{name: "error", state: "error", status: "unavailable", check: "degraded", enabled: true, err: "provider failed"},
@@ -580,7 +580,7 @@ func TestHealthDepsOverlayLifecycleStates(t *testing.T) {
 		t.Run("tor/"+tc.name, func(t *testing.T) {
 			reporter := &fakeTorReporter{enabled: tc.enabled, running: tc.running, healthy: tc.running, starting: tc.starting, state: tc.state, err: tc.err}
 			info, check := (&healthDeps{tor: reporter}).torInfo()
-			if info.State != tc.state || info.Status != tc.status || info.Enabled != tc.enabled || info.Running != tc.running || check != tc.check {
+			if info.State != tc.state || info.Status != tc.status || info.Enabled != (tc.enabled && tc.state != "no_provider") || info.Running != tc.running || check != tc.check {
 				t.Errorf("torInfo() = (%+v, %q)", info, check)
 			}
 		})

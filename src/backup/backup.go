@@ -32,14 +32,14 @@ import (
 // but no backup password is available, per AI.md PART 21 "Compliance Mode
 // Enforcement": "Backups will NOT run unless encryption password is set".
 var ErrComplianceEncryptionRequired = errors.New(
-	"backup: compliance mode requires an encrypted backup — set server.backup.encryption_password in server.yml")
+	"backup: compliance mode requires an encrypted backup — set backup.encryption.password in secrets.yml")
 
 // UnencryptedWarning is the operator warning AI.md PART 21 requires on the
 // first backup and at startup while encryption is unconfigured ("BACKUP
 // ENCRYPTION NOT CONFIGURED").
 const UnencryptedWarning = "backup encryption is not configured — backups are NOT encrypted; " +
 	"anyone with access to a backup file can read all data including the server configuration " +
-	"(set server.backup.encryption_password in server.yml)"
+	"(set backup.encryption.password in secrets.yml)"
 
 // Options describes one backup to create.
 type Options struct {
@@ -75,8 +75,8 @@ type Options struct {
 	// unencrypted backups.
 	Compliance bool
 
-	CreatedBy  string
-	AppVersion string
+	CreatedBy    string
+	AppVersion   string
 	SourceDriver string
 	// Now is the archive timestamp; zero means time.Now().UTC().
 	Now time.Time
@@ -171,20 +171,20 @@ func Create(opts Options) (result *Result, resultErr error) {
 		typeName = "incremental"
 	}
 	manifest := Manifest{
-		Version:     ManifestVersion,
-		CreatedAt:   opts.Now,
-		SnapshotAt:  opts.Now,
-		CreatedBy:   opts.CreatedBy,
-		AppVersion:  opts.AppVersion,
+		Version:      ManifestVersion,
+		CreatedAt:    opts.Now,
+		SnapshotAt:   opts.Now,
+		CreatedBy:    opts.CreatedBy,
+		AppVersion:   opts.AppVersion,
 		SourceDriver: opts.SourceDriver,
-		Contents:    contentsOf(files),
-		Encrypted:   opts.Encrypt,
-		Checksum:    manifestSHA,
-		SHA256:      strings.TrimPrefix(manifestSHA, "sha256:"),
-		Type:        typeName,
-		Kind:        opts.Kind,
-		Files:       fileEntries(files),
-		FileDigests: included,
+		Contents:     contentsOf(files),
+		Encrypted:    opts.Encrypt,
+		Checksum:     manifestSHA,
+		SHA256:       strings.TrimPrefix(manifestSHA, "sha256:"),
+		Type:         typeName,
+		Kind:         opts.Kind,
+		Files:        fileEntries(files),
+		FileDigests:  included,
 	}
 	if opts.Encrypt {
 		manifest.EncryptionMethod = EncryptionMethod

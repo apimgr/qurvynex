@@ -523,6 +523,33 @@ func TestPostNeverRetries(t *testing.T) {
 	}
 }
 
+func TestGetRetriesRateLimitAndHonorsRetryAfter(t *testing.T) {
+	var attempts int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		attempts++
+		if attempts == 1 {
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"short_code":"abc"}`))
+	}))
+	defer server.Close()
+
+	c := New(Options{BaseURL: server.URL, APIVersion: "v1", Retry: 1, RetryDelay: time.Millisecond})
+	started := time.Now()
+	if _, err := c.GetLink(context.Background(), "abc"); err != nil {
+		t.Fatalf("GetLink: %v", err)
+	}
+	if attempts != 2 {
+		t.Fatalf("attempts = %d, want 2", attempts)
+	}
+	if elapsed := time.Since(started); elapsed < time.Second {
+		t.Errorf("retry elapsed %s, want at least Retry-After: 1 second", elapsed)
+	}
+}
+
 // TestSetToken covers that SetToken changes the Authorization header used by
 // subsequent requests.
 func TestSetToken(t *testing.T) {

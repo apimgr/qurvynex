@@ -89,6 +89,17 @@ func TestLocaleFilesMatchRegistry(t *testing.T) {
 // English while allowing the language-specific categories of plural messages.
 func TestLocaleCatalogParity(t *testing.T) {
 	base := messageKeys(catalog[DefaultLanguage])
+	pluralBases := make(map[string]map[string]string)
+	for key, value := range catalog[DefaultLanguage] {
+		if !strings.HasPrefix(key, "plurals.") || strings.Count(key, ".") != 2 {
+			continue
+		}
+		baseKey := key[:strings.LastIndexByte(key, '.')]
+		if pluralBases[baseKey] == nil {
+			pluralBases[baseKey] = make(map[string]string)
+		}
+		pluralBases[baseKey][key[strings.LastIndexByte(key, '.')+1:]] = value
+	}
 	for _, code := range Codes() {
 		got := messageKeys(catalog[code])
 		if strings.Join(base, "\n") != strings.Join(got, "\n") {
@@ -96,10 +107,10 @@ func TestLocaleCatalogParity(t *testing.T) {
 		}
 		for key, source := range catalog[DefaultLanguage] {
 			if strings.HasPrefix(key, "plurals.") {
-				if source == "" {
-					t.Errorf("English key %q is empty", key)
-				}
 				continue
+			}
+			if source == "" {
+				t.Errorf("English key %q is empty", key)
 			}
 			translated, ok := catalog[code][key]
 			if !ok {
@@ -112,35 +123,48 @@ func TestLocaleCatalogParity(t *testing.T) {
 				t.Errorf("locale %q key %q has different interpolation tokens", code, key)
 			}
 		}
-		for key, source := range catalog[DefaultLanguage] {
-			if !strings.HasPrefix(key, "plurals.") || strings.Count(key, ".") != 2 {
-				continue
-			}
-			category := key[strings.LastIndexByte(key, '.')+1:]
-			base := key[:strings.LastIndexByte(key, '.')]
-			translated, ok := catalog[code][base+"."+category]
-			if !ok {
-				continue
-			}
-			if translated == "" {
-				t.Errorf("locale %q plural key %q is empty", code, base+"."+category)
-			}
-			sourceTokens := interpolationToken.FindAllString(source, -1)
-			translatedTokens := interpolationToken.FindAllString(translated, -1)
-			withoutCount := func(tokens []string) []string {
-				out := tokens[:0]
-				for _, token := range tokens {
-					if token != "{count}" {
-						out = append(out, token)
-					}
+		for baseKey, sourceCategories := range pluralBases {
+			var sourceTokens []string
+			for category, source := range sourceCategories {
+				if source == "" {
+					t.Errorf("English plural key %q.%s is empty", baseKey, category)
 				}
-				return out
+				tokens := withoutCountTokens(interpolationToken.FindAllString(source, -1))
+				if sourceTokens == nil {
+					sourceTokens = tokens
+				} else if !sameTokens(sourceTokens, tokens) {
+					t.Errorf("English plural message %q has different non-count placeholders across categories", baseKey)
+				}
 			}
-			if !sameTokens(withoutCount(sourceTokens), withoutCount(translatedTokens)) {
-				t.Errorf("locale %q plural key %q has different non-count interpolation tokens", code, base+"."+category)
+			foundCategory := false
+			for key, translated := range catalog[code] {
+				if !strings.HasPrefix(key, baseKey+".") {
+					continue
+				}
+				foundCategory = true
+				if translated == "" {
+					t.Errorf("locale %q plural key %q is empty", code, key)
+				}
+				translatedTokens := withoutCountTokens(interpolationToken.FindAllString(translated, -1))
+				if !sameTokens(sourceTokens, translatedTokens) {
+					t.Errorf("locale %q plural key %q has different non-count interpolation tokens", code, key)
+				}
+			}
+			if !foundCategory {
+				t.Errorf("locale %q plural message %q has no categories", code, baseKey)
 			}
 		}
 	}
+}
+
+func withoutCountTokens(tokens []string) []string {
+	out := make([]string, 0, len(tokens))
+	for _, token := range tokens {
+		if token != "{count}" {
+			out = append(out, token)
+		}
+	}
+	return out
 }
 
 // TestLocalepluralCategories checks each plural message against its
@@ -455,25 +479,6 @@ func TestCLILanguage(t *testing.T) {
 	}
 }
 
-// TestRawLocale checks the bytes served by the /locales/{lang}.json route:
-// they must be the shipped file, and an unsupported language must still
-// return valid JSON (the English file) rather than an error.
-func TestRawLocale(t *testing.T) {
-	for _, lang := range append(Codes(), "kl") {
-		raw, err := RawLocale(lang)
-		if err != nil {
-			t.Fatalf("RawLocale(%q) error: %v", lang, err)
-		}
-		var tree map[string]any
-		if err := json.Unmarshal(raw, &tree); err != nil {
-			t.Fatalf("RawLocale(%q) is not valid JSON: %v", lang, err)
-		}
-		if _, ok := tree["meta"]; !ok {
-			t.Errorf("RawLocale(%q) has no meta block", lang)
-		}
-	}
-}
-
 // TestLanguagesMetadata verifies every shipped locale advertises the
 // metadata the language selector renders.
 func TestLanguagesMetadata(t *testing.T) {
@@ -502,5 +507,20 @@ func TestFormatTimeUsesLocaleZoneAndTorUTC(t *testing.T) {
 	}
 	if got, want := FormatDateInZone(instant, "ar"), "٠٢/٠١/٢٠٢٥"; got != want {
 		t.Errorf("FormatDateInZone(Arabic) = %q, want %q", got, want)
+	}
+}
+
+func TestFormatNumbersUseLocaleSeparatorsAndDigits(t *testing.T) {
+	if got, want := FormatInt(1234, "en"), "1,234"; got != want {
+		t.Errorf("FormatInt(en) = %q, want %q", got, want)
+	}
+	if got, want := FormatInt(1234, "de"), "1.234"; got != want {
+		t.Errorf("FormatInt(de) = %q, want %q", got, want)
+	}
+	if got, want := FormatNumber(1234.5, "de"), "1.234,50"; got != want {
+		t.Errorf("FormatNumber(de) = %q, want %q", got, want)
+	}
+	if got, want := FormatInt(1234, "ar"), "١٬٢٣٤"; got != want {
+		t.Errorf("FormatInt(ar) = %q, want %q", got, want)
 	}
 }

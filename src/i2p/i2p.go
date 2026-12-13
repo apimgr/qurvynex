@@ -57,9 +57,8 @@ func (p Provider) Name() string {
 }
 
 // ErrDisabled is returned when the eepsite is asked to start while
-// server.i2p.enabled is false. AI.md PART 31.2 makes I2P opt-in, so this is
-// the normal, expected outcome on a default install.
-var ErrDisabled = errors.New("i2p disabled (opt-in) - eepsite not started")
+// server.i2p.enabled is false.
+var ErrDisabled = errors.New("i2p disabled - eepsite not started")
 
 // i2pBase64 is I2P's base64 alphabet: standard base64 with '-' and '~' in
 // place of '+' and '/'.

@@ -80,6 +80,10 @@ func TestRunTokenMaintenanceListsMaskedAndRevokes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	linkedRaw, linked, err := db.CreateLinkedToken(context.Background(), sqlDB, ownerID, "automation", nil, 25, make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := sqlDB.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -92,13 +96,13 @@ func TestRunTokenMaintenanceListsMaskedAndRevokes(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("list code = %d, stderr = %q", code, stderr)
 	}
-	if !strings.Contains(out, "prefix\tkind\towner\tname\tcreated\tlast_used\tstatus") || !strings.Contains(out, token.TokenPrefix) {
+	if !strings.Contains(out, "prefix\tkind\towner\tname\tcreated\tlast_used\tstatus") || !strings.Contains(out, token.TokenPrefix) || !strings.Contains(out, linked.TokenPrefix) {
 		t.Errorf("list output missing token metadata: %q", out)
 	}
-	if strings.Contains(out, raw) {
+	if strings.Contains(out, raw) || strings.Contains(out, linkedRaw) {
 		t.Error("list output exposed the raw token")
 	}
-	opts.args = []string{"revoke", token.TokenPrefix}
+	opts.args = []string{"revoke", linked.TokenPrefix, "--yes"}
 	_, stderr, code = captureOutput(t, func() int { return runMaintenance("shortner", "token", opts) })
 	if code != 0 {
 		t.Fatalf("revoke code = %d, stderr = %q", code, stderr)
@@ -116,8 +120,15 @@ func TestRunTokenMaintenanceListsMaskedAndRevokes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(all) != 1 || all[0].Status() != "revoked" {
-		t.Fatalf("tokens after revoke = %#v, want one revoked token", all)
+	if len(all) != 2 {
+		t.Fatalf("tokens after linked-token revoke = %#v, want primary and revoked linked token", all)
+	}
+	statuses := make(map[string]string, len(all))
+	for _, got := range all {
+		statuses[got.TokenPrefix] = got.Status()
+	}
+	if statuses[token.TokenPrefix] != "active" || statuses[linked.TokenPrefix] != "revoked" {
+		t.Fatalf("token statuses after linked-token revoke = %#v", statuses)
 	}
 }
 
@@ -221,7 +232,7 @@ func TestDataDeleteRemovesOwnerResourcesAndLogsOnlyAnonymizedOwner(t *testing.T)
 		t.Fatalf("runDataDelete() = %d, stderr = %q", code, stderr)
 	}
 	for _, query := range []string{
-		`SELECT COUNT(*) FROM owners`,
+		`SELECT COUNT(*) FROM owners WHERE id <> 'system'`,
 		`SELECT COUNT(*) FROM links`,
 		`SELECT COUNT(*) FROM api_tokens`,
 	} {
@@ -272,7 +283,7 @@ func TestDataDeleteHonorsErasureWhenRetentionStandardsOverlap(t *testing.T) {
 		t.Fatalf("runDataDelete() = (%d, %q, %q), want deletion despite overlapping standards", code, stdout, stderr)
 	}
 	var owners, links int
-	if err := h.QueryRow(`SELECT COUNT(*) FROM owners`).Scan(&owners); err != nil {
+	if err := h.QueryRow(`SELECT COUNT(*) FROM owners WHERE id <> 'system'`).Scan(&owners); err != nil {
 		t.Fatal(err)
 	}
 	if err := h.QueryRow(`SELECT COUNT(*) FROM links`).Scan(&links); err != nil {

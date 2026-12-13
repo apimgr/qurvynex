@@ -6,7 +6,7 @@ import (
 )
 
 // fakeProbe builds a probe whose PATH and filesystem answers come from
-// the given sets, so the AI.md PART 24 detection rules can be exercised
+// the given sets, so the AI.md PART 23 and 24 detection rules can be exercised
 // without a live init system.
 func fakeProbe(goos string, binaries, files []string) probe {
 	bin := map[string]bool{}
@@ -25,7 +25,8 @@ func fakeProbe(goos string, binaries, files []string) probe {
 			}
 			return "", errors.New("not found")
 		},
-		exists: func(path string) bool { return fileSet[path] },
+		exists:         func(path string) bool { return fileSet[path] },
+		processRunning: func(string) bool { return false },
 	}
 }
 
@@ -65,18 +66,30 @@ func TestProbeDetect(t *testing.T) {
 			want:     Systemd,
 		},
 		{
-			name:     "OpenRC when openrc-run exists and systemd does not",
+			name:     "OpenRC when openrc is running and systemd is not",
 			goos:     "linux",
-			binaries: []string{"openrc-run", "rc-update", "update-rc.d"},
-			files:    []string{"/etc/init.d"},
+			binaries: []string{"update-rc.d"},
+			files:    []string{"/sbin/openrc-run", "/run/openrc", "/etc/init.d"},
 			want:     OpenRC,
 		},
 		{
-			name:     "runit when only sv and the sv directory exist",
+			name:     "runit when its marker or sv command exists",
 			goos:     "linux",
 			binaries: []string{"sv"},
-			files:    []string{"/etc/sv"},
 			want:     Runit,
+		},
+		{
+			name:     "installed systemctl does not imply running systemd",
+			goos:     "linux",
+			binaries: []string{"systemctl", "update-rc.d"},
+			files:    []string{"/etc/init.d"},
+			want:     SysVinit,
+		},
+		{
+			name:     "s6 requires its command and running scan process",
+			goos:     "linux",
+			binaries: []string{"s6-svc"},
+			want:     S6,
 		},
 		{
 			name: "SysVinit only when neither openrc-run nor systemctl exist",
@@ -111,7 +124,11 @@ func TestProbeDetect(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := fakeProbe(tc.goos, tc.binaries, tc.files).detect()
+			probe := fakeProbe(tc.goos, tc.binaries, tc.files)
+			if tc.want == S6 {
+				probe.processRunning = func(name string) bool { return name == "s6-svscan" }
+			}
+			got := probe.detect()
 			if got != tc.want {
 				t.Errorf("detect() = %v, want %v", got, tc.want)
 			}

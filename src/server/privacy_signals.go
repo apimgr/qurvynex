@@ -28,8 +28,11 @@ type privacyDeps struct {
 func (pd *privacyDeps) privacySignalMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		optOut := pd.signalPresent(r)
-		if optOut {
-			pd.auditGPC(r)
+		if pd.cfg.Web.Headers.HonorSecGPC && r.Header.Get("Sec-GPC") == "1" {
+			pd.auditSignal(r, "gpc")
+		}
+		if pd.cfg.Web.Headers.HonorDNT && r.Header.Get("DNT") == "1" {
+			pd.auditSignal(r, "dnt")
 		}
 		ctx := context.WithValue(r.Context(), ctxKeyGPCOptOut, optOut)
 		next.ServeHTTP(w, r.WithContext(ctx))
@@ -49,11 +52,10 @@ func (pd *privacyDeps) signalPresent(r *http.Request) bool {
 	return false
 }
 
-// auditGPC records that the signal was honored so a compliance officer
-// can prove it, per AI.md PART 11 "Privacy Signal Headers" step 3. No
-// researcher/user PII is recorded — only the client IP the audit format
-// already carries and the path.
-func (pd *privacyDeps) auditGPC(r *http.Request) {
+// auditSignal records the honored signal so a compliance officer can prove
+// it, per AI.md PART 11 "Privacy Signal Headers" step 3. No user PII is
+// recorded beyond the client IP already carried by the audit format.
+func (pd *privacyDeps) auditSignal(r *http.Request, signal string) {
 	if pd.audit == nil {
 		return
 	}
@@ -63,7 +65,7 @@ func (pd *privacyDeps) auditGPC(r *http.Request) {
 		Category: "compliance",
 		Severity: applog.SeverityInfo,
 		Actor:    applog.Actor{IP: pd.resolver.ResolveClientIP(r)},
-		Details:  map[string]any{"path": r.URL.Path},
+		Details:  map[string]any{"path": r.URL.Path, "signal": signal},
 		Result:   applog.ResultSuccess,
 	})
 }

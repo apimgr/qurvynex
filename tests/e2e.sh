@@ -79,6 +79,9 @@ __docker network create --driver bridge "$network_name" >/dev/null
 network_created=1
 
 __section "Build"
+temp_dir="$(__make_temp_dir)"
+bin_dir="$temp_dir/bin"
+mkdir -p "$bin_dir"
 __build_binaries
 if [ ! -x "$bin_dir/$project_name" ]; then
   printf 'build produced no %s binary\n' "$bin_dir/$project_name" >&2
@@ -87,7 +90,6 @@ fi
 __pass "server binary built: $bin_dir/$project_name"
 
 __section "Browser: $browser_image"
-temp_dir="$(__make_temp_dir)"
 # The server drops to its dedicated uid, so it must traverse the bind mount
 # root to reach its private per-run directory beneath it.
 chmod 0711 "$temp_dir"

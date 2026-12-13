@@ -21,6 +21,7 @@ import (
 func testHealthDeps(t *testing.T, sqlDB *sql.DB) *healthDeps {
 	t.Helper()
 	return &healthDeps{
+		cfg:       config.Default(filepath.Join(t.TempDir(), "server.db")),
 		sqlDB:     sqlDB,
 		dataDir:   t.TempDir(),
 		startTime: time.Now().Add(-90 * time.Minute),
@@ -267,6 +268,60 @@ func TestBuildHealthResponseHealthy(t *testing.T) {
 	if resp.Project.Name != "Shortner" {
 		t.Errorf("Project.Name = %q, want Shortner", resp.Project.Name)
 	}
+	if resp.DBType != "sqlite" || resp.DBLocality != "local" {
+		t.Errorf("database identity = %q/%q, want sqlite/local", resp.DBType, resp.DBLocality)
+	}
+	if resp.Features.Cache.Fallback {
+		t.Error("local cache unexpectedly reports fallback")
+	}
+}
+
+func TestHealthRestartAndShutdownPrecedence(t *testing.T) {
+	h := testHealthDeps(t, openTestDB(t))
+	h.setRestartSettings([]string{"server.port"})
+	response := h.buildHealthResponse(context.Background())
+	if response.Status != "restart_required" || !response.PendingRestart || len(response.RestartReason) != 1 || response.RestartReason[0] != "server.port" {
+		t.Fatalf("restart response = status %q, pending %t, reasons %v", response.Status, response.PendingRestart, response.RestartReason)
+	}
+	h.setShuttingDown()
+	response = h.buildHealthResponse(context.Background())
+	if response.Status != "shutting_down" {
+		t.Fatalf("shutdown status = %q, want shutting_down", response.Status)
+	}
+}
+
+func TestHealthCacheFallbackIsVisibleAndDegraded(t *testing.T) {
+	h := testHealthDeps(t, openTestDB(t))
+	h.cfg.Server.Cache.Type = "redis"
+	h.cacheFallback = true
+	h.refreshHealthChecks(context.Background(), true)
+	response := h.buildHealthResponse(context.Background())
+	if response.Status != "degraded" || response.Checks.Cache != "error" || !response.Features.Cache.Fallback {
+		t.Fatalf("cache fallback response = status %q, check %q, fallback %t", response.Status, response.Checks.Cache, response.Features.Cache.Fallback)
+	}
+}
+
+func TestHealthJSONUsesCanonicalTopLevelOrderAndAlwaysPresentFields(t *testing.T) {
+	h := testHealthDeps(t, openTestDB(t))
+	encoded, err := json.Marshal(h.buildHealthResponse(context.Background()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(encoded)
+	want := []string{`"project"`, `"status"`, `"version"`, `"go_version"`, `"build"`, `"uptime"`, `"mode"`, `"db_type"`, `"db_locality"`, `"timestamp"`, `"features"`, `"checks"`, `"stats"`}
+	position := 0
+	for _, key := range want {
+		index := strings.Index(body[position:], key)
+		if index < 0 {
+			t.Fatalf("JSON field %s missing or out of order: %s", key, body)
+		}
+		position += index + len(key)
+	}
+	for _, key := range []string{`"features":{"tor"`, `"cache":{"fallback":false}`, `"checks":{"database"`, `"stats":{"requests_total"`} {
+		if !strings.Contains(body, key) {
+			t.Errorf("JSON response missing always-present field %s: %s", key, body)
+		}
+	}
 }
 
 func TestHealthIncludesOrderedBlocklistChecks(t *testing.T) {
@@ -486,10 +541,13 @@ func TestFormatHealthTextCanonicalOrder(t *testing.T) {
 		"build.date: ",
 		"uptime: ",
 		"mode: ",
+		"db_type: ",
+		"db_locality: ",
 		"timestamp: ",
 		"features.tor: ",
 		"features.i2p: ",
 		"features.geoip: ",
+		"features.cache.fallback: ",
 		"checks.database: ",
 		"checks.cache: ",
 		"checks.disk: ",

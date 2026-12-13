@@ -706,8 +706,8 @@ func TestOpenInMaintenanceDoesNotServeLocalData(t *testing.T) {
 		t.Fatal("maintenance state accepted a local write")
 	}
 	var count int
-	if err := store.QueryRow(`SELECT COUNT(*) FROM owners`).Scan(&count); err != nil || count != 0 {
-		t.Fatalf("maintenance store read = (%d, %v), want empty state schema", count, err)
+	if err := store.QueryRow(`SELECT COUNT(*) FROM owners WHERE id <> 'system'`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("maintenance store read = (%d, %v), want only the reserved system owner", count, err)
 	}
 }
 

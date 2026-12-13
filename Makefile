@@ -1,11 +1,11 @@
 # PROJECT_NAME and PROJECT_ORG: IDEA.md project variables first (the same source as {project_name}), then the git remote, then the directory path (NEVER hardcode)
 PROJECT_NAME := $(shell sed -n 's/^project_name:[[:space:]]*//p' IDEA.md 2>/dev/null | head -n1 | tr -d '[:space:]')
 ifeq ($(PROJECT_NAME),)
-PROJECT_NAME := $(shell git remote get-url origin 2>/dev/null | sed -E 's|.*/([^/]+)$$|\1|; s|\.git$$||' || basename "$$(pwd)")
+PROJECT_NAME := $(shell remote=$$(git remote get-url origin 2>/dev/null || true); if [ -n "$$remote" ]; then printf '%s\n' "$$remote" | sed -E 's|^[^:]+:([^/]+/[^/]+)$$|\1|; s|.*/([^/]+)$$|\1|; s|\.git$$||'; else basename "$$(pwd)"; fi)
 endif
 PROJECT_ORG := $(shell sed -n 's/^project_org:[[:space:]]*//p' IDEA.md 2>/dev/null | head -n1 | tr -d '[:space:]')
 ifeq ($(PROJECT_ORG),)
-PROJECT_ORG := $(shell git remote get-url origin 2>/dev/null | sed -E 's|.*/([^/]+)/[^/]+(\.git)?$$|\1|' || basename "$$(dirname "$$(pwd)")")
+PROJECT_ORG := $(shell remote=$$(git remote get-url origin 2>/dev/null || true); if [ -n "$$remote" ]; then remote=$${remote#*:}; remote=$${remote%.git}; printf '%s\n' "$${remote%/*}" | sed 's|.*/||'; else basename "$$(dirname "$$(pwd)")"; fi)
 endif
 
 # INTERNAL_NAME: the frozen identity from IDEA.md (internal_name), PROJECT_NAME on first run (PART 0)
@@ -171,11 +171,11 @@ release:
 
 	# Source archive (exclude VCS and build artifacts)
 	@tar --exclude='.git' --exclude='.github' --exclude='.gitea' \
-		--exclude='binaries' --exclude='releases' --exclude='*.tar.gz' \
+		--exclude='.forgejo' --exclude='binaries' --exclude='releases' --exclude='*.tar.gz' \
 		-czf $(RELDIR)/$(PROJECT_NAME)-$(VERSION)-source.tar.gz .
 
 	# Checksums
-	@cd "$(abspath $(RELDIR))" && FILES="$$(ls)" && sha256sum $$FILES > sha256.txt && sha512sum $$FILES > sha512.txt
+	@cd "$(abspath $(RELDIR))" && FILES="$$(printf '%s\n' * | sed '/^sha256.txt$$/d; /^sha512.txt$$/d')" && sha256sum $$FILES > sha256.txt && sha512sum $$FILES > sha512.txt
 
 	@echo "Release build complete: $(RELDIR)/"
 

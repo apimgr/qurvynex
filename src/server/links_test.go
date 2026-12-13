@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -143,6 +144,48 @@ func TestAPILinkCreateIgnoresOwnerCookie(t *testing.T) {
 	}
 }
 
+func TestSystemLinkedTokenHasScopedGlobalResourceAuthority(t *testing.T) {
+	ld, sqlDB := testLinkDeps(t)
+	ctx := context.Background()
+	owner, err := db.CreateOwner(ctx, sqlDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link, err := db.CreateLinkAutoCodeOwned(ctx, sqlDB, owner, "https://example.com/private", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readRaw, _, err := db.CreateLinkedToken(ctx, sqlDB, "system", "reader", nil, 25, ld.tokenKey, "read")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeRaw, _, err := db.CreateLinkedToken(ctx, sqlDB, "system", "writer", nil, 25, ld.tokenKey, "read-write")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readRequest := httptest.NewRequest(http.MethodPatch, "/api/v1/links/"+link.ShortCode, nil)
+	readRequest.Header.Set("Authorization", "Bearer "+readRaw)
+	if ld.authorized(httptest.NewRecorder(), readRequest, link.ID) {
+		t.Fatal("system read token authorized a resource write")
+	}
+	writeRequest := httptest.NewRequest(http.MethodPatch, "/api/v1/links/"+link.ShortCode, nil)
+	writeRequest.Header.Set("Authorization", "Bearer "+writeRaw)
+	if !ld.authorized(httptest.NewRecorder(), writeRequest, link.ID) {
+		t.Fatal("system read-write token did not authorize another owner's resource")
+	}
+	readCreate := httptest.NewRequest(http.MethodPost, "/api/v1/links", nil)
+	readCreate.Header.Set("Authorization", "Bearer "+readRaw)
+	if _, _, err := ld.ownerForCreate(httptest.NewRecorder(), readCreate, false); !errors.Is(err, errReadOnlyOwnerToken) {
+		t.Fatalf("system read token resource creation error = %v; want forbidden", err)
+	}
+	writeCreate := httptest.NewRequest(http.MethodPost, "/api/v1/links", nil)
+	writeCreate.Header.Set("Authorization", "Bearer "+writeRaw)
+	createdOwner, _, err := ld.ownerForCreate(httptest.NewRecorder(), writeCreate, false)
+	if err != nil || createdOwner != "system" {
+		t.Fatalf("system read-write token creates under %q, err %v; want system", createdOwner, err)
+	}
+}
+
 func TestCreateLinkHandler_CustomSlug(t *testing.T) {
 	ld, _ := testLinkDeps(t)
 	body := []byte(`{"url":"https://example.com","slug":"MyLink"}`)
@@ -222,8 +265,8 @@ func TestCreateLinkHandler_ReservedSlug(t *testing.T) {
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("status = %d, want 409; body=%s", rec.Code, rec.Body.String())
 	}
-	if got := testOwnerCount(t, sqlDB); got != 0 {
-		t.Errorf("owner count after reserved slug = %d, want 0", got)
+	if got := testOwnerCount(t, sqlDB); got != 1 {
+		t.Errorf("owner count after reserved slug = %d, want only the reserved system owner", got)
 	}
 }
 
@@ -413,6 +456,29 @@ func TestListLinksHandler_Pagination(t *testing.T) {
 	}
 	if resp.Pagination.Page != 2 || resp.Pagination.Limit != 2 || resp.Pagination.Pages != 2 {
 		t.Errorf("pagination = %+v, want page=2 limit=2 pages=2", resp.Pagination)
+	}
+}
+
+func TestListLinksHandlerSupportsDocumentedFilters(t *testing.T) {
+	ld, _ := testLinkDeps(t)
+	for _, destination := range []string{"https://example.test/alpha", "https://example.test/beta"} {
+		if _, err := db.CreateLinkAutoCode(context.Background(), ld.sqlDB, destination, nil); err != nil {
+			t.Fatalf("CreateLinkAutoCode: %v", err)
+		}
+	}
+	req := newChiRequest(http.MethodGet, "/api/v1/links?q=ALPHA&expiry=never&sort=slug", nil, "")
+	req.Header.Set("Accept", "application/json")
+	rec := httptest.NewRecorder()
+	ld.listLinksHandler(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	var resp listLinksResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if len(resp.Data) != 1 || resp.Pagination.Total != 1 || !strings.HasSuffix(resp.Data[0].DestinationURL, "/alpha") {
+		t.Fatalf("filtered response = %+v, want alpha only", resp)
 	}
 }
 

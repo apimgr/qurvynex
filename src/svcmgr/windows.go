@@ -1,7 +1,7 @@
 //go:build windows
 
 // Windows Service manager. See AI.md PART 23 "Windows Service Account"
-// (Virtual Service Account via an empty ServiceStartName) and PART 24
+// (explicit Virtual Service Account identity) and PART 24
 // "Windows Service".
 package svcmgr
 
@@ -9,14 +9,15 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/apimgr/shortner/src/paths"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 )
 
 // windowsManager drives the Service Control Manager. The service always
 // runs as its Virtual Service Account (NT SERVICE\{internal_name}), which
-// Windows creates and manages automatically when ServiceStartName is
-// empty — no user creation, no password, minimal privileges.
+// Windows creates and manages automatically — no user creation or password
+// management, with minimal privileges.
 type windowsManager struct {
 	p Params
 }
@@ -50,6 +51,14 @@ func (m *windowsManager) open() (*mgr.Mgr, *mgr.Service, error) {
 }
 
 func (m *windowsManager) Install() error {
+	for _, dir := range []string{m.p.ConfigDir, m.p.DataDir, m.p.DBDir, m.p.CacheDir, m.p.LogDir, m.p.BackupDir} {
+		if dir == "" {
+			continue
+		}
+		if err := paths.EnforceServiceACL(dir, m.p.InternalName); err != nil {
+			return fmt.Errorf("service: grant virtual service account access to %s: %w", dir, err)
+		}
+	}
 	scm, err := mgr.Connect()
 	if err != nil {
 		return fmt.Errorf("service: connect to service control manager: %w", err)
@@ -65,11 +74,10 @@ func (m *windowsManager) Install() error {
 		m.p.InternalName,
 		m.p.BinaryPath,
 		mgr.Config{
-			DisplayName: m.p.ProjectName,
-			Description: m.p.ProjectName + " service",
-			StartType:   mgr.StartAutomatic,
-			// Empty = Virtual Service Account (NT SERVICE\{internal_name}).
-			ServiceStartName: "",
+			DisplayName:      m.p.ProjectName,
+			Description:      m.p.ProjectName + " service",
+			StartType:        mgr.StartAutomatic,
+			ServiceStartName: virtualServiceAccountName(m.p.InternalName),
 		},
 	)
 	if err != nil {
