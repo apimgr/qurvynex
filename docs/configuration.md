@@ -324,6 +324,12 @@ keep its authentication token in `secrets.yml` as
 uses the `srv_` prefix for server tables and indexes. Both drivers use pure Go;
 there is no CGO or system SQLite dependency.
 
+The schema is created and updated automatically at startup with idempotent
+`CREATE TABLE IF NOT EXISTS`, additive column updates, and canonical scheduler
+column renames. No migration command or version table is required. Existing
+primary-key types are preserved; a migration that cannot proceed leaves the
+server in degraded maintenance mode for operator review.
+
 For SQLite, `url` can be an absolute path, a `file:` URL, or a relative path.
 Relative paths resolve under `DATABASE_DIR` (default `{data_dir}/db`), and a
 `file:` URL is decoded to the same filesystem path before it is opened. SQLite
