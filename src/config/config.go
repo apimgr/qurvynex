@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -121,8 +122,6 @@ type Server struct {
 	Cache          CacheConfig    `yaml:"cache"`
 	Healthz        Healthz        `yaml:"healthz"`
 	TLS            TLS            `yaml:"ssl"`
-	CORS           CORS           `yaml:"cors"`
-	CSRF           CSRF           `yaml:"csrf"`
 	Branding       Branding       `yaml:"branding"`
 	SEO            SEO            `yaml:"seo"`
 	Contact        Contact        `yaml:"contact"`
@@ -431,14 +430,49 @@ type SchedulerTaskYAML struct {
 	Retention   int    `yaml:"retention,omitempty"`
 }
 
-// CORS holds `server.cors`, per AI.md PART 16 "CORS" -> "Configuration".
+// CORS holds `web.cors`, per AI.md PART 16 "CORS" -> "Configuration".
 type CORS struct {
-	AllowedOrigins   []string `yaml:"allowed_origins"`
-	AllowCredentials bool     `yaml:"allow_credentials"`
-	MaxAge           int      `yaml:"max_age"`
+	Policy         string   `yaml:"-"`
+	HasPolicy      bool     `yaml:"-"`
+	AllowedOrigins []string `yaml:"-"`
 }
 
-// CSRF holds `server.csrf`, per AI.md PART 16 "CSRF Protection" ->
+// UnmarshalYAML accepts the policy string defined by AI.md PART 16.
+func (c *CORS) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind != yaml.ScalarNode || node.Tag != "!!str" {
+		return fmt.Errorf("web.cors must be a string")
+	}
+	c.Policy = strings.TrimSpace(node.Value)
+	c.HasPolicy = true
+	c.AllowedOrigins = nil
+	if c.Policy == "" || c.Policy == "*" {
+		return nil
+	}
+	for _, item := range strings.Split(c.Policy, ",") {
+		origin := strings.TrimSpace(item)
+		if origin == "" {
+			return fmt.Errorf("web.cors contains an empty entry")
+		}
+		if origin == "fqdn" || origin == "remote" {
+			continue
+		}
+		parsed, err := url.Parse(origin)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || parsed.User != nil || parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
+			return fmt.Errorf("web.cors contains invalid origin %q", origin)
+		}
+		c.AllowedOrigins = append(c.AllowedOrigins, origin)
+	}
+	return nil
+}
+
+func (c CORS) MarshalYAML() (any, error) {
+	if !c.HasPolicy && c.Policy == "" {
+		return "*", nil
+	}
+	return c.Policy, nil
+}
+
+// CSRF holds `web.csrf`, per AI.md PART 16 "CSRF Protection" ->
 // "Configuration".
 type CSRF struct {
 	Enabled bool `yaml:"enabled"`
@@ -821,6 +855,8 @@ type PrivacyThirdPartyService struct {
 // Web holds the top-level `web:` block of server.yml, per AI.md PART 16
 // "Footer Customization" and "Announcements".
 type Web struct {
+	CORS          CORS             `yaml:"cors"`
+	CSRF          CSRF             `yaml:"csrf"`
 	Announcements WebAnnouncements `yaml:"announcements"`
 	UI            WebUI            `yaml:"ui"`
 
@@ -1196,15 +1232,6 @@ func Default(dbPath string) *Config {
 					Challenge: "http-01",
 				},
 			},
-			CORS: CORS{
-				AllowedOrigins:   []string{"*"},
-				AllowCredentials: false,
-				MaxAge:           600,
-			},
-			CSRF: CSRF{
-				Enabled: true,
-				Secure:  "auto",
-			},
 			SEO: SEO{
 				TitleSeparator: " - ",
 				OpenGraph:      SEOOpenGraph{Enabled: true, Type: "website"},
@@ -1354,6 +1381,8 @@ The available operations come from the live OpenAPI registry. Link creation is h
 			},
 		},
 		Web: Web{
+			CORS: CORS{Policy: "*"},
+			CSRF: CSRF{Enabled: true, Secure: "auto"},
 			// Dark is the required default per AI.md PART 16's "Three
 			// Required Themes" table (Dark: Default = YES, Auto: No).
 			UI:       WebUI{Theme: "dark"},
@@ -1505,7 +1534,7 @@ func Load(path, dbPath string) (*Config, error) {
 	}
 	if document, parseErr := parseConfigDocument(data); parseErr == nil {
 		cfg.Server.Cache.tlsSkipVerifySet = yamlPathValue(document.Content[0], "server.cache.tls_skip_verify") != nil
-		cfg.Server.I2P.EnabledExplicit = yamlPathValue(document.Content[0], "server.i2p.enabled") != nil
+		cfg.Server.I2P.EnabledExplicit = yamlPathValue(document.Content[0], "i2p.enabled") != nil || yamlPathValue(document.Content[0], "server.i2p.enabled") != nil
 		cfg.databaseURLConfigured = yamlPathValue(document.Content[0], "server.database.url") != nil
 		cfg.cacheURLConfigured = yamlPathValue(document.Content[0], "server.cache.url") != nil
 	}
@@ -1701,29 +1730,21 @@ func removeMigratedSecrets(path string, migrated *Config) error {
 	if server != nil && migrated.Server.Token != "" {
 		yamlRemoveMapKey(server, "token")
 	}
-	if server != nil && migrated.Server.Security.EncryptionKey != "" {
-		security := yamlMapValue(server, "security")
-		if security != nil {
-			yamlRemoveMapKey(security, "encryption_key")
-			if len(security.Content) == 0 {
-				yamlRemoveMapKey(server, "security")
-			}
-		}
+	if migrated.Server.Security.EncryptionKey != "" {
+		removeYAMLPath(root, "security.encryption_key")
+		removeYAMLPath(root, "server.security.encryption_key")
 	}
-	if server != nil && connectionHasCredentials(migrated.Server.Database.URL) {
-		if database := yamlMapValue(server, "database"); database != nil {
-			yamlRemoveMapKey(database, "url")
-		}
+	if connectionHasCredentials(migrated.Server.Database.URL) {
+		removeYAMLPath(root, "db.url")
+		removeYAMLPath(root, "server.database.url")
 	}
-	if server != nil && migrated.Server.Database.Token != "" {
-		if database := yamlMapValue(server, "database"); database != nil {
-			yamlRemoveMapKey(database, "token")
-		}
+	if migrated.Server.Database.Token != "" {
+		removeYAMLPath(root, "db.token")
+		removeYAMLPath(root, "server.database.token")
 	}
-	if server != nil && connectionHasCredentials(migrated.Server.Cache.URL) {
-		if cache := yamlMapValue(server, "cache"); cache != nil {
-			yamlRemoveMapKey(cache, "url")
-		}
+	if connectionHasCredentials(migrated.Server.Cache.URL) {
+		removeYAMLPath(root, "cache.url")
+		removeYAMLPath(root, "server.cache.url")
 	}
 	if migrated.Data.CVE.APIKey != "" {
 		if data := yamlMapValue(root, "data"); data != nil {
@@ -1803,6 +1824,8 @@ func mergeYAML(base, overlay []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	migrateLegacySectionsToCanonical(left.Content[0])
+	migrateLegacySectionsToCanonical(right.Content[0])
 	mergeYAMLNode(left.Content[0], right.Content[0])
 	var output strings.Builder
 	encoder := yaml.NewEncoder(&output)
@@ -2181,7 +2204,15 @@ func Save(path string, cfg *Config) (resultErr error) {
 	if err := enc.Close(); err != nil {
 		return fmt.Errorf("config: marshal: %w", err)
 	}
-	data := []byte(strings.TrimRight(indented.String(), "\n") + "\n")
+	document, err := parseConfigDocument([]byte(indented.String()))
+	if err != nil {
+		return fmt.Errorf("config: parse generated settings: %w", err)
+	}
+	moveServerSectionsToCanonical(document.Content[0])
+	data, err := encodeYAML(document)
+	if err != nil {
+		return fmt.Errorf("config: encode canonical settings: %w", err)
+	}
 	if _, err := os.Stat(path); os.IsNotExist(err) {
 		data = append([]byte(serverConfigHeader), data...)
 	}
@@ -2235,7 +2266,16 @@ func SaveSecrets(configPath string, cfg *Config) error {
 	}
 	secrets := map[string]any{}
 	if existing, err := os.ReadFile(filepath.Join(dir, "secrets.yml")); err == nil {
-		if err := yaml.Unmarshal(existing, &secrets); err != nil {
+		document, parseErr := parseConfigDocument(existing)
+		if parseErr != nil {
+			return fmt.Errorf("config: parse secrets.yml: %w", parseErr)
+		}
+		moveCanonicalSectionsToServer(document.Content[0])
+		internal, encodeErr := encodeYAML(document)
+		if encodeErr != nil {
+			return fmt.Errorf("config: normalize secrets.yml: %w", encodeErr)
+		}
+		if err := yaml.Unmarshal(internal, &secrets); err != nil {
 			return fmt.Errorf("config: parse secrets.yml: %w", err)
 		}
 	} else if !os.IsNotExist(err) {
@@ -2469,16 +2509,68 @@ func SaveSecrets(configPath string, cfg *Config) error {
 		data["cve"] = cve
 		secrets["data"] = data
 	}
-	var output strings.Builder
-	enc := yaml.NewEncoder(&output)
-	enc.SetIndent(2)
-	if err := enc.Encode(secrets); err != nil {
+	secretData, err := yaml.Marshal(secrets)
+	if err != nil {
 		return fmt.Errorf("config: encode secrets: %w", err)
 	}
-	if err := enc.Close(); err != nil {
-		return fmt.Errorf("config: encode secrets: %w", err)
+	secretDocument, err := parseConfigDocument(secretData)
+	if err != nil {
+		return fmt.Errorf("config: parse encoded secrets: %w", err)
 	}
-	return writeAtomic(filepath.Join(dir, "secrets.yml"), []byte(strings.TrimRight(output.String(), "\n")+"\n"), 0o600)
+	moveServerSectionsToCanonical(secretDocument.Content[0])
+	removeRemovedWebhookSecrets(secretDocument.Content[0], cfg)
+	secretData, err = encodeYAML(secretDocument)
+	if err != nil {
+		return fmt.Errorf("config: encode canonical secrets: %w", err)
+	}
+	return writeAtomic(filepath.Join(dir, "secrets.yml"), secretData, 0o600)
+}
+
+func removeRemovedWebhookSecrets(root *yaml.Node, cfg *Config) {
+	contact := yamlMapEntry(root, "contact")
+	if contact == nil {
+		return
+	}
+	for role, recipient := range map[string]ContactRecipient{
+		"admin": cfg.Server.Contact.Admin, "general": cfg.Server.Contact.General,
+		"security": cfg.Server.Contact.Security, "abuse": cfg.Server.Contact.Abuse,
+	} {
+		roleNode := yamlMapEntry(contact, role)
+		if roleNode == nil {
+			continue
+		}
+		for index := 0; index+1 < len(roleNode.Content); {
+			key := roleNode.Content[index].Value
+			if !strings.HasPrefix(key, "webhooks_") {
+				index += 2
+				continue
+			}
+			if _, exists := recipient.Webhooks[strings.TrimPrefix(key, "webhooks_")]; exists {
+				index += 2
+				continue
+			}
+			roleNode.Content = append(roleNode.Content[:index], roleNode.Content[index+2:]...)
+		}
+		webhooks := yamlMapEntry(roleNode, "webhooks")
+		if webhooks == nil {
+			continue
+		}
+		for index := 0; index+1 < len(webhooks.Content); index += 2 {
+			if _, exists := recipient.Webhooks[webhooks.Content[index].Value]; !exists {
+				webhooks.Content = append(webhooks.Content[:index], webhooks.Content[index+2:]...)
+				index -= 2
+			}
+		}
+		if len(webhooks.Content) == 0 {
+			removeYAMLPathValue(roleNode, "webhooks")
+		}
+		if len(roleNode.Content) == 0 {
+			removeYAMLPathValue(contact, role)
+		}
+	}
+	if len(contact.Content) == 0 {
+		removeYAMLPathValue(root, "contact")
+	}
 }
 
 func clearConfigSecrets(cfg *Config) {
@@ -2529,12 +2621,20 @@ func hasPersistedWebhookCredentials(configPath string) bool {
 		return false
 	}
 	server, _ := root["server"].(map[string]any)
-	contact, _ := server["contact"].(map[string]any)
+	contact, _ := root["contact"].(map[string]any)
+	if contact == nil {
+		contact, _ = server["contact"].(map[string]any)
+	}
 	for _, role := range []string{"admin", "general", "security", "abuse"} {
 		roleMap, _ := contact[role].(map[string]any)
 		webhooks, _ := roleMap["webhooks"].(map[string]any)
 		if len(webhooks) > 0 {
 			return true
+		}
+		for key, value := range roleMap {
+			if strings.HasPrefix(key, "webhooks_") && value != "" {
+				return true
+			}
 		}
 	}
 	return false
@@ -2549,10 +2649,18 @@ func hasPersistedRemoteLokiCredentials(configPath string) bool {
 	if yaml.Unmarshal(data, &root) != nil {
 		return false
 	}
+	metrics, _ := root["metrics"].(map[string]any)
+	loki, _ := metrics["loki"].(map[string]any)
+	tokens, _ := loki["token"].(map[string]any)
+	for _, value := range []any{loki["username"], loki["password"], tokens["push"]} {
+		if text, ok := value.(string); ok && text != "" {
+			return true
+		}
+	}
 	server, _ := root["server"].(map[string]any)
 	logs, _ := server["logs"].(map[string]any)
 	remote, _ := logs["remote"].(map[string]any)
-	loki, _ := remote["loki"].(map[string]any)
+	loki, _ = remote["loki"].(map[string]any)
 	auth, _ := loki["auth"].(map[string]any)
 	for _, key := range []string{"bearer_token", "username", "password"} {
 		if value, ok := auth[key].(string); ok && value != "" {

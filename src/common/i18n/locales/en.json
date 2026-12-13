@@ -607,7 +607,6 @@
     "gone": "This resource is no longer available",
     "blocked_by_blocklist": "Access denied",
     "blocked_by_country": "Access is not available in your region",
-    "slug_reserved": "That slug is reserved — choose another.",
     "slug_in_use": "That slug is already in use — choose another.",
     "form_read_failed": "Could not read form submission.",
     "invalid_url": "Enter a valid http(s) URL.",
@@ -708,7 +707,7 @@
     "flag_include_ssl": "Include SSL certificates in --maintenance backup",
     "flag_include_data": "Include the data directory in --maintenance backup",
     "i2p": {
-      "help": "I2P eepsite management:\n\nstatus                                - Show eepsite status and address\nvalidate                              - Validate the I2P configuration\nregenerate                            - Generate a brand new .b32.i2p address\n                                        THE OLD ADDRESS IS LOST FOREVER\n\nI2P is opt-in: set server.i2p.enabled to true in server.yml. The eepsite\nruns inside the server process, so regenerate requires the server stopped.\n\nExamples:\n  {binary_name} i2p status\n  {binary_name} i2p validate\n",
+      "help": "I2P eepsite management:\n\nstatus                                - Show eepsite status and address\nvalidate                              - Validate the I2P configuration\nregenerate                            - Generate a brand new .b32.i2p address\n                                        THE OLD ADDRESS IS LOST FOREVER\n\nI2P is opt-in: set i2p.enabled to true in server.yml. The eepsite\nruns inside the server process, so regenerate requires the server stopped.\n\nExamples:\n  {binary_name} i2p status\n  {binary_name} i2p validate\n",
       "unknown_command": "{binary_name}: unknown i2p command \"{command}\" (run '{binary_name} i2p --help')",
       "status_disabled": "I2P Eepsite: Disabled",
       "status_no_provider": "I2P Eepsite: No Provider",
@@ -720,11 +719,11 @@
       "address": "  Address: {address}",
       "virtual_port": "  Virtual Port: {port}",
       "destination_key": "  Destination Key: {path}",
-      "disabled_validation": "! server.i2p.enabled is false — the eepsite is off and nothing else is checked",
+      "disabled_validation": "! i2p.enabled is false — the eepsite is off and nothing else is checked",
       "provider_i2pd": "✓ provider: i2pd ({binary})",
       "provider_sam": "✓ provider: SAM bridge at {address}",
       "provider_unavailable": "✗ provider: no i2pd binary and SAM {address} is unreachable",
-      "settings_valid": "✓ server.i2p settings are all in range",
+      "settings_valid": "✓ i2p settings are all in range",
       "warning": "! {warning}",
       "directory_error": "✗ directories: {error}",
       "directories": "✓ directories: {config}, {data}",
@@ -755,7 +754,7 @@
       "torrc": "  Torrc: {path}",
       "hidden_service_dir": "  Hidden Service Dir: {path}",
       "staged_addresses": "  Staged Vanity Addresses: {addresses}",
-      "settings_valid": "✓ server.tor settings are all in range",
+      "settings_valid": "✓ tor settings are all in range",
       "validation_error": "✗ {field}: {message}",
       "binary_error": "✗ tor binary: {error}",
       "warning": "! {warning}",
@@ -783,7 +782,7 @@
     "email": {
       "help": "Email and notification management:\n\ntest [address] - Send a test email with sample data (defaults to reply_to; subject is prefixed [TEST])\nlist - List templates and their source\npreview <template> - Render a template with sample data\nvalidate [template] - Validate custom templates\nreset <template> - Delete the custom override and restore the embedded default\n\nExamples:\n  {binary_name} email test ops@example.com\n  {binary_name} email preview backup_failed\n  {binary_name} email reset security_alert",
       "unknown_command": "{binary_name}: unknown email command \"{command}\" (run '{binary_name} email --help')",
-      "no_recipient": "{binary_name}: no recipient (pass an address or set server.notifications.email.reply_to)",
+      "no_recipient": "{binary_name}: no recipient (pass an address or set notify.email.reply_to)",
       "no_smtp": "{binary_name}: no working SMTP server — nothing was sent and nothing was queued",
       "sent": "Sent to {recipient} via {server}",
       "subject": "Subject: {subject}",
@@ -819,7 +818,7 @@
       "restored": "Restored {count} file(s) from {name}",
       "restore_confirmation": "This overwrites the current configuration and database. Continue? [y/N]: ",
       "password_hint": "Password hint: {hint}",
-      "compliance_required": "{binary_name}: compliance mode requires an encrypted backup — set server.backup.encryption_password in server.yml",
+      "compliance_required": "{binary_name}: compliance mode requires an encrypted backup — set backup.encryption.password in server.yml",
       "restore_denied": "{binary_name}: backup restore denied — run as root or as the service user with the operator token",
       "service_detect_failed": "{binary_name}: could not detect the service manager before restore: {error}",
       "restore_warning": "{binary_name}: restore warning: {warning}",
@@ -885,7 +884,7 @@
       "help": "Usage: {binary_name} --maintenance pgp ACTION [ARG]\n\nManage the project OpenPGP keypair.\n\nActions:\n  generate              Generate the signing/encryption keypair and publish it\n  rotate                Generate a replacement key, signed by the current key\n  publish               Publish the public key to configured keyservers\n  export public [PATH]  Write the public key to PATH (stdout when omitted)\n  export private PATH   Write the decrypted private key to PATH (mode 0600)\n  import FILE           Import an ASCII-armored private key\n  delete                Delete both keys and stop advertising them",
       "unknown": "Unknown --maintenance pgp action \"{action}\" (run '{binary_name} --maintenance pgp --help')",
       "exists": "A keypair already exists at {path} (use 'pgp rotate' to replace it).",
-      "no_contact": "No security contact address is configured (set server.contact.security.email).",
+      "no_contact": "No security contact address is configured (set contact.security.email).",
       "generating": "Generating Ed25519 signing key with a Curve25519 encryption subkey...",
       "generated": "Identity:    {identity}\nFingerprint: {fingerprint}\nExpires:     {expires}\nPublic key:  {public_key}\nPrivate key: {private_key} (encrypted)",
       "rotated": "Rotated {previous} -> {current}\nPrevious key remains valid for {days} days.",
@@ -1015,7 +1014,7 @@
       "unknown_state": "unknown"
     },
     "notifications": {
-      "admin_recipient_missing": "{binary_name}: warning: server.contact.admin.email is empty; operator email notifications have no fallback recipient",
+      "admin_recipient_missing": "{binary_name}: warning: contact.admin.email is empty; operator email notifications have no fallback recipient",
       "smtp_detected": "{binary_name}: email: SMTP detected at {host}:{port} ({source})",
       "smtp_unreachable": "{binary_name}: warning: SMTP {host}:{port} is unreachable ({error}); email notifications disabled"
     },
@@ -1064,7 +1063,7 @@
       "token_metadata_warning": "{binary_name}: warning: {count} legacy token suffixes cannot be recovered until those tokens are presented",
       "migration_warning": "{binary_name}: warning: configuration migration skipped; using the merged configuration: {error}",
       "environment_override": "{binary_name}: warning: {variable} {reason}",
-      "i2p_environment_invalid": "{binary_name}: warning: invalid I2P_ENABLED value; using server.i2p.enabled",
+      "i2p_environment_invalid": "{binary_name}: warning: invalid I2P_ENABLED value; using i2p.enabled",
       "environment_saved_ignored": "differs from the saved value and was ignored",
       "environment_driver_scheme": "disagrees with the DATABASE_URL scheme; the URL scheme selects the database driver",
       "config_fallback": "{binary_name}: warning: invalid or unsupported setting {setting}; a safe fallback was applied",
@@ -1502,11 +1501,11 @@
   "email": {
     "backup_complete": {
       "subject": "Backup Complete - {app_name}",
-      "body": "BACKUP COMPLETE\n\nFrom: {app_name} ({fqdn})\nTime: {timestamp}\n\nYour backup completed successfully.\n\nFilename: {filename}\nSize: {size}\n\nYou are receiving this because backup_complete email notifications are\nenabled in server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "BACKUP COMPLETE\n\nFrom: {app_name} ({fqdn})\nTime: {timestamp}\n\nYour backup completed successfully.\n\nFilename: {filename}\nSize: {size}\n\nYou are receiving this because backup_complete email notifications are\nenabled in notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "backup_failed": {
       "subject": "Backup Failed - {app_name}",
-      "body": "BACKUP FAILED\n\nFrom: {app_name} ({fqdn})\nTime: {timestamp}\n\nA backup did not complete. Your most recent verified backup is unchanged,\nbut no new one was written.\n\nFilename: {filename}\nError: {error}\n\nYou are receiving this because a backup failed on your {app_name} server\nand backup_failed email notifications are enabled in\nserver.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "BACKUP FAILED\n\nFrom: {app_name} ({fqdn})\nTime: {timestamp}\n\nA backup did not complete. Your most recent verified backup is unchanged,\nbut no new one was written.\n\nFilename: {filename}\nError: {error}\n\nYou are receiving this because a backup failed on your {app_name} server\nand backup_failed email notifications are enabled in\nnotify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "database_error": {
       "subject": "Database connection problem on {fqdn}",
@@ -1522,11 +1521,11 @@
     },
     "scheduler_error": {
       "subject": "Scheduled Task Failed - {app_name}",
-      "body": "SCHEDULED TASK FAILED\n\nFrom: {app_name} ({fqdn})\nTime: {timestamp}\n\nThe scheduled task \"{task_name}\" failed.\n\nError: {error}\nNext run: {next_run}\n\nYou are receiving this because scheduler_error email notifications are\nenabled in server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "SCHEDULED TASK FAILED\n\nFrom: {app_name} ({fqdn})\nTime: {timestamp}\n\nThe scheduled task \"{task_name}\" failed.\n\nError: {error}\nNext run: {next_run}\n\nYou are receiving this because scheduler_error email notifications are\nenabled in notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "security_alert": {
       "subject": "Security Alert - {app_name}",
-      "body": "SECURITY ALERT\n\nFrom: {app_name} ({fqdn})\nTime: {timestamp}\n\n{event}\n\nDetails:\n  Source IP: {ip}\n  {details}\n\nYou are receiving this because a security event was recorded on your\n{app_name} server and security_alert email notifications are enabled in\nserver.notifications.email.events.\n\n────────────────────────────────────────────────────────────────────────\n{app_name}\n{app_url}\n────────────────────────────────────────────────────────────────────────\n\n--\n{app_name}\n{app_url}"
+      "body": "SECURITY ALERT\n\nFrom: {app_name} ({fqdn})\nTime: {timestamp}\n\n{event}\n\nDetails:\n  Source IP: {ip}\n  {details}\n\nYou are receiving this because a security event was recorded on your\n{app_name} server and security_alert email notifications are enabled in\nnotify.email.events_*\n\n────────────────────────────────────────────────────────────────────────\n{app_name}\n{app_url}\n────────────────────────────────────────────────────────────────────────\n\n--\n{app_name}\n{app_url}"
     },
     "security_report_status": {
       "subject": "Security Report Status - {app_name}",
@@ -1534,23 +1533,23 @@
     },
     "shutdown": {
       "subject": "Server Stopped - {app_name}",
-      "body": "SERVER STOPPED\n\nFrom: {app_name} ({fqdn})\nTime: {timestamp}\n\nThis server shut down and is no longer accepting requests.\n\nVersion: {version}\nMode: {mode}\n\nYou are receiving this because shutdown email notifications are enabled\nin server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "SERVER STOPPED\n\nFrom: {app_name} ({fqdn})\nTime: {timestamp}\n\nThis server shut down and is no longer accepting requests.\n\nVersion: {version}\nMode: {mode}\n\nYou are receiving this because shutdown email notifications are enabled\nin notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "ssl_expiring": {
       "subject": "SSL Certificate Expiring - {app_name}",
-      "body": "SSL CERTIFICATE EXPIRING\n\nFrom: {app_name} ({fqdn})\nTime: {timestamp}\n\nThe TLS certificate for {fqdn} expires soon.\n\nExpires in: {expires_in} days\nExpiry date: {expiry_date}\n\nYou are receiving this because the certificate is inside the urgent\nwarning window and ssl_expiring email notifications are enabled in\nserver.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "SSL CERTIFICATE EXPIRING\n\nFrom: {app_name} ({fqdn})\nTime: {timestamp}\n\nThe TLS certificate for {fqdn} expires soon.\n\nExpires in: {expires_in} days\nExpiry date: {expiry_date}\n\nYou are receiving this because the certificate is inside the urgent\nwarning window and ssl_expiring email notifications are enabled in\nnotify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "ssl_renewal_failed": {
       "subject": "SSL Renewal Failed - {app_name}",
-      "body": "SSL RENEWAL FAILED\n\nFrom: {app_name} ({fqdn})\nTime: {timestamp}\n\nRenewing the TLS certificate for {fqdn} failed. If it is not renewed\nbefore it expires, clients will stop trusting this server.\n\nError: {error}\nExpires in: {expires_in} days\nExpiry date: {expiry_date}\nNext retry: {next_retry}\n\nYou are receiving this because ssl_renewal_failed email notifications are\nenabled in server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "SSL RENEWAL FAILED\n\nFrom: {app_name} ({fqdn})\nTime: {timestamp}\n\nRenewing the TLS certificate for {fqdn} failed. If it is not renewed\nbefore it expires, clients will stop trusting this server.\n\nError: {error}\nExpires in: {expires_in} days\nExpiry date: {expiry_date}\nNext retry: {next_retry}\n\nYou are receiving this because ssl_renewal_failed email notifications are\nenabled in notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "ssl_renewed": {
       "subject": "SSL Certificate Renewed - {app_name}",
-      "body": "SSL CERTIFICATE RENEWED\n\nFrom: {app_name} ({fqdn})\nTime: {timestamp}\n\nThe TLS certificate for {fqdn} was renewed successfully. No action is\nneeded.\n\nValid until: {valid_until}\nPrevious expiry date: {expiry_date}\n\nYou are receiving this because ssl_renewed email notifications are\nenabled in server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "SSL CERTIFICATE RENEWED\n\nFrom: {app_name} ({fqdn})\nTime: {timestamp}\n\nThe TLS certificate for {fqdn} was renewed successfully. No action is\nneeded.\n\nValid until: {valid_until}\nPrevious expiry date: {expiry_date}\n\nYou are receiving this because ssl_renewed email notifications are\nenabled in notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "startup": {
       "subject": "Server Started - {app_name}",
-      "body": "SERVER STARTED\n\nFrom: {app_name} ({fqdn})\nTime: {timestamp}\n\nThis server finished starting and is now accepting requests.\n\nVersion: {version}\nMode: {mode}\n\nYou are receiving this because startup email notifications are enabled in\nserver.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "SERVER STARTED\n\nFrom: {app_name} ({fqdn})\nTime: {timestamp}\n\nThis server finished starting and is now accepting requests.\n\nVersion: {version}\nMode: {mode}\n\nYou are receiving this because startup email notifications are enabled in\nnotify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "test": {
       "subject": "Test Email - {app_name}",
@@ -1558,7 +1557,7 @@
     },
     "update_available": {
       "subject": "Update Available - {app_name}",
-      "body": "UPDATE AVAILABLE\n\nFrom: {app_name} ({fqdn})\nTime: {timestamp}\n\nA newer release is available on the {channel} channel.\n\nCurrent version: {current_version}\nNew version: {new_version}\n\nManual command: {manual_command}\n\nYou are receiving this because update_available email notifications are\nenabled in server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "UPDATE AVAILABLE\n\nFrom: {app_name} ({fqdn})\nTime: {timestamp}\n\nA newer release is available on the {channel} channel.\n\nCurrent version: {current_version}\nNew version: {new_version}\n\nManual command: {manual_command}\n\nYou are receiving this because update_available email notifications are\nenabled in notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "update_failed": {
       "subject": "Update Failed - {app_name}",
@@ -1566,7 +1565,7 @@
     },
     "update_installed": {
       "subject": "Update Installed - {app_name}",
-      "body": "UPDATE INSTALLED\n\nFrom: {app_name} ({fqdn})\nTime: {timestamp}\n\nThis server updated itself and restarted.\n\nPrevious version: {previous_version}\nNew version: {new_version}\n\nYou are receiving this because update_installed email notifications are\nenabled in server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "UPDATE INSTALLED\n\nFrom: {app_name} ({fqdn})\nTime: {timestamp}\n\nThis server updated itself and restarted.\n\nPrevious version: {previous_version}\nNew version: {new_version}\n\nYou are receiving this because update_installed email notifications are\nenabled in notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "update_staged": {
       "subject": "Update Staged - {app_name}",

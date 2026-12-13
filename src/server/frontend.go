@@ -316,7 +316,7 @@ func (fd *frontendDeps) homePost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	destInput := r.FormValue("url")
-	slugInput := strings.TrimSpace(r.FormValue("slug"))
+	slugInput := strings.ToLower(strings.TrimSpace(r.FormValue("slug")))
 
 	destination, ok := validateDestinationURL(destInput)
 	if !ok {
@@ -324,12 +324,12 @@ func (fd *frontendDeps) homePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if slugInput != "" {
-		if !security.ValidateSlugFormat(slugInput) {
-			fd.homeError(w, r, t(r, "errors.slug_format"), destInput, slugInput, http.StatusBadRequest)
+		if security.IsReservedSlug(slugInput) {
+			fd.homeError(w, r, t(r, "errors.slug_in_use"), destInput, slugInput, http.StatusConflict)
 			return
 		}
-		if security.IsReservedSlug(slugInput) {
-			fd.homeError(w, r, t(r, "errors.slug_reserved"), destInput, slugInput, http.StatusConflict)
+		if !security.ValidateSlugFormat(slugInput) {
+			fd.homeError(w, r, t(r, "errors.slug_format"), destInput, slugInput, http.StatusBadRequest)
 			return
 		}
 	}
@@ -1486,6 +1486,13 @@ func (fd *frontendDeps) statsHTMLHandler(ld *linkDeps) http.HandlerFunc {
 		link, err := lookupLink(r.Context(), ld.sqlDB, slug)
 		if err != nil {
 			sendError(w, r, mapLookupErr(err))
+			return
+		}
+		if ld.contentRestricted(r, link.ID) {
+			sendError(w, r, apperr.New(apperr.CodeForbidden))
+			return
+		}
+		if redirectCanonicalSlug(w, r, ld, slug, "/stats", link) {
 			return
 		}
 		clicks, err := db.ClicksForLink(r.Context(), ld.sqlDB, link.ID, statsMaxRows)

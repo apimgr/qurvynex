@@ -179,16 +179,16 @@ func (ld *linkDeps) createLinkHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		expiresAt = &t
 	}
-	slug := strings.TrimSpace(req.Slug)
+	slug := strings.ToLower(strings.TrimSpace(req.Slug))
 	if slug != "" {
+		if security.IsReservedSlug(slug) {
+			sendError(w, r, apperr.New(apperr.CodeConflict).WithMessageKey("errors.slug_in_use", "Slug already in use"))
+			return
+		}
 		if !security.ValidateSlugFormat(slug) {
 			sendError(w, r, apperr.New(apperr.CodeValidationFailed).WithDetails(map[string]any{
 				"field": "slug", "rule": "format",
 			}))
-			return
-		}
-		if security.IsReservedSlug(slug) {
-			sendError(w, r, apperr.New(apperr.CodeConflict).WithMessageKey("errors.slug_reserved", "Slug is reserved"))
 			return
 		}
 	}
@@ -552,6 +552,9 @@ func (ld *linkDeps) resolveHandler(w http.ResponseWriter, r *http.Request) {
 		sendError(w, r, apperr.New(apperr.CodeGone))
 		return
 	}
+	if redirectCanonicalSlug(w, r, ld, slug, "", link) {
+		return
+	}
 
 	ua := r.Header.Get("User-Agent")
 	if !requestWasHEAD(r) && !isBotUserAgent(ua) {
@@ -572,6 +575,23 @@ func (ld *linkDeps) resolveHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.Redirect(w, r, link.DestinationURL, http.StatusFound)
+}
+
+func redirectCanonicalSlug(w http.ResponseWriter, r *http.Request, ld *linkDeps, slug, suffix string, link *db.Link) bool {
+	canonical := strings.ToLower(slug)
+	if canonical == slug {
+		return false
+	}
+	canonicalLink, err := lookupLink(r.Context(), ld.sqlDB, canonical)
+	if err != nil || canonicalLink.ID != link.ID {
+		return false
+	}
+	location := ld.resolver.BuildURL(r, "/"+canonical+suffix)
+	if r.URL.RawQuery != "" {
+		location += "?" + r.URL.RawQuery
+	}
+	http.Redirect(w, r, location, http.StatusMovedPermanently)
+	return true
 }
 
 // StatsResponse is the click-analytics payload for a link, per IDEA.md

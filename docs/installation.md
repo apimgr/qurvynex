@@ -298,7 +298,7 @@ never accepts or stores that password.
 
 Run `shortner` behind a reverse proxy for TLS termination if you are not
 using its built-in ACME support. Private address ranges are always trusted
-as proxies; add any others under `server.trusted_proxies.additional` so
+as proxies; add any others under `proxy.trusted` so
 that the client IP used for rate limiting, GeoIP, and click records is
 resolved correctly. Click records retain the full address; public statistics
 omit it.

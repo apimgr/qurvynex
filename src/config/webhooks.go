@@ -38,7 +38,7 @@ func EnsureWebhookSecrets(cfg *Config) ([]string, error) {
 				return generated, fmt.Errorf("config: generate webhook signing secret: %w", err)
 			}
 			recipient.Webhooks[secretName] = hex.EncodeToString(secret)
-			generated = append(generated, "server.contact."+role+".webhooks."+secretName)
+			generated = append(generated, "contact."+role+".webhooks_"+secretName)
 		}
 	}
 	return generated, nil

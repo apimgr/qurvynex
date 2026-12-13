@@ -34,14 +34,14 @@ func (l *Link) IsExpired() bool {
 }
 
 // maxShortCodeAttempts bounds the collision-retry loop in
-// CreateLinkAutoCode; with a 62^6 keyspace, collisions are vanishingly
-// rare even at high volume.
+// CreateLinkAutoCode; with a 36^6 keyspace, collisions remain uncommon at
+// high volume.
 const maxShortCodeAttempts = 10
 
 // CreateLinkAutoCode inserts a new link with a freshly generated 6-char
 // short code, retrying on a uniqueness collision, per IDEA.md "Business
-// rules" ("Short codes: 6-char alphanumeric, auto-generated (62^6
-// keyspace)"). Query has a 10s timeout per AI.md PART 10 "Query
+// rules" ("Short codes: 6-char lowercase alphanumeric, auto-generated
+// (36^6 keyspace)"). Query has a 10s timeout per AI.md PART 10 "Query
 // Timeouts" (INSERT tier).
 func CreateLinkAutoCode(ctx context.Context, sqlDB Handle, destinationURL string, expiresAt *time.Time) (*Link, error) {
 	ownerID, err := CreateOwner(ctx, sqlDB)
@@ -56,6 +56,13 @@ func CreateLinkAutoCodeOwned(ctx context.Context, sqlDB Handle, ownerID, destina
 		code, err := security.GenerateShortCode()
 		if err != nil {
 			return nil, err
+		}
+		exists, err := shortCodeExistsIgnoringCase(ctx, sqlDB, code)
+		if err != nil {
+			return nil, err
+		}
+		if exists {
+			continue
 		}
 		link, err := insertLink(ctx, sqlDB, ownerID, code, destinationURL, expiresAt)
 		if err == nil {
@@ -82,6 +89,14 @@ func CreateLinkCustomSlug(ctx context.Context, sqlDB Handle, slug, destinationUR
 }
 
 func CreateLinkCustomSlugOwned(ctx context.Context, sqlDB Handle, ownerID, slug, destinationURL string, expiresAt *time.Time) (*Link, error) {
+	slug = strings.ToLower(slug)
+	exists, err := shortCodeExistsIgnoringCase(ctx, sqlDB, slug)
+	if err != nil {
+		return nil, err
+	}
+	if exists {
+		return nil, fmt.Errorf("db: create link: %w", ErrSlugTaken)
+	}
 	link, err := insertLink(ctx, sqlDB, ownerID, slug, destinationURL, expiresAt)
 	if err != nil {
 		if isUniqueConstraintError(err) {
@@ -95,6 +110,17 @@ func CreateLinkCustomSlugOwned(ctx context.Context, sqlDB Handle, ownerID, slug,
 // ErrSlugTaken is returned when a custom slug collides with an existing
 // link's short_code.
 var ErrSlugTaken = fmt.Errorf("slug already in use")
+
+func shortCodeExistsIgnoringCase(ctx context.Context, sqlDB Handle, code string) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	var count int
+	if err := sqlDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM links WHERE LOWER(short_code) = LOWER(?)`, code).Scan(&count); err != nil {
+		return false, fmt.Errorf("db: check short code: %w", HandleQueryError(err))
+	}
+	return count != 0, nil
+}
 
 func insertLink(ctx context.Context, sqlDB Handle, ownerID, code, destinationURL string, expiresAt *time.Time) (*Link, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -128,7 +154,37 @@ func GetLinkByShortCode(ctx context.Context, sqlDB Handle, code string) (*Link, 
 	row := sqlDB.QueryRowContext(ctx,
 		`SELECT id, short_code, destination_url, created_at, expires_at, click_count, owner_id
 		 FROM links WHERE short_code = ?`, code)
-	return scanLink(row)
+	link, err := scanLink(row)
+	if !errors.Is(err, ErrNotFound) {
+		return link, err
+	}
+
+	rows, err := sqlDB.QueryContext(ctx,
+		`SELECT id, short_code, destination_url, created_at, expires_at, click_count, owner_id
+		 FROM links WHERE LOWER(short_code) = LOWER(?) LIMIT 2`, code)
+	if err != nil {
+		return nil, HandleQueryError(err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var match *Link
+	for rows.Next() {
+		current, err := scanLink(rows)
+		if err != nil {
+			return nil, err
+		}
+		if match != nil {
+			return nil, ErrNotFound
+		}
+		match = current
+	}
+	if err := rows.Err(); err != nil {
+		return nil, HandleQueryError(err)
+	}
+	if match == nil {
+		return nil, ErrNotFound
+	}
+	return match, nil
 }
 
 // GetLinkByID looks up a link by its internal primary key. Returns
@@ -143,7 +199,7 @@ func GetLinkByID(ctx context.Context, sqlDB Handle, id int64) (*Link, error) {
 	return scanLink(row)
 }
 
-func scanLink(row *sql.Row) (*Link, error) {
+func scanLink(row interface{ Scan(...any) error }) (*Link, error) {
 	var l Link
 	var createdAt int64
 	var expiresAt sql.NullInt64

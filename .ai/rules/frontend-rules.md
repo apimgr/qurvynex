@@ -23,6 +23,8 @@
 - Source about/help content from IDEA.md and render accurate privacy, terms, contact, and status pages.
 - Visible text must not look like a missing translation key or placeholder; literal values such as hostnames, filenames, protocol names, config keys, and URLs are allowed only inside `<code>` or an element marked `translate="no"`.
 - Ensure all core forms and routes work without JavaScript.
+- Apply the single `web.cors` policy across every route: `*` is the default, allows all origins without credentials, and ignores learned hosts; explicit, `fqdn`, and `remote` policies echo matching origins and allow credentials. Preflight replies are 204 with the complete named header list from PART 16.
+- Validate vanity names with PART 16's full reserved-name rules before lookup; reserved and already-used names share one public validation response. Normalize case to lowercase and redirect case variants to the canonical URL.
 - Protect mutating browser forms with the signed double-submit CSRF token bound to the current owner-cookie context; validate canonical encoding, size, cookie equality, and MAC in constant time.
 - Cache only identical public navigation pages when the server marks them `X-Offline-Cache: public`; preserve `Vary: Cookie, Accept-Language` for HTTP caches and use the validated theme/language/consent variant in synthetic Cache API keys, remove every stale variant when a response is ineligible, and synthesize the offline response on a variant miss.
 - Retry a failed service-worker navigation once within the original `NAV_TIMEOUT_MS` budget; timeout or retry failure must still resolve through the cached public page or synthesized offline response.

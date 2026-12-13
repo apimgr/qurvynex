@@ -143,8 +143,8 @@ func TestTier2ServerRenderedSlugErrors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("rendering invalid slug response with JavaScript disabled: %v", err)
 	}
-	if !strings.Contains(strings.ToLower(html), "reserved") || !strings.Contains(html, `name="slug"`) {
+	if !strings.Contains(strings.ToLower(html), "already in use") || !strings.Contains(html, `name="slug"`) {
 		saveArtifacts(t, "tier2-invalid-slug", html, nil)
-		t.Errorf("reserved slug error was not rendered with the form")
+		t.Errorf("generic slug conflict error was not rendered with the form")
 	}
 }

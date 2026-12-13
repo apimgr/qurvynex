@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/apimgr/shortner/src/apperr"
+	"github.com/apimgr/shortner/src/config"
 )
 
 // stateChangingMethod reports whether the method mutates server state and
@@ -30,7 +31,7 @@ func stateChangingMethod(method string) bool {
 // way, per the spec's defense-in-depth note.
 func (d *deps) secFetchMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !d.cfgHeaders.SecFetchValidation || !stateChangingMethod(r.Method) {
+		if !frontendRequestPath(r.URL.Path) || !d.cfgHeaders.SecFetchValidation || !stateChangingMethod(r.Method) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -40,14 +41,7 @@ func (d *deps) secFetchMiddleware(next http.Handler) http.Handler {
 		// defends against.
 		hasToken := ExtractToken(r) != ""
 
-		if site := r.Header.Get("Sec-Fetch-Site"); site == "cross-site" && !hasToken && !isCSRFExempt(r.URL.Path) {
-			sendError(w, r, apperr.New(apperr.CodeForbidden))
-			return
-		}
-
-		// GET/HEAD navigation to an API URL is allowed and never reaches
-		// here — only state-changers can be a form-based navigation CSRF.
-		if r.Header.Get("Sec-Fetch-Mode") == "navigate" && strings.HasPrefix(r.URL.Path, "/api/") {
+		if site := r.Header.Get("Sec-Fetch-Site"); site == "cross-site" && !hasToken && !isCSRFExempt(r.URL.Path, d.currentCSRFConfig()) {
 			sendError(w, r, apperr.New(apperr.CodeForbidden))
 			return
 		}
@@ -58,9 +52,9 @@ func (d *deps) secFetchMiddleware(next http.Handler) http.Handler {
 
 // isCSRFExempt reports whether path is covered by the CSRF exempt-path
 // list the Sec-Fetch-Site rule defers to.
-func isCSRFExempt(path string) bool {
-	for _, prefix := range csrfExemptPaths {
-		if strings.HasPrefix(path, prefix) {
+func isCSRFExempt(path string, csrf config.CSRF) bool {
+	for _, prefix := range csrf.ExemptPaths {
+		if prefix != "" && strings.HasPrefix(path, prefix) {
 			return true
 		}
 	}

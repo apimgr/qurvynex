@@ -1,8 +1,10 @@
 package server
 
 import (
+	"net"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -16,6 +18,7 @@ import (
 type domainSample struct {
 	time       time.Time
 	timestamps []time.Time
+	origins    map[string]time.Time
 }
 
 const maxLearnedDomains = 256
@@ -64,7 +67,7 @@ func (r *ProxyResolver) ConfigureDomainLearning(settings config.URLDetection, de
 	r.domainLearning.mu.Unlock()
 }
 
-func (r *ProxyResolver) observeTrustedURL(host, proto string) {
+func (r *ProxyResolver) observeTrustedURL(host, proto, port string) {
 	if host == "" {
 		return
 	}
@@ -79,6 +82,12 @@ func (r *ProxyResolver) observeTrustedURL(host, proto string) {
 		}
 		now := time.Now()
 		sample, exists := d.learned[host]
+		if sample.origins == nil {
+			sample.origins = make(map[string]time.Time)
+		}
+		if origin, ok := canonicalOrigin(proto, host, port); ok {
+			sample.origins[origin] = now
+		}
 		if !exists && len(d.learned) >= maxLearnedDomains {
 			d.evictOldestLearnedLocked()
 		}
@@ -138,6 +147,11 @@ func (d *domainLearningState) recomputeLocked(now time.Time, explicit []string) 
 		if firstCurrent == len(sample.timestamps) {
 			delete(d.learned, host)
 			continue
+		}
+		for origin, observed := range sample.origins {
+			if observed.Before(cutoff) {
+				delete(sample.origins, origin)
+			}
 		}
 		if firstCurrent > 0 {
 			sample.timestamps = append([]time.Time(nil), sample.timestamps[firstCurrent:]...)
@@ -291,6 +305,79 @@ func (r *ProxyResolver) KnownDomains() []string {
 	d.mu.Unlock()
 	sort.Strings(known)
 	return compactStrings(known)
+}
+
+func (r *ProxyResolver) ConfiguredDomains() []string {
+	return fqdn.GetAllDomains()
+}
+
+func (r *ProxyResolver) LearnedDomains() []string {
+	d := &r.domainLearning
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	learned := make([]string, 0, len(d.learned))
+	for host := range d.learned {
+		learned = append(learned, host)
+	}
+	sort.Strings(learned)
+	return learned
+}
+
+func (r *ProxyResolver) IsLearnedCORSOrigin(raw string) bool {
+	origin, ok := parseCORSOrigin(raw)
+	if !ok {
+		return false
+	}
+	parsed, _ := url.Parse(origin)
+	host := parsed.Hostname()
+	d := &r.domainLearning
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.recomputeLocked(time.Now(), fqdn.GetAllDomains())
+	sample, exists := d.learned[host]
+	if !exists {
+		return false
+	}
+	_, exists = sample.origins[origin]
+	return exists
+}
+
+func parseCORSOrigin(raw string) (string, bool) {
+	origin, err := url.Parse(raw)
+	if err != nil || origin.Opaque != "" || origin.Host == "" || origin.User != nil || origin.Path != "" || origin.RawQuery != "" || origin.Fragment != "" {
+		return "", false
+	}
+	return canonicalOrigin(origin.Scheme, origin.Hostname(), origin.Port())
+}
+
+func canonicalOrigin(scheme, host, port string) (string, bool) {
+	scheme = strings.ToLower(strings.TrimSpace(scheme))
+	if scheme != "http" && scheme != "https" {
+		return "", false
+	}
+	host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+	if host == "" || strings.ContainsAny(host, " /\\@?#") {
+		return "", false
+	}
+	if port != "" {
+		parsedPort, err := strconv.Atoi(port)
+		if err != nil || parsedPort < 1 || parsedPort > 65535 {
+			return "", false
+		}
+		if (scheme == "http" && parsedPort == 80) || (scheme == "https" && parsedPort == 443) {
+			port = ""
+		} else {
+			port = strconv.Itoa(parsedPort)
+		}
+	}
+	authority := host
+	if strings.Contains(host, ":") {
+		authority = "[" + host + "]"
+	}
+	if port != "" {
+		authority = net.JoinHostPort(host, port)
+	}
+	return scheme + "://" + authority, true
 }
 
 func (r *ProxyResolver) StartupHost(fallback string) string {

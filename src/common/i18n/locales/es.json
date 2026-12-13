@@ -607,7 +607,6 @@
     "gone": "Este recurso ya no está disponible",
     "blocked_by_blocklist": "Acceso denegado",
     "blocked_by_country": "El acceso no está disponible en su región",
-    "slug_reserved": "Ese slug está reservado; elija otro.",
     "slug_in_use": "Ese slug ya está en uso; elija otro.",
     "form_read_failed": "No se pudo leer el envío del formulario.",
     "invalid_url": "Introduzca una URL http(s) válida.",
@@ -708,7 +707,7 @@
     "flag_include_ssl": "Incluir los certificados SSL en --maintenance backup",
     "flag_include_data": "Incluir el directorio de datos en --maintenance backup",
     "i2p": {
-      "help": "Administración del sitio I2P:\n\nstatus                                - Mostrar el estado y la dirección del sitio\nvalidate                              - Validar la configuración de I2P\nregenerate                            - Generar una dirección .b32.i2p completamente nueva\n                                        LA DIRECCIÓN ANTERIOR SE PERDERÁ PARA SIEMPRE\n\nI2P es opcional: establece server.i2p.enabled en true en server.yml. El sitio\nse ejecuta dentro del proceso del servidor; para regenerar la dirección, hay que detenerlo.\n\nEjemplos:\n  {binary_name} i2p status\n  {binary_name} i2p validate\n",
+      "help": "Administración del sitio I2P:\n\nstatus                                - Mostrar el estado y la dirección del sitio\nvalidate                              - Validar la configuración de I2P\nregenerate                            - Generar una dirección .b32.i2p completamente nueva\n                                        LA DIRECCIÓN ANTERIOR SE PERDERÁ PARA SIEMPRE\n\nI2P es opcional: establece i2p.enabled en true en server.yml. El sitio\nse ejecuta dentro del proceso del servidor; para regenerar la dirección, hay que detenerlo.\n\nEjemplos:\n  {binary_name} i2p status\n  {binary_name} i2p validate\n",
       "unknown_command": "{binary_name}: comando I2P desconocido \"{command}\" (ejecuta '{binary_name} i2p --help')",
       "status_disabled": "Sitio I2P: Desactivado",
       "status_no_provider": "Sitio I2P: Sin proveedor",
@@ -720,11 +719,11 @@
       "address": "  Dirección: {address}",
       "virtual_port": "  Puerto virtual: {port}",
       "destination_key": "  Clave de destino: {path}",
-      "disabled_validation": "! server.i2p.enabled es false: el sitio está desactivado y no se comprueba nada más",
+      "disabled_validation": "! i2p.enabled es false: el sitio está desactivado y no se comprueba nada más",
       "provider_i2pd": "✓ proveedor: i2pd ({binary})",
       "provider_sam": "✓ proveedor: puente SAM en {address}",
       "provider_unavailable": "✗ proveedor: no se encontró el binario i2pd y SAM en {address} no está disponible",
-      "settings_valid": "✓ todos los ajustes de server.i2p están dentro de los límites",
+      "settings_valid": "✓ todos los ajustes de i2p están dentro de los límites",
       "warning": "! {warning}",
       "directory_error": "✗ directorios: {error}",
       "directories": "✓ directorios: {config}, {data}",
@@ -755,7 +754,7 @@
       "torrc": "  Archivo Torrc: {path}",
       "hidden_service_dir": "  Directorio del servicio oculto: {path}",
       "staged_addresses": "  Direcciones personalizadas preparadas: {addresses}",
-      "settings_valid": "✓ La configuración server.tor está dentro de los límites",
+      "settings_valid": "✓ La configuración tor está dentro de los límites",
       "validation_error": "✗ campo {field}: {message}",
       "binary_error": "✗ Binario de Tor: {error}",
       "warning": "! {warning}",
@@ -783,7 +782,7 @@
     "email": {
       "help": "Administración del correo y las notificaciones:\n\ntest [address] - Enviar un correo de prueba con datos de ejemplo (usa reply_to si se omite; el asunto lleva [TEST])\nlist - Mostrar las plantillas y su origen\npreview <template> - Renderizar una plantilla con datos de ejemplo\nvalidate [template] - Validar plantillas personalizadas\nreset <template> - Eliminar la versión personalizada y restaurar la predeterminada\n\nEjemplos:\n  {binary_name} email test ops@example.com\n  {binary_name} email preview backup_failed\n  {binary_name} email reset security_alert",
       "unknown_command": "{binary_name}: comando de correo desconocido «{command}» (ejecute «{binary_name} email --help»)",
-      "no_recipient": "{binary_name}: falta el destinatario (indique una dirección o configure server.notifications.email.reply_to)",
+      "no_recipient": "{binary_name}: falta el destinatario (indique una dirección o configure notify.email.reply_to)",
       "no_smtp": "{binary_name}: no hay un servidor SMTP operativo; no se envió ni puso en cola ningún mensaje",
       "sent": "Enviado a {recipient} mediante {server}",
       "subject": "Asunto: {subject}",
@@ -819,7 +818,7 @@
       "restored": "Se restauraron {count} archivos desde {name}",
       "restore_confirmation": "Esto sobrescribirá la configuración y la base de datos actuales. ¿Continuar? [s/N]: ",
       "password_hint": "Pista de contraseña: {hint}",
-      "compliance_required": "{binary_name}: el modo de cumplimiento requiere una copia cifrada; configure server.backup.encryption_password en server.yml",
+      "compliance_required": "{binary_name}: el modo de cumplimiento requiere una copia cifrada; configure backup.encryption.password en server.yml",
       "restore_denied": "{binary_name}: restauración denegada; ejecute como root o como el usuario del servicio con el token de operador",
       "service_detect_failed": "{binary_name}: no se pudo detectar el gestor de servicios antes de restaurar: {error}",
       "restore_warning": "{binary_name}: advertencia de restauración: {warning}",
@@ -885,7 +884,7 @@
       "help": "Uso: {binary_name} --maintenance pgp ACTION [ARG]\n\nAdministrar el par de claves OpenPGP del proyecto.\n\nAcciones:\n  generate              Generar y publicar el par de firma y cifrado\n  rotate                Generar una clave de reemplazo firmada por la actual\n  publish               Publicar la clave pública en los servidores configurados\n  export public [PATH]  Escribir la clave pública en PATH (stdout si se omite)\n  export private PATH   Escribir la clave privada descifrada (modo 0600)\n  import FILE           Importar una clave privada ASCII-armored\n  delete                Eliminar ambas claves y dejar de anunciarlas",
       "unknown": "Acción pgp desconocida: \"{action}\" (ejecute '{binary_name} --maintenance pgp --help')",
       "exists": "Ya existe un par de claves en {path} (use 'pgp rotate' para reemplazarlo).",
-      "no_contact": "No hay una dirección de contacto de seguridad configurada (establezca server.contact.security.email).",
+      "no_contact": "No hay una dirección de contacto de seguridad configurada (establezca contact.security.email).",
       "generating": "Generando una clave de firma Ed25519 con una subclave de cifrado Curve25519...",
       "generated": "Identidad:    {identity}\nHuella:      {fingerprint}\nCaduca:      {expires}\nClave pública: {public_key}\nClave privada: {private_key} (cifrada)",
       "rotated": "Clave rotada: {previous} -> {current}\nLa clave anterior sigue siendo válida durante {days} días.",
@@ -1015,7 +1014,7 @@
       "unknown_state": "desconocido"
     },
     "notifications": {
-      "admin_recipient_missing": "{binary_name}: advertencia: server.contact.admin.email está vacío; las notificaciones por correo al operador no tienen destinatario alternativo",
+      "admin_recipient_missing": "{binary_name}: advertencia: contact.admin.email está vacío; las notificaciones por correo al operador no tienen destinatario alternativo",
       "smtp_detected": "{binary_name}: correo: SMTP detectado en {host}:{port} ({source})",
       "smtp_unreachable": "{binary_name}: advertencia: SMTP {host}:{port} no es accesible ({error}); se deshabilitaron las notificaciones por correo"
     },
@@ -1064,7 +1063,7 @@
       "token_metadata_warning": "{binary_name}: advertencia: no se pueden recuperar los sufijos de {count} tokens antiguos hasta que se presenten",
       "migration_warning": "{binary_name}: advertencia: se omitió la migración de configuración; se usa la configuración combinada: {error}",
       "environment_override": "{binary_name}: advertencia: {variable} {reason}",
-      "i2p_environment_invalid": "{binary_name}: advertencia: valor no válido de I2P_ENABLED; se usará server.i2p.enabled",
+      "i2p_environment_invalid": "{binary_name}: advertencia: valor no válido de I2P_ENABLED; se usará i2p.enabled",
       "environment_saved_ignored": "difiere del valor guardado y se ignoró",
       "environment_driver_scheme": "no coincide con el esquema de DATABASE_URL; el esquema de la URL determina el controlador de la base de datos",
       "config_fallback": "{binary_name}: advertencia: el ajuste no es válido o no es compatible {setting}; se aplicó una alternativa segura",
@@ -1502,11 +1501,11 @@
   "email": {
     "backup_complete": {
       "subject": "Copia completada - {app_name}",
-      "body": "COPIA COMPLETADA\n\nDe: {app_name} ({fqdn})\nHora: {timestamp}\n\nLa copia de seguridad se completó correctamente.\n\nArchivo: {filename}\nTamaño: {size}\n\nRecibe este mensaje porque las notificaciones por correo de backup_complete están habilitadas en server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "COPIA COMPLETADA\n\nDe: {app_name} ({fqdn})\nHora: {timestamp}\n\nLa copia de seguridad se completó correctamente.\n\nArchivo: {filename}\nTamaño: {size}\n\nRecibe este mensaje porque las notificaciones por correo de backup_complete están habilitadas en notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "backup_failed": {
       "subject": "Error en la copia - {app_name}",
-      "body": "ERROR EN LA COPIA\n\nDe: {app_name} ({fqdn})\nHora: {timestamp}\n\nLa copia no se completó. La última copia verificada permanece intacta, pero no se creó una nueva.\n\nArchivo: {filename}\nError: {error}\n\nRecibe este mensaje porque falló una copia de seguridad de {app_name} y las notificaciones backup_failed están habilitadas en server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "ERROR EN LA COPIA\n\nDe: {app_name} ({fqdn})\nHora: {timestamp}\n\nLa copia no se completó. La última copia verificada permanece intacta, pero no se creó una nueva.\n\nArchivo: {filename}\nError: {error}\n\nRecibe este mensaje porque falló una copia de seguridad de {app_name} y las notificaciones backup_failed están habilitadas en notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "database_error": {
       "subject": "Problema de conexión con la base de datos en {fqdn}",
@@ -1522,11 +1521,11 @@
     },
     "scheduler_error": {
       "subject": "Falló una tarea programada - {app_name}",
-      "body": "FALLÓ UNA TAREA PROGRAMADA\n\nDe: {app_name} ({fqdn})\nHora: {timestamp}\n\nFalló la tarea programada «{task_name}».\n\nError: {error}\nPróxima ejecución: {next_run}\n\nRecibe este mensaje porque las notificaciones scheduler_error están habilitadas en server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "FALLÓ UNA TAREA PROGRAMADA\n\nDe: {app_name} ({fqdn})\nHora: {timestamp}\n\nFalló la tarea programada «{task_name}».\n\nError: {error}\nPróxima ejecución: {next_run}\n\nRecibe este mensaje porque las notificaciones scheduler_error están habilitadas en notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "security_alert": {
       "subject": "Alerta de seguridad - {app_name}",
-      "body": "ALERTA DE SEGURIDAD\n\nDe: {app_name} ({fqdn})\nHora: {timestamp}\n\n{event}\n\nDetalles:\n  IP de origen: {ip}\n  {details}\n\nRecibe este mensaje porque se registró un evento de seguridad en el servidor {app_name} y las notificaciones security_alert están habilitadas en server.notifications.email.events.\n\n────────────────────────────────────────────────────────────────────────\n{app_name}\n{app_url}\n────────────────────────────────────────────────────────────────────────\n\n--\n{app_name}\n{app_url}"
+      "body": "ALERTA DE SEGURIDAD\n\nDe: {app_name} ({fqdn})\nHora: {timestamp}\n\n{event}\n\nDetalles:\n  IP de origen: {ip}\n  {details}\n\nRecibe este mensaje porque se registró un evento de seguridad en el servidor {app_name} y las notificaciones security_alert están habilitadas en notify.email.events_*\n\n────────────────────────────────────────────────────────────────────────\n{app_name}\n{app_url}\n────────────────────────────────────────────────────────────────────────\n\n--\n{app_name}\n{app_url}"
     },
     "security_report_status": {
       "subject": "Estado del informe de seguridad - {app_name}",
@@ -1534,23 +1533,23 @@
     },
     "shutdown": {
       "subject": "Servidor detenido - {app_name}",
-      "body": "SERVIDOR DETENIDO\n\nDe: {app_name} ({fqdn})\nHora: {timestamp}\n\nEl servidor se apagó y ya no acepta solicitudes.\n\nVersión: {version}\nModo: {mode}\n\nRecibe este mensaje porque las notificaciones shutdown están habilitadas en server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "SERVIDOR DETENIDO\n\nDe: {app_name} ({fqdn})\nHora: {timestamp}\n\nEl servidor se apagó y ya no acepta solicitudes.\n\nVersión: {version}\nModo: {mode}\n\nRecibe este mensaje porque las notificaciones shutdown están habilitadas en notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "ssl_expiring": {
       "subject": "El certificado SSL está por vencer - {app_name}",
-      "body": "EL CERTIFICADO SSL ESTÁ POR VENCER\n\nDe: {app_name} ({fqdn})\nHora: {timestamp}\n\nEl certificado TLS de {fqdn} vencerá pronto.\n\nVence en: {expires_in} días\nFecha de vencimiento: {expiry_date}\n\nRecibe este mensaje porque el certificado está dentro del período de aviso urgente y las notificaciones ssl_expiring están habilitadas en server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "EL CERTIFICADO SSL ESTÁ POR VENCER\n\nDe: {app_name} ({fqdn})\nHora: {timestamp}\n\nEl certificado TLS de {fqdn} vencerá pronto.\n\nVence en: {expires_in} días\nFecha de vencimiento: {expiry_date}\n\nRecibe este mensaje porque el certificado está dentro del período de aviso urgente y las notificaciones ssl_expiring están habilitadas en notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "ssl_renewal_failed": {
       "subject": "Falló la renovación SSL - {app_name}",
-      "body": "FALLÓ LA RENOVACIÓN SSL\n\nDe: {app_name} ({fqdn})\nHora: {timestamp}\n\nNo se pudo renovar el certificado TLS de {fqdn}. Si no se renueva antes de vencer, los clientes dejarán de confiar en este servidor.\n\nError: {error}\nVence en: {expires_in} días\nFecha de vencimiento: {expiry_date}\nPróximo intento: {next_retry}\n\nRecibe este mensaje porque las notificaciones ssl_renewal_failed están habilitadas en server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "FALLÓ LA RENOVACIÓN SSL\n\nDe: {app_name} ({fqdn})\nHora: {timestamp}\n\nNo se pudo renovar el certificado TLS de {fqdn}. Si no se renueva antes de vencer, los clientes dejarán de confiar en este servidor.\n\nError: {error}\nVence en: {expires_in} días\nFecha de vencimiento: {expiry_date}\nPróximo intento: {next_retry}\n\nRecibe este mensaje porque las notificaciones ssl_renewal_failed están habilitadas en notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "ssl_renewed": {
       "subject": "Certificado SSL renovado - {app_name}",
-      "body": "CERTIFICADO SSL RENOVADO\n\nDe: {app_name} ({fqdn})\nHora: {timestamp}\n\nEl certificado TLS de {fqdn} se renovó correctamente. No se requiere ninguna acción.\n\nVálido hasta: {valid_until}\nVencimiento anterior: {expiry_date}\n\nRecibe este mensaje porque las notificaciones ssl_renewed están habilitadas en server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "CERTIFICADO SSL RENOVADO\n\nDe: {app_name} ({fqdn})\nHora: {timestamp}\n\nEl certificado TLS de {fqdn} se renovó correctamente. No se requiere ninguna acción.\n\nVálido hasta: {valid_until}\nVencimiento anterior: {expiry_date}\n\nRecibe este mensaje porque las notificaciones ssl_renewed están habilitadas en notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "startup": {
       "subject": "Servidor iniciado - {app_name}",
-      "body": "SERVIDOR INICIADO\n\nDe: {app_name} ({fqdn})\nHora: {timestamp}\n\nEl servidor terminó de iniciarse y ya acepta solicitudes.\n\nVersión: {version}\nModo: {mode}\n\nRecibe este mensaje porque las notificaciones startup están habilitadas en server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "SERVIDOR INICIADO\n\nDe: {app_name} ({fqdn})\nHora: {timestamp}\n\nEl servidor terminó de iniciarse y ya acepta solicitudes.\n\nVersión: {version}\nModo: {mode}\n\nRecibe este mensaje porque las notificaciones startup están habilitadas en notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "test": {
       "subject": "Correo de prueba - {app_name}",
@@ -1558,7 +1557,7 @@
     },
     "update_available": {
       "subject": "Actualización disponible - {app_name}",
-      "body": "ACTUALIZACIÓN DISPONIBLE\n\nDe: {app_name} ({fqdn})\nHora: {timestamp}\n\nHay una versión más reciente en el canal {channel}.\n\nVersión actual: {current_version}\nNueva versión: {new_version}\n\nComando manual: {manual_command}\n\nRecibe este mensaje porque las notificaciones update_available están habilitadas en server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "ACTUALIZACIÓN DISPONIBLE\n\nDe: {app_name} ({fqdn})\nHora: {timestamp}\n\nHay una versión más reciente en el canal {channel}.\n\nVersión actual: {current_version}\nNueva versión: {new_version}\n\nComando manual: {manual_command}\n\nRecibe este mensaje porque las notificaciones update_available están habilitadas en notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "update_failed": {
       "subject": "Falló la actualización - {app_name}",
@@ -1566,7 +1565,7 @@
     },
     "update_installed": {
       "subject": "Actualización instalada - {app_name}",
-      "body": "ACTUALIZACIÓN INSTALADA\n\nDe: {app_name} ({fqdn})\nHora: {timestamp}\n\nEl servidor se actualizó y reinició.\n\nVersión anterior: {previous_version}\nNueva versión: {new_version}\n\nRecibe este mensaje porque las notificaciones update_installed están habilitadas en server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "ACTUALIZACIÓN INSTALADA\n\nDe: {app_name} ({fqdn})\nHora: {timestamp}\n\nEl servidor se actualizó y reinició.\n\nVersión anterior: {previous_version}\nNueva versión: {new_version}\n\nRecibe este mensaje porque las notificaciones update_installed están habilitadas en notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "update_staged": {
       "subject": "Actualización preparada - {app_name}",

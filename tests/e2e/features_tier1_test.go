@@ -368,6 +368,7 @@ func TestTier1SlugValidationErrors(t *testing.T) {
 		})
 	}
 
+	var conflictMessage string
 	for _, tc := range []struct {
 		name       string
 		slug       string
@@ -375,8 +376,8 @@ func TestTier1SlugValidationErrors(t *testing.T) {
 		wantText   string
 	}{
 		{name: "malformed", slug: "bad_slug", wantStatus: http.StatusBadRequest, wantText: "slug"},
-		{name: "reserved", slug: "server", wantStatus: http.StatusConflict, wantText: "reserved"},
-		{name: "duplicate", slug: "tier1dupe", wantStatus: http.StatusConflict, wantText: "already"},
+		{name: "reserved", slug: "server", wantStatus: http.StatusConflict, wantText: "already in use"},
+		{name: "duplicate", slug: "tier1dupe", wantStatus: http.StatusConflict, wantText: "already in use"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.name == "duplicate" {
@@ -397,6 +398,17 @@ func TestTier1SlugValidationErrors(t *testing.T) {
 			}
 			if !strings.Contains(strings.ToLower(string(body)), tc.wantText) || !strings.Contains(string(body), "<form") {
 				t.Errorf("validation response did not render the form error %q: %s", tc.wantText, body)
+			}
+			if tc.name == "reserved" || tc.name == "duplicate" {
+				match := regexp.MustCompile(`<p class="form-group-error" role="alert">([^<]+)</p>`).FindSubmatch(body)
+				if match == nil {
+					t.Fatal("slug conflict response omitted the generic form error")
+				}
+				if conflictMessage == "" {
+					conflictMessage = string(match[1])
+				} else if string(match[1]) != conflictMessage {
+					t.Errorf("slug conflict message = %q, want the same generic message %q", match[1], conflictMessage)
+				}
 			}
 		})
 	}

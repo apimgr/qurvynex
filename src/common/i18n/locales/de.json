@@ -607,7 +607,6 @@
     "gone": "Diese Ressource ist nicht mehr verfügbar",
     "blocked_by_blocklist": "Zugriff verweigert",
     "blocked_by_country": "Der Zugriff ist in Ihrer Region nicht verfügbar",
-    "slug_reserved": "Dieser Slug ist reserviert – bitte wählen Sie einen anderen.",
     "slug_in_use": "Dieser Slug wird bereits verwendet – bitte wählen Sie einen anderen.",
     "form_read_failed": "Die Formulardaten konnten nicht gelesen werden.",
     "invalid_url": "Geben Sie eine gültige http(s)-URL ein.",
@@ -708,7 +707,7 @@
     "flag_include_ssl": "SSL-Zertifikate in --maintenance backup einschließen",
     "flag_include_data": "Datenverzeichnis in --maintenance backup einschließen",
     "i2p": {
-      "help": "I2P-Eepsite-Verwaltung:\n\nstatus                                - Status und Adresse der Eepsite anzeigen\nvalidate                              - I2P-Konfiguration prüfen\nregenerate                            - Eine völlig neue .b32.i2p-Adresse erzeugen\n                                        DIE ALTE ADRESSE GEHT ENDGÜLTIG VERLOREN\n\nI2P ist optional: Setze server.i2p.enabled in server.yml auf true. Die Eepsite\nl läuft im Serverprozess; zum Neuerzeugen muss der Server gestoppt sein.\n\nBeispiele:\n  {binary_name} i2p status\n  {binary_name} i2p validate\n",
+      "help": "I2P-Eepsite-Verwaltung:\n\nstatus                                - Status und Adresse der Eepsite anzeigen\nvalidate                              - I2P-Konfiguration prüfen\nregenerate                            - Eine völlig neue .b32.i2p-Adresse erzeugen\n                                        DIE ALTE ADRESSE GEHT ENDGÜLTIG VERLOREN\n\nI2P ist optional: Setze i2p.enabled in server.yml auf true. Die Eepsite\nl läuft im Serverprozess; zum Neuerzeugen muss der Server gestoppt sein.\n\nBeispiele:\n  {binary_name} i2p status\n  {binary_name} i2p validate\n",
       "unknown_command": "{binary_name}: unbekannter I2P-Befehl \"{command}\" (starte '{binary_name} i2p --help')",
       "status_disabled": "I2P-Eepsite: Deaktiviert",
       "status_no_provider": "I2P-Eepsite: Kein Anbieter",
@@ -720,11 +719,11 @@
       "address": "  Adresse: {address}",
       "virtual_port": "  Virtueller Port: {port}",
       "destination_key": "  Zielschlüssel: {path}",
-      "disabled_validation": "! server.i2p.enabled ist false — die Eepsite ist deaktiviert und es erfolgen keine weiteren Prüfungen",
+      "disabled_validation": "! i2p.enabled ist false — die Eepsite ist deaktiviert und es erfolgen keine weiteren Prüfungen",
       "provider_i2pd": "✓ Anbieter: i2pd ({binary})",
       "provider_sam": "✓ Anbieter: SAM-Brücke unter {address}",
       "provider_unavailable": "✗ Anbieter: Keine i2pd-Binärdatei und SAM unter {address} nicht erreichbar",
-      "settings_valid": "✓ Alle server.i2p-Einstellungen liegen im gültigen Bereich",
+      "settings_valid": "✓ Alle i2p-Einstellungen liegen im gültigen Bereich",
       "warning": "! {warning}",
       "directory_error": "✗ Verzeichnisse: {error}",
       "directories": "✓ Verzeichnisse: {config}, {data}",
@@ -755,7 +754,7 @@
       "torrc": "  Torrc-Datei: {path}",
       "hidden_service_dir": "  Verzeichnis des Hidden Service: {path}",
       "staged_addresses": "  Bereitgestellte Vanity-Adressen: {addresses}",
-      "settings_valid": "✓ server.tor-Einstellungen liegen im gültigen Bereich",
+      "settings_valid": "✓ tor-Einstellungen liegen im gültigen Bereich",
       "validation_error": "✗ Feld {field}: {message}",
       "binary_error": "✗ Tor-Binary: {error}",
       "warning": "! {warning}",
@@ -783,7 +782,7 @@
     "email": {
       "help": "E-Mail- und Benachrichtigungsverwaltung:\n\ntest [address] - Test-E-Mail mit Beispieldaten senden (Standardempfänger reply_to; Betreff mit [TEST])\nlist - Vorlagen und Quelle auflisten\npreview <template> - Vorlage mit Beispieldaten anzeigen\nvalidate [template] - Benutzerdefinierte Vorlagen prüfen\nreset <template> - Anpassung löschen und eingebetteten Standard wiederherstellen\n\nBeispiele:\n  {binary_name} email test ops@example.com\n  {binary_name} email preview backup_failed\n  {binary_name} email reset security_alert",
       "unknown_command": "{binary_name}: unbekannter E-Mail-Befehl „{command}“ (siehe „{binary_name} email --help“)",
-      "no_recipient": "{binary_name}: kein Empfänger (Adresse angeben oder server.notifications.email.reply_to setzen)",
+      "no_recipient": "{binary_name}: kein Empfänger (Adresse angeben oder notify.email.reply_to setzen)",
       "no_smtp": "{binary_name}: kein funktionierender SMTP-Server — es wurde nichts gesendet oder eingereiht",
       "sent": "An {recipient} über {server} gesendet",
       "subject": "Betreff: {subject}",
@@ -819,7 +818,7 @@
       "restored": "{count} Datei(en) aus {name} wiederhergestellt",
       "restore_confirmation": "Die aktuelle Konfiguration und Datenbank werden überschrieben. Fortfahren? [j/N]: ",
       "password_hint": "Passworthinweis: {hint}",
-      "compliance_required": "{binary_name}: Compliance-Modus erfordert eine verschlüsselte Sicherung — setzen Sie server.backup.encryption_password in server.yml",
+      "compliance_required": "{binary_name}: Compliance-Modus erfordert eine verschlüsselte Sicherung — setzen Sie backup.encryption.password in server.yml",
       "restore_denied": "{binary_name}: Wiederherstellung verweigert — als root oder als Dienstbenutzer mit Operator-Token ausführen",
       "service_detect_failed": "{binary_name}: Dienstverwaltung vor der Wiederherstellung nicht erkannt: {error}",
       "restore_warning": "{binary_name}: Warnung zur Wiederherstellung: {warning}",
@@ -885,7 +884,7 @@
       "help": "Verwendung: {binary_name} --maintenance pgp ACTION [ARG]\n\nOpenPGP-Schlüsselpaar des Projekts verwalten.\n\nAktionen:\n  generate              Signatur-/Verschlüsselungsschlüssel erzeugen und veröffentlichen\n  rotate                Ersatzschlüssel erzeugen, signiert mit dem aktuellen Schlüssel\n  publish               Öffentlichen Schlüssel auf konfigurierten Keyservern veröffentlichen\n  export public [PATH]  Öffentlichen Schlüssel nach PATH schreiben (sonst stdout)\n  export private PATH   Entschlüsselten privaten Schlüssel schreiben (Modus 0600)\n  import FILE           ASCII-armored privaten Schlüssel importieren\n  delete                Beide Schlüssel löschen und nicht mehr bewerben",
       "unknown": "Unbekannte pgp-Aktion \"{action}\" (siehe '{binary_name} --maintenance pgp --help')",
       "exists": "Ein Schlüsselpaar existiert bereits unter {path} (mit 'pgp rotate' ersetzen).",
-      "no_contact": "Keine Sicherheitskontaktadresse konfiguriert (server.contact.security.email festlegen).",
+      "no_contact": "Keine Sicherheitskontaktadresse konfiguriert (contact.security.email festlegen).",
       "generating": "Ed25519-Signaturschlüssel mit Curve25519-Verschlüsselungs-Unterschlüssel wird erzeugt...",
       "generated": "Identität:     {identity}\nFingerabdruck: {fingerprint}\nAblauf:        {expires}\nÖffentlicher Schlüssel: {public_key}\nPrivater Schlüssel: {private_key} (verschlüsselt)",
       "rotated": "Schlüssel rotiert: {previous} -> {current}\nDer vorherige Schlüssel bleibt {days} Tage gültig.",
@@ -1015,7 +1014,7 @@
       "unknown_state": "Unbekannt"
     },
     "notifications": {
-      "admin_recipient_missing": "{binary_name}: Warnung: server.contact.admin.email ist leer; Betreiber-E-Mail-Benachrichtigungen haben keinen Ersatzempfänger",
+      "admin_recipient_missing": "{binary_name}: Warnung: contact.admin.email ist leer; Betreiber-E-Mail-Benachrichtigungen haben keinen Ersatzempfänger",
       "smtp_detected": "{binary_name}: E-Mail: SMTP erkannt unter {host}:{port} ({source})",
       "smtp_unreachable": "{binary_name}: Warnung: SMTP {host}:{port} nicht erreichbar ({error}); E-Mail-Benachrichtigungen deaktiviert"
     },
@@ -1064,7 +1063,7 @@
       "token_metadata_warning": "{binary_name}: Warnung: Suffixe von {count} alten Tokens können erst nach deren Vorlage wiederhergestellt werden",
       "migration_warning": "{binary_name}: Warnung: Konfigurationsmigration übersprungen; zusammengeführte Konfiguration wird verwendet: {error}",
       "environment_override": "{binary_name}: Warnung: {variable} {reason}",
-      "i2p_environment_invalid": "{binary_name}: Warnung: ungültiger Wert für I2P_ENABLED; server.i2p.enabled wird verwendet",
+      "i2p_environment_invalid": "{binary_name}: Warnung: ungültiger Wert für I2P_ENABLED; i2p.enabled wird verwendet",
       "environment_saved_ignored": "weicht vom gespeicherten Wert ab und wurde ignoriert",
       "environment_driver_scheme": "widerspricht dem DATABASE_URL-Schema; das URL-Schema bestimmt den Datenbanktreiber",
       "config_fallback": "{binary_name}: Warnung: ungültige oder nicht unterstützte Einstellung {setting}; ein sicherer Ersatzwert wurde angewendet",
@@ -1502,11 +1501,11 @@
   "email": {
     "backup_complete": {
       "subject": "Sicherung abgeschlossen - {app_name}",
-      "body": "SICHERUNG ABGESCHLOSSEN\n\nVon: {app_name} ({fqdn})\nZeit: {timestamp}\n\nDie Sicherung wurde erfolgreich abgeschlossen.\n\nDatei: {filename}\nGröße: {size}\n\nSie erhalten diese Nachricht, weil backup_complete-Benachrichtigungen in server.notifications.email.events aktiviert sind.\n\n--\n{app_name}\n{app_url}"
+      "body": "SICHERUNG ABGESCHLOSSEN\n\nVon: {app_name} ({fqdn})\nZeit: {timestamp}\n\nDie Sicherung wurde erfolgreich abgeschlossen.\n\nDatei: {filename}\nGröße: {size}\n\nSie erhalten diese Nachricht, weil backup_complete-Benachrichtigungen in notify.email.events_* aktiviert sind.\n\n--\n{app_name}\n{app_url}"
     },
     "backup_failed": {
       "subject": "Sicherung fehlgeschlagen - {app_name}",
-      "body": "SICHERUNG FEHLGESCHLAGEN\n\nVon: {app_name} ({fqdn})\nZeit: {timestamp}\n\nDie Sicherung wurde nicht abgeschlossen. Die letzte geprüfte Sicherung bleibt unverändert, aber es wurde keine neue erstellt.\n\nDatei: {filename}\nFehler: {error}\n\nSie erhalten diese Nachricht, weil eine Sicherung auf Ihrem {app_name}-Server fehlgeschlagen ist und backup_failed-Benachrichtigungen in server.notifications.email.events aktiviert sind.\n\n--\n{app_name}\n{app_url}"
+      "body": "SICHERUNG FEHLGESCHLAGEN\n\nVon: {app_name} ({fqdn})\nZeit: {timestamp}\n\nDie Sicherung wurde nicht abgeschlossen. Die letzte geprüfte Sicherung bleibt unverändert, aber es wurde keine neue erstellt.\n\nDatei: {filename}\nFehler: {error}\n\nSie erhalten diese Nachricht, weil eine Sicherung auf Ihrem {app_name}-Server fehlgeschlagen ist und backup_failed-Benachrichtigungen in notify.email.events_* aktiviert sind.\n\n--\n{app_name}\n{app_url}"
     },
     "database_error": {
       "subject": "Datenbankverbindungsproblem auf {fqdn}",
@@ -1522,11 +1521,11 @@
     },
     "scheduler_error": {
       "subject": "Geplante Aufgabe fehlgeschlagen - {app_name}",
-      "body": "GEPLANTE AUFGABE FEHLGESCHLAGEN\n\nVon: {app_name} ({fqdn})\nZeit: {timestamp}\n\nDie geplante Aufgabe „{task_name}“ ist fehlgeschlagen.\n\nFehler: {error}\nNächster Lauf: {next_run}\n\nSie erhalten diese Nachricht, weil scheduler_error-Benachrichtigungen in server.notifications.email.events aktiviert sind.\n\n--\n{app_name}\n{app_url}"
+      "body": "GEPLANTE AUFGABE FEHLGESCHLAGEN\n\nVon: {app_name} ({fqdn})\nZeit: {timestamp}\n\nDie geplante Aufgabe „{task_name}“ ist fehlgeschlagen.\n\nFehler: {error}\nNächster Lauf: {next_run}\n\nSie erhalten diese Nachricht, weil scheduler_error-Benachrichtigungen in notify.email.events_* aktiviert sind.\n\n--\n{app_name}\n{app_url}"
     },
     "security_alert": {
       "subject": "Sicherheitswarnung - {app_name}",
-      "body": "SICHERHEITSWARNUNG\n\nVon: {app_name} ({fqdn})\nZeit: {timestamp}\n\n{event}\n\nDetails:\n  Quell-IP: {ip}\n  {details}\n\nSie erhalten diese Nachricht, weil auf Ihrem {app_name}-Server ein Sicherheitsereignis protokolliert wurde und security_alert-Benachrichtigungen in server.notifications.email.events aktiviert sind.\n\n────────────────────────────────────────────────────────────────────────\n{app_name}\n{app_url}\n────────────────────────────────────────────────────────────────────────\n\n--\n{app_name}\n{app_url}"
+      "body": "SICHERHEITSWARNUNG\n\nVon: {app_name} ({fqdn})\nZeit: {timestamp}\n\n{event}\n\nDetails:\n  Quell-IP: {ip}\n  {details}\n\nSie erhalten diese Nachricht, weil auf Ihrem {app_name}-Server ein Sicherheitsereignis protokolliert wurde und security_alert-Benachrichtigungen in notify.email.events_* aktiviert sind.\n\n────────────────────────────────────────────────────────────────────────\n{app_name}\n{app_url}\n────────────────────────────────────────────────────────────────────────\n\n--\n{app_name}\n{app_url}"
     },
     "security_report_status": {
       "subject": "Status des Sicherheitsberichts - {app_name}",
@@ -1534,23 +1533,23 @@
     },
     "shutdown": {
       "subject": "Server angehalten - {app_name}",
-      "body": "SERVER ANGEHALTEN\n\nVon: {app_name} ({fqdn})\nZeit: {timestamp}\n\nDieser Server wurde heruntergefahren und nimmt keine Anfragen mehr an.\n\nVersion: {version}\nModus: {mode}\n\nSie erhalten diese Nachricht, weil shutdown-Benachrichtigungen in server.notifications.email.events aktiviert sind.\n\n--\n{app_name}\n{app_url}"
+      "body": "SERVER ANGEHALTEN\n\nVon: {app_name} ({fqdn})\nZeit: {timestamp}\n\nDieser Server wurde heruntergefahren und nimmt keine Anfragen mehr an.\n\nVersion: {version}\nModus: {mode}\n\nSie erhalten diese Nachricht, weil shutdown-Benachrichtigungen in notify.email.events_* aktiviert sind.\n\n--\n{app_name}\n{app_url}"
     },
     "ssl_expiring": {
       "subject": "SSL-Zertifikat läuft bald ab - {app_name}",
-      "body": "SSL-ZERTIFIKAT LÄUFT BALD AB\n\nVon: {app_name} ({fqdn})\nZeit: {timestamp}\n\nDas TLS-Zertifikat für {fqdn} läuft bald ab.\n\nAblauf in: {expires_in} Tagen\nAblaufdatum: {expiry_date}\n\nSie erhalten diese Nachricht, weil sich das Zertifikat im dringenden Warnzeitraum befindet und ssl_expiring-Benachrichtigungen in server.notifications.email.events aktiviert sind.\n\n--\n{app_name}\n{app_url}"
+      "body": "SSL-ZERTIFIKAT LÄUFT BALD AB\n\nVon: {app_name} ({fqdn})\nZeit: {timestamp}\n\nDas TLS-Zertifikat für {fqdn} läuft bald ab.\n\nAblauf in: {expires_in} Tagen\nAblaufdatum: {expiry_date}\n\nSie erhalten diese Nachricht, weil sich das Zertifikat im dringenden Warnzeitraum befindet und ssl_expiring-Benachrichtigungen in notify.email.events_* aktiviert sind.\n\n--\n{app_name}\n{app_url}"
     },
     "ssl_renewal_failed": {
       "subject": "SSL-Erneuerung fehlgeschlagen - {app_name}",
-      "body": "SSL-ERNEUERUNG FEHLGESCHLAGEN\n\nVon: {app_name} ({fqdn})\nZeit: {timestamp}\n\nDas TLS-Zertifikat für {fqdn} konnte nicht erneuert werden. Wird es nicht vor dem Ablauf erneuert, vertrauen Clients diesem Server nicht mehr.\n\nFehler: {error}\nAblauf in: {expires_in} Tagen\nAblaufdatum: {expiry_date}\nNächster Versuch: {next_retry}\n\nSie erhalten diese Nachricht, weil ssl_renewal_failed-Benachrichtigungen in server.notifications.email.events aktiviert sind.\n\n--\n{app_name}\n{app_url}"
+      "body": "SSL-ERNEUERUNG FEHLGESCHLAGEN\n\nVon: {app_name} ({fqdn})\nZeit: {timestamp}\n\nDas TLS-Zertifikat für {fqdn} konnte nicht erneuert werden. Wird es nicht vor dem Ablauf erneuert, vertrauen Clients diesem Server nicht mehr.\n\nFehler: {error}\nAblauf in: {expires_in} Tagen\nAblaufdatum: {expiry_date}\nNächster Versuch: {next_retry}\n\nSie erhalten diese Nachricht, weil ssl_renewal_failed-Benachrichtigungen in notify.email.events_* aktiviert sind.\n\n--\n{app_name}\n{app_url}"
     },
     "ssl_renewed": {
       "subject": "SSL-Zertifikat erneuert - {app_name}",
-      "body": "SSL-ZERTIFIKAT ERNEUERT\n\nVon: {app_name} ({fqdn})\nZeit: {timestamp}\n\nDas TLS-Zertifikat für {fqdn} wurde erfolgreich erneuert. Es ist keine Aktion erforderlich.\n\nGültig bis: {valid_until}\nVorheriges Ablaufdatum: {expiry_date}\n\nSie erhalten diese Nachricht, weil ssl_renewed-Benachrichtigungen in server.notifications.email.events aktiviert sind.\n\n--\n{app_name}\n{app_url}"
+      "body": "SSL-ZERTIFIKAT ERNEUERT\n\nVon: {app_name} ({fqdn})\nZeit: {timestamp}\n\nDas TLS-Zertifikat für {fqdn} wurde erfolgreich erneuert. Es ist keine Aktion erforderlich.\n\nGültig bis: {valid_until}\nVorheriges Ablaufdatum: {expiry_date}\n\nSie erhalten diese Nachricht, weil ssl_renewed-Benachrichtigungen in notify.email.events_* aktiviert sind.\n\n--\n{app_name}\n{app_url}"
     },
     "startup": {
       "subject": "Server gestartet - {app_name}",
-      "body": "SERVER GESTARTET\n\nVon: {app_name} ({fqdn})\nZeit: {timestamp}\n\nDer Serverstart ist abgeschlossen; der Server nimmt jetzt Anfragen an.\n\nVersion: {version}\nModus: {mode}\n\nSie erhalten diese Nachricht, weil startup-Benachrichtigungen in server.notifications.email.events aktiviert sind.\n\n--\n{app_name}\n{app_url}"
+      "body": "SERVER GESTARTET\n\nVon: {app_name} ({fqdn})\nZeit: {timestamp}\n\nDer Serverstart ist abgeschlossen; der Server nimmt jetzt Anfragen an.\n\nVersion: {version}\nModus: {mode}\n\nSie erhalten diese Nachricht, weil startup-Benachrichtigungen in notify.email.events_* aktiviert sind.\n\n--\n{app_name}\n{app_url}"
     },
     "test": {
       "subject": "Test-E-Mail - {app_name}",
@@ -1558,7 +1557,7 @@
     },
     "update_available": {
       "subject": "Update verfügbar - {app_name}",
-      "body": "UPDATE VERFÜGBAR\n\nVon: {app_name} ({fqdn})\nZeit: {timestamp}\n\nAuf dem Kanal {channel} ist eine neuere Version verfügbar.\n\nAktuelle Version: {current_version}\nNeue Version: {new_version}\n\nManueller Befehl: {manual_command}\n\nSie erhalten diese Nachricht, weil update_available-Benachrichtigungen in server.notifications.email.events aktiviert sind.\n\n--\n{app_name}\n{app_url}"
+      "body": "UPDATE VERFÜGBAR\n\nVon: {app_name} ({fqdn})\nZeit: {timestamp}\n\nAuf dem Kanal {channel} ist eine neuere Version verfügbar.\n\nAktuelle Version: {current_version}\nNeue Version: {new_version}\n\nManueller Befehl: {manual_command}\n\nSie erhalten diese Nachricht, weil update_available-Benachrichtigungen in notify.email.events_* aktiviert sind.\n\n--\n{app_name}\n{app_url}"
     },
     "update_failed": {
       "subject": "Update fehlgeschlagen - {app_name}",
@@ -1566,7 +1565,7 @@
     },
     "update_installed": {
       "subject": "Update installiert - {app_name}",
-      "body": "UPDATE INSTALLIERT\n\nVon: {app_name} ({fqdn})\nZeit: {timestamp}\n\nDieser Server hat sich aktualisiert und neu gestartet.\n\nVorherige Version: {previous_version}\nNeue Version: {new_version}\n\nSie erhalten diese Nachricht, weil update_installed-Benachrichtigungen in server.notifications.email.events aktiviert sind.\n\n--\n{app_name}\n{app_url}"
+      "body": "UPDATE INSTALLIERT\n\nVon: {app_name} ({fqdn})\nZeit: {timestamp}\n\nDieser Server hat sich aktualisiert und neu gestartet.\n\nVorherige Version: {previous_version}\nNeue Version: {new_version}\n\nSie erhalten diese Nachricht, weil update_installed-Benachrichtigungen in notify.email.events_* aktiviert sind.\n\n--\n{app_name}\n{app_url}"
     },
     "update_staged": {
       "subject": "Update bereitgestellt - {app_name}",

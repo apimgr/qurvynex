@@ -75,7 +75,7 @@ func TestCSRFCookieIsNotSignedWithoutDatabaseSecrets(t *testing.T) {
 	defer func() { _ = store.Close() }()
 
 	cfg := config.Default("")
-	d := &deps{csrf: cfg.Server.CSRF, resolver: NewProxyResolver(nil), secretKeys: security.NewSecretKeyring(nil, nil, nil, nil), store: store}
+	d := &deps{csrf: cfg.Web.CSRF, resolver: NewProxyResolver(nil), secretKeys: security.NewSecretKeyring(nil, nil, nil, nil), store: store}
 	rec := httptest.NewRecorder()
 	d.csrfMiddleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)

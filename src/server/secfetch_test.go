@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/apimgr/shortner/src/config"
 )
 
 // TestStateChangingMethod covers every mutating verb plus GET/HEAD, which
@@ -30,11 +32,12 @@ func TestStateChangingMethod(t *testing.T) {
 
 // TestIsCSRFExempt covers a prefix match and a non-matching path.
 func TestIsCSRFExempt(t *testing.T) {
-	if !isCSRFExempt("/api/v1/links") {
-		t.Error("expected /api/v1/links to be CSRF-exempt")
+	csrf := config.CSRF{ExemptPaths: []string{"/server/callback"}}
+	if !isCSRFExempt("/server/callback/provider", csrf) {
+		t.Error("expected configured frontend path to be CSRF-exempt")
 	}
-	if isCSRFExempt("/server/consent") {
-		t.Error("expected /server/consent to not be CSRF-exempt")
+	if isCSRFExempt("/server/consent", csrf) {
+		t.Error("expected unconfigured frontend path to require CSRF")
 	}
 }
 
@@ -125,10 +128,9 @@ func TestSecFetchMiddlewareAllowsCrossSiteOnExemptPath(t *testing.T) {
 	}
 }
 
-// TestSecFetchMiddlewareBlocksNavigateModeOnAPI proves a form-based
-// navigation to an API URL is rejected outright, per the navigation-CSRF
-// guard, even when Sec-Fetch-Site is same-origin.
-func TestSecFetchMiddlewareBlocksNavigateModeOnAPI(t *testing.T) {
+// TestSecFetchMiddlewareLeavesBackendRequestsAlone proves the frontend-only
+// Fetch Metadata layer does not apply to backend API requests.
+func TestSecFetchMiddlewareLeavesBackendRequestsAlone(t *testing.T) {
 	d := testDeps(t)
 	d.cfgHeaders.SecFetchValidation = true
 
@@ -139,8 +141,8 @@ func TestSecFetchMiddlewareBlocksNavigateModeOnAPI(t *testing.T) {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusForbidden {
-		t.Errorf("status = %d, want 403 for a navigate-mode POST to an API URL", rec.Code)
+	if rec.Code != http.StatusOK {
+		t.Errorf("status = %d, want 200 for a backend API request", rec.Code)
 	}
 }
 

@@ -223,8 +223,8 @@ func New(opts Options) *Server {
 		errorLogSecrets: remotelog.ConfiguredSecrets(cfg),
 		operatorTok:     operatorToken,
 		secretKeys:      secretKeys,
-		cors:            cfg.Server.CORS,
-		csrf:            cfg.Server.CSRF,
+		cors:            cfg.Web.CORS,
+		csrf:            cfg.Web.CSRF,
 		geo:             opts.GeoIP,
 		geoCfg:          cfg.Server.GeoIP,
 		metrics:         opts.Metrics,
@@ -349,32 +349,34 @@ func New(opts Options) *Server {
 	(&sitemapDeps{cfg: cfg, resolver: resolver, startTime: opts.StartTime, sqlDB: opts.DB, assetDir: filepath.Join(opts.DataDir, "assets"), cacheDir: opts.CacheDir, branding: brandState}).registerSitemapRoutes(r)
 	registerPWARoutes(r, opts.Version, opts.CommitID, brandState, resolver)
 
-	fd.registerFrontendRoutes(r, hd, ld)
-	r.Get("/server/tracking.js", fd.trackingScriptHandler)
-	r.Get("/server/preferences", fd.preferencesHandler)
-	r.Post("/server/preferences", fd.preferencesHandler)
-	registerPreferencePages(r, fd, cfg)
-	r.Post("/server/preferences/token/restore", fd.tokenRestoreHandler)
-	r.Post("/server/preferences/token/create", fd.tokenIssueHandler)
-	r.Post("/server/preferences/token/reveal", fd.tokenPrimaryRevealHandler)
-	r.Post("/server/preferences/token/rotate", fd.tokenPrimaryRotateHandler)
-	r.Post("/server/preferences/token/revoke", fd.tokenPrimaryRevokeHandler)
-	r.Post("/server/preferences/token/forget", fd.tokenForgetHandler)
-	r.Post("/server/preferences/tokens", fd.tokenCreateHandler)
-	r.Post("/server/preferences/tokens/{id}/reveal", fd.tokenLinkedRevealHandler)
-	r.Post("/server/preferences/tokens/{id}/rotate", fd.tokenLinkedRotateHandler)
-	r.Post("/server/preferences/tokens/{id}/update", fd.tokenLinkedUpdateHandler)
-	r.Post("/server/preferences/tokens/{id}/revoke", fd.tokenLinkedRevokeHandler)
+	r.Group(func(front chi.Router) {
+		front.Use(d.csrfMiddleware)
+		front.Use(d.secFetchMiddleware)
+		fd.registerFrontendRoutes(front, hd, ld)
+		front.Get("/server/tracking.js", fd.trackingScriptHandler)
+		front.Get("/server/preferences", fd.preferencesHandler)
+		front.Post("/server/preferences", fd.preferencesHandler)
+		registerPreferencePages(front, fd, cfg)
+		front.Post("/server/preferences/token/restore", fd.tokenRestoreHandler)
+		front.Post("/server/preferences/token/create", fd.tokenIssueHandler)
+		front.Post("/server/preferences/token/reveal", fd.tokenPrimaryRevealHandler)
+		front.Post("/server/preferences/token/rotate", fd.tokenPrimaryRotateHandler)
+		front.Post("/server/preferences/token/revoke", fd.tokenPrimaryRevokeHandler)
+		front.Post("/server/preferences/token/forget", fd.tokenForgetHandler)
+		front.Post("/server/preferences/tokens", fd.tokenCreateHandler)
+		front.Post("/server/preferences/tokens/{id}/reveal", fd.tokenLinkedRevealHandler)
+		front.Post("/server/preferences/tokens/{id}/rotate", fd.tokenLinkedRotateHandler)
+		front.Post("/server/preferences/tokens/{id}/update", fd.tokenLinkedUpdateHandler)
+		front.Post("/server/preferences/tokens/{id}/revoke", fd.tokenLinkedRevokeHandler)
 
-	r.Get("/static/css/runtime.css", fd.runtimeCSSHandler)
-	r.Head("/static/css/runtime.css", fd.runtimeCSSHandler)
-	r.Handle("/static/*", staticAssetHandler(assetStamp(opts.Version, opts.CommitID)))
+		front.Get("/static/css/runtime.css", fd.runtimeCSSHandler)
+		front.Head("/static/css/runtime.css", fd.runtimeCSSHandler)
+		front.Handle("/static/*", staticAssetHandler(assetStamp(opts.Version, opts.CommitID)))
 
-	// AI.md PART 30: the WebUI's JavaScript reads the same embedded locale
-	// files the server renders from, so a dynamic string never disagrees
-	// with a server-rendered one.
-	r.Get("/locales/{lang}.json", localesHandler)
-	r.Head("/locales/{lang}.json", localesHandler)
+		// The UI consumes the same embedded locales the server renders.
+		front.Get("/locales/{lang}.json", localesHandler)
+		front.Head("/locales/{lang}.json", localesHandler)
+	})
 	fd.routeMatch = func(path string) (string, map[string]string, bool) {
 		rctx := chi.NewRouteContext()
 		if !r.Match(rctx, http.MethodGet, path) {

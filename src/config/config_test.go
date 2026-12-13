@@ -108,6 +108,9 @@ func TestDefault(t *testing.T) {
 	if cfg.Server.Token != "" {
 		t.Errorf("Token = %q, want empty", cfg.Server.Token)
 	}
+	if cfg.Web.CORS.Policy != "*" || !cfg.Web.CSRF.Enabled || cfg.Web.CSRF.Secure != "auto" {
+		t.Errorf("web security defaults = CORS:%+v CSRF:%+v", cfg.Web.CORS, cfg.Web.CSRF)
+	}
 	if !reflect.DeepEqual(cfg.Server.Pages.Contact.Antispam, ContactAntispam{
 		Honeypot: true, MinFillSeconds: 3, MaxAgeSeconds: 43200, ReviewMinSeconds: 2, ReviewMaxSeconds: 900,
 		PerIP: 5, PerEmail: 3, Global: 60, Window: "1h",
@@ -427,8 +430,8 @@ func TestMigrateAreaFilesKeepsDropInPathPrecedence(t *testing.T) {
 	}
 	dropIn := filepath.Join(dir, "server.d", "50-custom.yml")
 	currentOverride, err := os.ReadFile(dropIn)
-	if err != nil || string(currentOverride) != override {
-		t.Fatal("migration changed the overriding drop-in")
+	if err != nil || !strings.Contains(string(currentOverride), "branding:\n  title: Drop-in title") {
+		t.Fatalf("migration did not move the overriding drop-in to the canonical path: %s", currentOverride)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "server.d", "50-custom.yml")); err != nil {
 		t.Fatalf("legacy drop-in directory was not renamed: %v", err)
@@ -480,10 +483,40 @@ func TestMigrateAreaFilesRenamesLegacyKeys(t *testing.T) {
 	}
 }
 
+func TestCORSUsesWebPolicyAndMigratesLegacyOrigins(t *testing.T) {
+	var cfg Config
+	if err := yaml.Unmarshal([]byte("web:\n  cors: 'remote,https://client.example'\n"), &cfg); err != nil {
+		t.Fatalf("unmarshal web.cors policy: %v", err)
+	}
+	if cfg.Web.CORS.Policy != "remote,https://client.example" || len(cfg.Web.CORS.AllowedOrigins) != 1 || cfg.Web.CORS.AllowedOrigins[0] != "https://client.example" {
+		t.Fatalf("CORS policy = %+v", cfg.Web.CORS)
+	}
+	if err := yaml.Unmarshal([]byte("web:\n  cors: 'https://client.example/path'\n"), &cfg); err == nil {
+		t.Fatal("accepted an explicit CORS origin with a path")
+	}
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "server.yml")
+	legacy := "server:\n  cors:\n    allowed_origins:\n      - https://client.example\n      - https://admin.example\n    allow_credentials: true\n    max_age: 600\n"
+	if err := os.WriteFile(path, []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := MigrateAreaFiles(path); err != nil {
+		t.Fatalf("MigrateAreaFiles(): %v", err)
+	}
+	migrated, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(migrated), `cors: https://client.example,https://admin.example`) || strings.Contains(string(migrated), "server:\n  cors:") {
+		t.Fatalf("legacy CORS was not migrated to the policy string: %s", migrated)
+	}
+}
+
 func TestMigrateRemovedConfigurationKeysInPlace(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "server.yml")
-	legacy := "server:\n  backup:\n    disk_threshold: 80\n  compliance:\n    enabled: true\n  contact:\n    antispam:\n      strikes: 5\n  csrf:\n    cookie_name: old_csrf\n    header_name: X-Old-CSRF\n    token_length: 16\n  restore:\n    max_file_size: 1G\n    max_ratio: 20\nweb:\n  well_known:\n    webfinger:\n      enabled: true\n"
+	legacy := "server:\n  backup:\n    disk_threshold: 80\n  compliance:\n    enabled: true\n  contact:\n    antispam:\n      strikes: 5\n  csrf:\n    enabled: false\n    secure: auto\n    cookie_name: old_csrf\n    header_name: X-Old-CSRF\n    token_length: 16\n  restore:\n    max_file_size: 1G\n    max_ratio: 20\nweb:\n  well_known:\n    webfinger:\n      enabled: true\n"
 	if err := os.WriteFile(path, []byte(legacy), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -500,8 +533,11 @@ func TestMigrateRemovedConfigurationKeysInPlace(t *testing.T) {
 			t.Errorf("legacy key %q remains after migration: %s", removed, text)
 		}
 	}
-	if !strings.Contains(text, "pages:") || !strings.Contains(text, "antispam:") || !strings.Contains(text, "strikes: 5") {
+	if !strings.Contains(text, "page:") || !strings.Contains(text, "antispam:") || !strings.Contains(text, "strikes: 5") {
 		t.Errorf("contact antispam was not moved to its canonical location: %s", text)
+	}
+	if !strings.Contains(text, "web:") || !strings.Contains(text, "csrf:") || !strings.Contains(text, "enabled: false") || strings.Contains(text, "server:\n  csrf:") {
+		t.Errorf("CSRF configuration was not moved to web.csrf: %s", text)
 	}
 }
 
@@ -1023,7 +1059,7 @@ func TestSaveAndReload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasSuffix(string(data), "\n") || strings.HasSuffix(string(data), "\n\n") || !strings.Contains(string(data), "\n  database:\n    driver:") {
+	if !strings.HasSuffix(string(data), "\n") || strings.HasSuffix(string(data), "\n\n") || !strings.Contains(string(data), "\ndb:\n  driver:") {
 		t.Fatalf("saved YAML must have one trailing newline and two-space nesting; got suffix %q", string(data[len(data)-min(len(data), 100):]))
 	}
 	if strings.Contains(string(data), "config-token") {
@@ -1339,7 +1375,7 @@ func TestRemoteLokiCredentialsAreStoredOnlyInSecrets(t *testing.T) {
 	}
 	for _, value := range []string{"loki-user", "loki-password"} {
 		if !strings.Contains(string(secretsData), value) {
-			t.Error("secrets.yml does not contain a remote Loki credential")
+			t.Errorf("secrets.yml does not contain expected remote Loki credential %q", value)
 		}
 	}
 	loaded, err := Load(path, "")

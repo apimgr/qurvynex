@@ -347,16 +347,36 @@ func (hd *headerDeps) learnedOrigins(r *http.Request) string {
 		origins = append(origins, o)
 	}
 
-	proto, fqdn, port := hd.resolver.GetURLVars(r)
-	if fqdn != "" {
-		host := fqdn
-		if port != "" && port != "80" && port != "443" {
-			host = fqdn + ":" + port
+	cors := hd.cfg.Web.CORS
+	if cors.HasPolicy {
+		if cors.Policy == "" || cors.Policy == "*" {
+			return ""
 		}
-		add(proto + "://" + host)
-	}
-	for _, o := range hd.cfg.Server.CORS.AllowedOrigins {
-		add(o)
+		for _, item := range strings.Split(cors.Policy, ",") {
+			switch item = strings.TrimSpace(item); item {
+			case "fqdn":
+				for _, domain := range hd.resolver.ConfiguredDomains() {
+					add("https://" + domain)
+				}
+				proto, host, port := hd.resolver.GetURLVars(r)
+				if host != "" {
+					if port != "" && port != "80" && port != "443" {
+						host += ":" + port
+					}
+					add(proto + "://" + host)
+				}
+			case "remote":
+				for _, domain := range hd.resolver.LearnedDomains() {
+					add("https://" + domain)
+				}
+			default:
+				add(item)
+			}
+		}
+	} else {
+		for _, o := range cors.AllowedOrigins {
+			add(o)
+		}
 	}
 	return strings.Join(origins, " ")
 }

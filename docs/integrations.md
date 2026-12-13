@@ -39,7 +39,7 @@ Prometheus-format metrics and a Grafana-oriented JSON view are served from:
 
 with identical handlers mirrored at `/api/metrics[/{service}]`,
 `/api/{api_version}/server/metrics[/{service}]`, and — when
-`server.metrics.root.enabled` is on — `/metrics`. None of the
+`metrics.root.enabled` is on — `/metrics`. None of the
 aliases is a redirect.
 
 The importable Grafana dashboard includes HTTP, database, cache, system,
@@ -85,14 +85,13 @@ TLS files; cluster join does not transfer private keys.
 Each service has its own bearer token, configured separately:
 
 ```yaml
-server:
-  metrics:
-    enabled: true
-    auth:
-      allow_unauthenticated: false
-      tokens:
-        prometheus: "..."
-        grafana: "..."
+metrics:
+  enabled: true
+  auth:
+    allow_unauthenticated: false
+    tokens:
+      prometheus: "..."
+      grafana: "..."
 ```
 
 The token must be in the `Authorization` header. The `?token=` query
@@ -130,7 +129,7 @@ All metrics carry the `shortner_` prefix.
 | Remote logging | Dropped events by Loki or syslog sink |
 
 Histogram buckets for durations and sizes are configurable via
-`server.metrics.duration_buckets` and `server.metrics.size_buckets`.
+`metrics.duration_buckets` and `metrics.size_buckets`.
 
 Business gauges cover total links, links created and clicked in 24 hours,
 and active API tokens. Tor circuit and request gauges are collected when
@@ -145,14 +144,13 @@ GeoIP enriches click analytics with a country and region. Operator policy can
 also block request countries or restrict selected public content IDs.
 
 ```yaml
-server:
-  geoip:
-    deny_countries: []
-    allow_countries: []
-    unknown_behavior: allow
-    tor_behavior: allow
-    presets: {}
-    content_restrictions: {}
+geoip:
+  deny_countries: []
+  allow_countries: []
+  unknown_behavior: allow
+  tor_behavior: allow
+  presets: {}
+  content_restrictions: {}
 ```
 
 Databases are `.mmdb` files downloaded from the `latest` GitHub release assets
@@ -184,19 +182,16 @@ access-control boundary — it is trivially bypassed with a VPN.
 configure in the common case.
 
 ```yaml
-server:
-  notifications:
-    email:
-      smtp:
-        host: ""
-        port: 587
-        username: ""
-        password: ""
-        tls: "auto"
-      from:
-        name: ""
-        email: ""
-      reply_to: ""
+notify:
+  email:
+    smtp_host: ""
+    smtp_port: 587
+    smtp_username: ""
+    smtp_password: ""
+    smtp_tls: "auto"
+    from_name: ""
+    from_email: ""
+    reply_to: ""
 ```
 
 ### Auto-detection
@@ -247,13 +242,12 @@ for the complete precedence and initialization rules.
 
 ### Events and templates
 
-Thirteen email events are supported. The operator event switches are under
-`server.notifications.email.events`: `startup`, `shutdown`,
-`backup_complete`, `backup_failed`, `ssl_expiring`, `ssl_renewed`,
-`ssl_renewal_failed`, `security_alert`, `scheduler_error`,
-`update_available`, `update_installed`, and the operator-triggered `test`.
+Email event switches use flat keys such as `notify.email.events_startup` and
+`notify.email.events_backup_failed`; see the complete list in the
+[configuration reference](configuration.md#notifications). The operator-
+triggered `test` command sends a test message and has no configuration key.
 The `database_error` notification has its own enable, failure threshold,
-check interval, and repeat settings under `server.notifications.database_error`.
+check interval, and repeat settings under `notify.database_error`.
 
 Defaults are conservative — failures notify, successes mostly do not.
 
@@ -304,11 +298,10 @@ Terminate TLS at a proxy if you are not using the built-in ACME support.
 Then declare the proxy so client IPs resolve correctly:
 
 ```yaml
-server:
-  trusted_proxies:
-    additional:
-      - "203.0.113.10"
-      - "10.20.0.0/16"
+proxy:
+  trusted:
+    - "203.0.113.10"
+    - "10.20.0.0/16"
 ```
 
 Private ranges are always trusted; you only need to add public addresses.
@@ -401,8 +394,10 @@ identity provider must serve its own metadata endpoint.
 
 ## Webhooks
 
-Outbound webhooks use the role configuration under
-`server.contact.{admin,security,abuse,general}.webhooks`. Supported adapters
+Outbound webhooks use flat role keys such as
+`contact.admin.webhooks_telegram` and `contact.security.webhooks_generic`.
+Each configured endpoint has a corresponding generated
+`contact.{role}.webhooks_{transport}_secret` key. Supported adapters
 are Telegram, Discord, Slack, Mattermost, Pushover, Gotify, and generic HTTPS
 JSON. Events include operator notifications and accepted contact/security
 reports; shortened-link creation and click events are not emitted.
@@ -484,15 +479,15 @@ background jobs in the server and can be cancelled or inspected through the
 CLI.
 
 Publishing either overlay address through `/api/autodiscover` is disabled
-by default. Set `server.tor.expose: true` or `server.i2p.expose: true` to
+by default. Set `tor.expose: true` or `i2p.expose: true` to
 advertise the corresponding address; enabling the overlay alone does not
 publish it.
 
 I2P support is off by default on bare metal and VMs, and on by default in
 containers. The binary computes that default; the Docker image does not set
-`I2P_ENABLED`. On first run, `I2P_ENABLED` seeds `server.i2p.enabled` only
+`I2P_ENABLED`. On first run, `I2P_ENABLED` seeds `i2p.enabled` only
 when no explicit value is configured. It is ignored on later starts; change
-the saved `server.i2p.enabled` setting instead; there is no `--i2p` runtime
+the saved `i2p.enabled` setting instead; there is no `--i2p` runtime
 flag.
 The server can use a managed `i2pd` process or an external SAMv3 bridge. Its
 `.b32.i2p` address is served over HTTP.

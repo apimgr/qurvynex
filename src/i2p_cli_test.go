@@ -117,7 +117,7 @@ func TestRunI2PValidateDisabled(t *testing.T) {
 	if code != 0 {
 		t.Errorf("code = %d, want 0", code)
 	}
-	if !strings.Contains(out, "server.i2p.enabled is false") {
+	if !strings.Contains(out, "i2p.enabled is false") {
 		t.Errorf("stdout = %q, want the opt-out message", out)
 	}
 }

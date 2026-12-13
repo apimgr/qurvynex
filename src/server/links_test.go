@@ -145,7 +145,7 @@ func TestAPILinkCreateIgnoresOwnerCookie(t *testing.T) {
 
 func TestCreateLinkHandler_CustomSlug(t *testing.T) {
 	ld, _ := testLinkDeps(t)
-	body := []byte(`{"url":"https://example.com","slug":"mylink"}`)
+	body := []byte(`{"url":"https://example.com","slug":"MyLink"}`)
 	req := newChiRequest(http.MethodPost, "/api/v1/links", body, "")
 	rec := httptest.NewRecorder()
 
@@ -161,7 +161,7 @@ func TestCreateLinkHandler_CustomSlug(t *testing.T) {
 		t.Fatalf("json.Unmarshal() error = %v", err)
 	}
 	if resp.Data.ShortCode != "mylink" {
-		t.Errorf("short_code = %q, want mylink", resp.Data.ShortCode)
+		t.Errorf("short_code = %q, want normalized lowercase mylink", resp.Data.ShortCode)
 	}
 }
 
@@ -183,6 +183,29 @@ func TestCreateLinkHandler_DuplicateSlugConflict(t *testing.T) {
 	if rec2.Code != http.StatusConflict {
 		t.Fatalf("second create status = %d, want 409", rec2.Code)
 	}
+	var duplicateError struct {
+		Error   string `json:"error"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(rec2.Body.Bytes(), &duplicateError); err != nil {
+		t.Fatalf("decode duplicate slug error: %v", err)
+	}
+	reservedReq := newChiRequest(http.MethodPost, "/api/v1/links", []byte(`{"url":"https://example.com","slug":"api"}`), "")
+	reservedRec := httptest.NewRecorder()
+	ld.createLinkHandler(reservedRec, reservedReq)
+	if reservedRec.Code != http.StatusConflict {
+		t.Fatalf("reserved slug status = %d, want 409", reservedRec.Code)
+	}
+	var reservedError struct {
+		Error   string `json:"error"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(reservedRec.Body.Bytes(), &reservedError); err != nil {
+		t.Fatalf("decode reserved slug error: %v", err)
+	}
+	if duplicateError != reservedError {
+		t.Errorf("duplicate slug error = %+v, reserved slug error = %+v; want indistinguishable public errors", duplicateError, reservedError)
+	}
 	if got := testOwnerCount(t, sqlDB); got != ownerCountAfterFirst {
 		t.Errorf("owner count after duplicate slug = %d, want %d", got, ownerCountAfterFirst)
 	}
@@ -190,7 +213,7 @@ func TestCreateLinkHandler_DuplicateSlugConflict(t *testing.T) {
 
 func TestCreateLinkHandler_ReservedSlug(t *testing.T) {
 	ld, sqlDB := testLinkDeps(t)
-	body := []byte(`{"url":"https://example.com","slug":"api"}`)
+	body := []byte(`{"url":"https://example.com","slug":"@ＡＰＩ"}`)
 	req := newChiRequest(http.MethodPost, "/api/v1/links", body, "")
 	rec := httptest.NewRecorder()
 

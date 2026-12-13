@@ -28,8 +28,8 @@
 - Build ordinary page links with `BuildURL`; consumers requiring absolute URLs use `BuildAbsoluteURL` and follow the specified no-origin behavior. Never emit an absolute URL with an empty host.
 - Validate MCP `Origin` against the independently resolved own-origin set, public origins, or explicit CORS entries; never trust the request `Host` echo or wildcard CORS. Reject JSON-RPC notifications with `400` / `-32600` before method/header validation.
 - `HEAD` mirrors `GET` except on WebSocket upgrade routes: those rows remain `GET` only and answer `HEAD` with `405` and `Allow: GET`.
-- Only projects whose IDEA.md declares user archive uploads/imports implement the archive-import upload exception to `server.limits.max_body_size`; that route uses `server.import.max_archive_size`, streams to a run-directory temporary file, and returns `413` above its own limit. Disaster-recovery restore uses its separate limits.
-- A dual-port listener `{http},{https}` always enables HTTPS on its second port and performs certificate lookup/issuance even when `server.ssl.enabled` is false.
+- Only projects whose IDEA.md declares user archive uploads/imports implement the archive-import upload exception to `limit.max_body_size`; that route uses `import.max_archive_size`, streams to a run-directory temporary file, and returns `413` above its own limit. Disaster-recovery restore uses its separate limits.
+- A dual-port listener `{http},{https}` always enables HTTPS on its second port and performs certificate lookup/issuance even when `ssl.enabled` is false.
 
 ## KEY DECISIONS (pre-answered)
 | Question | Answer | Spec Reference |

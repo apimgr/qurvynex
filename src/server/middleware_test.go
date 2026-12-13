@@ -351,6 +351,30 @@ func TestCSRFMiddlewareIssuesCookieOnGET(t *testing.T) {
 	}
 }
 
+func TestCSRFMiddlewareDoesNotIssueCookieToBackend(t *testing.T) {
+	d := testDeps(t)
+	d.csrf = config.CSRF{Enabled: true}
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/links", nil)
+	rec := httptest.NewRecorder()
+	d.csrfMiddleware(okHandler()).ServeHTTP(rec, req)
+	for _, cookie := range rec.Result().Cookies() {
+		if cookie.Name == csrfCookieName {
+			t.Fatal("backend API response received a CSRF cookie")
+		}
+	}
+}
+
+func TestCSRFMiddlewareDoesNotValidateBackendMutation(t *testing.T) {
+	d := testDeps(t)
+	d.csrf = config.CSRF{Enabled: true}
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/links", nil)
+	rec := httptest.NewRecorder()
+	d.csrfMiddleware(okHandler()).ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 for backend request", rec.Code)
+	}
+}
+
 func TestCSRFMiddlewareReplacesCookieWhenOwnerChanges(t *testing.T) {
 	d := testDeps(t)
 	d.csrf = config.CSRF{Enabled: true}
@@ -439,7 +463,7 @@ func TestCSRFMiddlewareBypassesBearerAuth(t *testing.T) {
 
 func TestCORSMiddlewareWildcardWithoutCredentials(t *testing.T) {
 	d := testDeps(t)
-	d.cors = config.CORS{AllowedOrigins: []string{"*"}, AllowCredentials: false}
+	d.cors = config.CORS{Policy: "*", HasPolicy: true}
 
 	h := d.corsMiddleware(okHandler())
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -453,11 +477,17 @@ func TestCORSMiddlewareWildcardWithoutCredentials(t *testing.T) {
 	if rec.Header().Get("Access-Control-Allow-Headers") == "*" {
 		t.Error("Access-Control-Allow-Headers must never be a wildcard")
 	}
+	if got := rec.Header().Get("Access-Control-Allow-Credentials"); got != "" {
+		t.Errorf("Access-Control-Allow-Credentials = %q, want empty for wildcard policy", got)
+	}
+	if got := rec.Header().Get("Access-Control-Max-Age"); got != "86400" {
+		t.Errorf("Access-Control-Max-Age = %q, want 86400", got)
+	}
 }
 
 func TestCORSMiddlewareExplicitOriginWithCredentials(t *testing.T) {
 	d := testDeps(t)
-	d.cors = config.CORS{AllowedOrigins: []string{"https://trusted.example.com"}, AllowCredentials: true}
+	d.cors = config.CORS{Policy: "https://trusted.example.com", HasPolicy: true, AllowedOrigins: []string{"https://trusted.example.com"}}
 
 	h := d.corsMiddleware(okHandler())
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -475,7 +505,7 @@ func TestCORSMiddlewareExplicitOriginWithCredentials(t *testing.T) {
 
 func TestCORSMiddlewareRejectsUnlistedOrigin(t *testing.T) {
 	d := testDeps(t)
-	d.cors = config.CORS{AllowedOrigins: []string{"https://trusted.example.com"}}
+	d.cors = config.CORS{Policy: "https://trusted.example.com", HasPolicy: true, AllowedOrigins: []string{"https://trusted.example.com"}}
 
 	h := d.corsMiddleware(okHandler())
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -491,11 +521,11 @@ func TestCORSMiddlewareRejectsUnlistedOrigin(t *testing.T) {
 func TestCORSMiddlewareAllowsLearnedDomain(t *testing.T) {
 	t.Setenv("DOMAIN", "")
 	d := testDeps(t)
-	d.cors = config.CORS{AllowedOrigins: []string{"https://configured.example.org"}}
+	d.cors = config.CORS{Policy: "remote,https://configured.example.org", HasPolicy: true, AllowedOrigins: []string{"https://configured.example.org"}}
 	d.resolver = NewProxyResolver(nil)
 	d.resolver.ConfigureDomainLearning(config.URLDetection{Learning: true, MinSamples: 2, SampleWindow: "5m", LiveReload: true}, false, "shortner", nil)
-	d.resolver.observeTrustedURL("one.example.com", "https")
-	d.resolver.observeTrustedURL("api.example.com", "https")
+	d.resolver.observeTrustedURL("other.example.com", "https", "443")
+	d.resolver.observeTrustedURL("other.example.com", "https", "443")
 
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.Header.Set("Origin", "https://other.example.com")
@@ -503,6 +533,36 @@ func TestCORSMiddlewareAllowsLearnedDomain(t *testing.T) {
 	d.corsMiddleware(okHandler()).ServeHTTP(rec, req)
 	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "https://other.example.com" {
 		t.Fatalf("Access-Control-Allow-Origin = %q, want learned origin", got)
+	}
+	for _, origin := range []string{"http://other.example.com", "https://other.example.com:8443"} {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.Header.Set("Origin", origin)
+		rec := httptest.NewRecorder()
+		d.corsMiddleware(okHandler()).ServeHTTP(rec, req)
+		if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "" {
+			t.Errorf("Access-Control-Allow-Origin = %q for %q, want empty", got, origin)
+		}
+	}
+}
+
+func TestCORSMiddlewareWildcardIgnoresLearnedDomain(t *testing.T) {
+	t.Setenv("DOMAIN", "")
+	d := testDeps(t)
+	d.cors = config.CORS{Policy: "*", HasPolicy: true}
+	d.resolver = NewProxyResolver(nil)
+	d.resolver.ConfigureDomainLearning(config.URLDetection{Learning: true, MinSamples: 2, SampleWindow: "5m", LiveReload: true}, false, "shortner", nil)
+	d.resolver.observeTrustedURL("one.example.com", "https", "443")
+	d.resolver.observeTrustedURL("api.example.com", "https", "443")
+
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("Origin", "https://other.example.com")
+	rec := httptest.NewRecorder()
+	d.corsMiddleware(okHandler()).ServeHTTP(rec, req)
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "*" {
+		t.Fatalf("Access-Control-Allow-Origin = %q, want *", got)
+	}
+	if got := rec.Header().Get("Access-Control-Allow-Credentials"); got != "" {
+		t.Fatalf("Access-Control-Allow-Credentials = %q, want empty", got)
 	}
 }
 

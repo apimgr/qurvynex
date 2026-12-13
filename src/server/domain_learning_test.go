@@ -47,7 +47,7 @@ func TestDomainLearningHonorsExplicitDomainAndWindow(t *testing.T) {
 		Learning: true, MinSamples: 2, SampleWindow: "1ms", LiveReload: true,
 	}, false, "shortner", nil)
 
-	r.observeTrustedURL("api.example.com", "https")
+	r.observeTrustedURL("api.example.com", "https", "443")
 	if !r.domainLearning.AllowsHost("api.example.com", []string{"example.com"}) {
 		t.Fatal("expected a valid subdomain of the explicit domain to be learned")
 	}
@@ -78,7 +78,7 @@ func TestLearnedRequestHostDoesNotChangeStartupOrigin(t *testing.T) {
 		Learning: true, MinSamples: 1, SampleWindow: "5m", LiveReload: true,
 	}, false, "shortner", nil)
 	r.SetStartupOrigin("https", "configured.example.net", "443", "")
-	r.observeTrustedURL("learned.example.com", "https")
+	r.observeTrustedURL("learned.example.com", "https", "443")
 
 	if got, ok := r.BuildStartupURL("/server/security/report"); !ok || got != "https://configured.example.net/server/security/report" {
 		t.Fatalf("learned request host changed startup origin: %q, %v", got, ok)
@@ -92,7 +92,7 @@ func TestDomainLearningBoundsStoredHosts(t *testing.T) {
 		Learning: true, MinSamples: 3, SampleWindow: "5m", LiveReload: true,
 	}, false, "shortner", nil)
 	for i := 0; i < maxLearnedDomains+1; i++ {
-		r.observeTrustedURL(fmt.Sprintf("host%03d.example.com", i), "https")
+		r.observeTrustedURL(fmt.Sprintf("host%03d.example.com", i), "https", "443")
 	}
 	if got := len(r.domainLearning.learned); got > maxLearnedDomains {
 		t.Fatalf("stored learned hosts = %d, want at most %d", got, maxLearnedDomains)
@@ -105,8 +105,8 @@ func TestDomainLearningExpiresCountsWithinSampleWindow(t *testing.T) {
 	r.ConfigureDomainLearning(config.URLDetection{
 		Learning: true, MinSamples: 3, SampleWindow: "5m", LiveReload: true,
 	}, false, "shortner", nil)
-	r.observeTrustedURL("one.example.com", "https")
-	r.observeTrustedURL("one.example.com", "https")
+	r.observeTrustedURL("one.example.com", "https", "443")
+	r.observeTrustedURL("one.example.com", "https", "443")
 	r.domainLearning.mu.Lock()
 	sample := r.domainLearning.learned["one.example.com"]
 	for i := range sample.timestamps {
@@ -115,7 +115,7 @@ func TestDomainLearningExpiresCountsWithinSampleWindow(t *testing.T) {
 	r.domainLearning.learned["one.example.com"] = sample
 	r.domainLearning.mu.Unlock()
 
-	r.observeTrustedURL("one.example.com", "https")
+	r.observeTrustedURL("one.example.com", "https", "443")
 	if got := len(r.domainLearning.learned["one.example.com"].timestamps); got != 1 {
 		t.Fatalf("in-window sample count = %d, want 1", got)
 	}

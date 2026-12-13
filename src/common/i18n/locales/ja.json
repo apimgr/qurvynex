@@ -607,7 +607,6 @@
     "gone": "このリソースは利用できなくなりました",
     "blocked_by_blocklist": "アクセスが拒否されました",
     "blocked_by_country": "お住まいの地域ではご利用いただけません",
-    "slug_reserved": "そのスラッグは予約されています。別のものを選んでください。",
     "slug_in_use": "そのスラッグはすでに使用されています。別のものを選んでください。",
     "form_read_failed": "フォームの送信内容を読み取れませんでした。",
     "invalid_url": "有効な http(s) URL を入力してください。",
@@ -702,7 +701,7 @@
     "flag_include_ssl": "--maintenance backup に SSL 証明書を含めます",
     "flag_include_data": "--maintenance backup にデータディレクトリを含めます",
     "i2p": {
-      "help": "I2P イープサイトの管理:\n\nstatus                                - イープサイトの状態とアドレスを表示\nvalidate                              - I2P 設定を検証\nregenerate                            - 新しい .b32.i2p アドレスを生成\n                                        古いアドレスは完全に失われます\n\nI2P は任意です。server.yml で server.i2p.enabled を true に設定します。イープサイトは\nサーバープロセス内で動作するため、アドレスの再生成前にサーバーを停止してください。\n\n使用例:\n  {binary_name} i2p status\n  {binary_name} i2p validate\n",
+      "help": "I2P イープサイトの管理:\n\nstatus                                - イープサイトの状態とアドレスを表示\nvalidate                              - I2P 設定を検証\nregenerate                            - 新しい .b32.i2p アドレスを生成\n                                        古いアドレスは完全に失われます\n\nI2P は任意です。server.yml で i2p.enabled を true に設定します。イープサイトは\nサーバープロセス内で動作するため、アドレスの再生成前にサーバーを停止してください。\n\n使用例:\n  {binary_name} i2p status\n  {binary_name} i2p validate\n",
       "unknown_command": "{binary_name}: 不明な I2P コマンド \"{command}\"（'{binary_name} i2p --help' を実行してください）",
       "status_disabled": "I2P イープサイト: 無効",
       "status_no_provider": "I2P イープサイト: プロバイダーなし",
@@ -714,11 +713,11 @@
       "address": "  アドレス: {address}",
       "virtual_port": "  仮想ポート: {port}",
       "destination_key": "  宛先キー: {path}",
-      "disabled_validation": "! server.i2p.enabled が false のため、イープサイトは無効で、他の検証も行いません",
+      "disabled_validation": "! i2p.enabled が false のため、イープサイトは無効で、他の検証も行いません",
       "provider_i2pd": "✓ プロバイダー: i2pd（{binary}）",
       "provider_sam": "✓ プロバイダー: {address} の SAM ブリッジ",
       "provider_unavailable": "✗ プロバイダー: i2pd バイナリがなく、{address} の SAM に接続できません",
-      "settings_valid": "✓ server.i2p の設定はすべて有効範囲内です",
+      "settings_valid": "✓ i2p の設定はすべて有効範囲内です",
       "warning": "! {warning}",
       "directory_error": "✗ ディレクトリ: {error}",
       "directories": "✓ ディレクトリ: {config}、{data}",
@@ -749,7 +748,7 @@
       "torrc": "  Torrc ファイル: {path}",
       "hidden_service_dir": "  隠しサービスディレクトリ: {path}",
       "staged_addresses": "  準備済み Vanity アドレス: {addresses}",
-      "settings_valid": "✓ server.tor 設定は範囲内です",
+      "settings_valid": "✓ tor 設定は範囲内です",
       "validation_error": "✗ 項目 {field}: {message}",
       "binary_error": "✗ Tor バイナリ: {error}",
       "warning": "! {warning}",
@@ -777,7 +776,7 @@
     "email": {
       "help": "メールと通知の管理:\n\ntest [address] — サンプルデータでテストメールを送信（省略時は reply_to を使用、件名に [TEST] を付加）\nlist — テンプレートとその種類を一覧表示\npreview <template> — サンプルデータでテンプレートを表示\nvalidate [template] — カスタムテンプレートを検証\nreset <template> — カスタム版を削除して埋め込み標準版に戻す\n\n例:\n  {binary_name} email test ops@example.com\n  {binary_name} email preview backup_failed\n  {binary_name} email reset security_alert",
       "unknown_command": "{binary_name}: 不明な email コマンド「{command}」（{binary_name} email --help を実行）",
-      "no_recipient": "{binary_name}: 送信先がありません（アドレスを指定するか server.notifications.email.reply_to を設定してください）",
+      "no_recipient": "{binary_name}: 送信先がありません（アドレスを指定するか notify.email.reply_to を設定してください）",
       "no_smtp": "{binary_name}: 利用可能な SMTP サーバーがありません。送信もキュー登録も行われませんでした",
       "sent": "{server} 経由で {recipient} に送信しました",
       "subject": "件名: {subject}",
@@ -813,7 +812,7 @@
       "restored": "{name} から {count} 個のファイルを復元しました",
       "restore_confirmation": "現在の設定とデータベースを上書きします。続行しますか? [y/N]: ",
       "password_hint": "パスワードのヒント: {hint}",
-      "compliance_required": "{binary_name}: コンプライアンスモードでは暗号化バックアップが必要です。server.yml の server.backup.encryption_password を設定してください",
+      "compliance_required": "{binary_name}: コンプライアンスモードでは暗号化バックアップが必要です。server.yml の backup.encryption.password を設定してください",
       "restore_denied": "{binary_name}: バックアップの復元は拒否されました。root またはオペレータートークンを持つサービスユーザーで実行してください",
       "service_detect_failed": "{binary_name}: 復元前にサービスマネージャーを検出できません: {error}",
       "restore_warning": "{binary_name}: 復元に関する警告: {warning}",
@@ -879,7 +878,7 @@
       "help": "使用方法: {binary_name} --maintenance pgp ACTION [ARG]\n\nプロジェクトの OpenPGP キーペアを管理します。\n\n操作:\n  generate              署名/暗号化キーを生成して公開\n  rotate                現在のキーで署名した置換キーを生成\n  publish               設定済みの鍵サーバーに公開鍵を再公開\n  export public [PATH]  公開鍵を PATH に出力（省略時 stdout）\n  export private PATH   復号した秘密鍵を出力（モード 0600）\n  import FILE           ASCII-armored 秘密鍵をインポート\n  delete                両方の鍵を削除し、公開を停止",
       "unknown": "不明な pgp 操作「{action}」です（{binary_name} --maintenance pgp --help を実行してください）",
       "exists": "{path} に鍵ペアが既にあります（置き換えるには pgp rotate を使用してください）。",
-      "no_contact": "セキュリティ連絡先アドレスが設定されていません（server.contact.security.email を設定してください）。",
+      "no_contact": "セキュリティ連絡先アドレスが設定されていません（contact.security.email を設定してください）。",
       "generating": "Curve25519 暗号化サブキー付き Ed25519 署名鍵を生成しています...",
       "generated": "ID:          {identity}\nフィンガープリント: {fingerprint}\n有効期限:   {expires}\n公開鍵:     {public_key}\n秘密鍵:     {private_key}（暗号化済み）",
       "rotated": "鍵をローテーションしました: {previous} -> {current}\n以前の鍵は {days} 日間有効です。",
@@ -1009,7 +1008,7 @@
       "unknown_state": "不明"
     },
     "notifications": {
-      "admin_recipient_missing": "{binary_name}: 警告: server.contact.admin.email が空です。運用者向けメール通知の宛先がありません",
+      "admin_recipient_missing": "{binary_name}: 警告: contact.admin.email が空です。運用者向けメール通知の宛先がありません",
       "smtp_detected": "{binary_name}: メール: SMTP を {host}:{port} で検出（{source}）",
       "smtp_unreachable": "{binary_name}: 警告: SMTP {host}:{port} に接続できません（{error}）。メール通知を無効にしました"
     },
@@ -1058,7 +1057,7 @@
       "token_metadata_warning": "{binary_name}: 警告: {count} 個の旧トークンのサフィックスはトークンが提示されるまで復元できません",
       "migration_warning": "{binary_name}: 警告: 設定の移行を省略し、統合済み設定を使用します: {error}",
       "environment_override": "{binary_name}: 警告: {variable}{reason}",
-      "i2p_environment_invalid": "{binary_name}: 警告: I2P_ENABLED の値が無効です。server.i2p.enabled を使用します",
+      "i2p_environment_invalid": "{binary_name}: 警告: I2P_ENABLED の値が無効です。i2p.enabled を使用します",
       "environment_saved_ignored": "保存済みの値と異なるため無視しました",
       "environment_driver_scheme": "DATABASE_URL のスキームと一致しません。URL のスキームがデータベースドライバーを選択します",
       "config_fallback": "{binary_name}: 警告: 設定 {setting} が無効または未対応のため、安全な代替値を適用しました",
@@ -1496,11 +1495,11 @@
   "email": {
     "backup_complete": {
       "subject": "バックアップ完了 - {app_name}",
-      "body": "バックアップが完了しました\n\n送信元: {app_name} ({fqdn})\n時刻: {timestamp}\n\nバックアップは正常に完了しました。\n\nファイル: {filename}\nサイズ: {size}\n\nserver.notifications.email.events で backup_complete 通知が有効なため、このメールを受信しています。\n\n--\n{app_name}\n{app_url}"
+      "body": "バックアップが完了しました\n\n送信元: {app_name} ({fqdn})\n時刻: {timestamp}\n\nバックアップは正常に完了しました。\n\nファイル: {filename}\nサイズ: {size}\n\nnotify.email.events_* で backup_complete 通知が有効なため、このメールを受信しています。\n\n--\n{app_name}\n{app_url}"
     },
     "backup_failed": {
       "subject": "バックアップ失敗 - {app_name}",
-      "body": "バックアップに失敗しました\n\n送信元: {app_name} ({fqdn})\n時刻: {timestamp}\n\nバックアップは完了しませんでした。最後に検証されたバックアップはそのままですが、新しいバックアップは作成されていません。\n\nファイル: {filename}\nエラー: {error}\n\n{app_name} サーバーのバックアップが失敗し、server.notifications.email.events で backup_failed 通知が有効なため、このメールを受信しています。\n\n--\n{app_name}\n{app_url}"
+      "body": "バックアップに失敗しました\n\n送信元: {app_name} ({fqdn})\n時刻: {timestamp}\n\nバックアップは完了しませんでした。最後に検証されたバックアップはそのままですが、新しいバックアップは作成されていません。\n\nファイル: {filename}\nエラー: {error}\n\n{app_name} サーバーのバックアップが失敗し、notify.email.events_* で backup_failed 通知が有効なため、このメールを受信しています。\n\n--\n{app_name}\n{app_url}"
     },
     "database_error": {
       "subject": "{fqdn} のデータベース接続の問題",
@@ -1516,11 +1515,11 @@
     },
     "scheduler_error": {
       "subject": "スケジュール済みタスクの失敗 - {app_name}",
-      "body": "スケジュール済みタスクが失敗しました\n\n送信元: {app_name} ({fqdn})\n時刻: {timestamp}\n\nタスク「{task_name}」が失敗しました。\n\nエラー: {error}\n次回実行: {next_run}\n\nserver.notifications.email.events で scheduler_error 通知が有効なため、このメールを受信しています。\n\n--\n{app_name}\n{app_url}"
+      "body": "スケジュール済みタスクが失敗しました\n\n送信元: {app_name} ({fqdn})\n時刻: {timestamp}\n\nタスク「{task_name}」が失敗しました。\n\nエラー: {error}\n次回実行: {next_run}\n\nnotify.email.events_* で scheduler_error 通知が有効なため、このメールを受信しています。\n\n--\n{app_name}\n{app_url}"
     },
     "security_alert": {
       "subject": "セキュリティ警告 - {app_name}",
-      "body": "セキュリティ警告\n\n送信元: {app_name} ({fqdn})\n時刻: {timestamp}\n\n{event}\n\n詳細:\n  送信元 IP: {ip}\n  {details}\n\n{app_name} サーバーでセキュリティイベントが記録され、server.notifications.email.events で security_alert 通知が有効なため、このメールを受信しています。\n\n────────────────────────────────────────────────────────────────────────\n{app_name}\n{app_url}\n────────────────────────────────────────────────────────────────────────\n\n--\n{app_name}\n{app_url}"
+      "body": "セキュリティ警告\n\n送信元: {app_name} ({fqdn})\n時刻: {timestamp}\n\n{event}\n\n詳細:\n  送信元 IP: {ip}\n  {details}\n\n{app_name} サーバーでセキュリティイベントが記録され、notify.email.events_* で security_alert 通知が有効なため、このメールを受信しています。\n\n────────────────────────────────────────────────────────────────────────\n{app_name}\n{app_url}\n────────────────────────────────────────────────────────────────────────\n\n--\n{app_name}\n{app_url}"
     },
     "security_report_status": {
       "subject": "セキュリティ報告の状況 - {app_name}",
@@ -1528,23 +1527,23 @@
     },
     "shutdown": {
       "subject": "サーバー停止 - {app_name}",
-      "body": "サーバーが停止しました\n\n送信元: {app_name} ({fqdn})\n時刻: {timestamp}\n\nサーバーがシャットダウンし、リクエストを受け付けていません。\n\nバージョン: {version}\nモード: {mode}\n\nserver.notifications.email.events で shutdown 通知が有効なため、このメールを受信しています。\n\n--\n{app_name}\n{app_url}"
+      "body": "サーバーが停止しました\n\n送信元: {app_name} ({fqdn})\n時刻: {timestamp}\n\nサーバーがシャットダウンし、リクエストを受け付けていません。\n\nバージョン: {version}\nモード: {mode}\n\nnotify.email.events_* で shutdown 通知が有効なため、このメールを受信しています。\n\n--\n{app_name}\n{app_url}"
     },
     "ssl_expiring": {
       "subject": "SSL 証明書の有効期限が近づいています - {app_name}",
-      "body": "SSL 証明書の有効期限が近づいています\n\n送信元: {app_name} ({fqdn})\n時刻: {timestamp}\n\n{fqdn} の TLS 証明書はまもなく期限切れになります。\n\n期限まで: {expires_in} 日\n有効期限: {expiry_date}\n\n緊急通知期間に入っており、server.notifications.email.events で ssl_expiring 通知が有効なため、このメールを受信しています。\n\n--\n{app_name}\n{app_url}"
+      "body": "SSL 証明書の有効期限が近づいています\n\n送信元: {app_name} ({fqdn})\n時刻: {timestamp}\n\n{fqdn} の TLS 証明書はまもなく期限切れになります。\n\n期限まで: {expires_in} 日\n有効期限: {expiry_date}\n\n緊急通知期間に入っており、notify.email.events_* で ssl_expiring 通知が有効なため、このメールを受信しています。\n\n--\n{app_name}\n{app_url}"
     },
     "ssl_renewal_failed": {
       "subject": "SSL 更新失敗 - {app_name}",
-      "body": "SSL 証明書の更新に失敗しました\n\n送信元: {app_name} ({fqdn})\n時刻: {timestamp}\n\n{fqdn} の TLS 証明書を更新できませんでした。有効期限までに更新されないと、クライアントはこのサーバーを信頼しなくなります。\n\nエラー: {error}\n期限まで: {expires_in} 日\n有効期限: {expiry_date}\n次回試行: {next_retry}\n\nserver.notifications.email.events で ssl_renewal_failed 通知が有効なため、このメールを受信しています。\n\n--\n{app_name}\n{app_url}"
+      "body": "SSL 証明書の更新に失敗しました\n\n送信元: {app_name} ({fqdn})\n時刻: {timestamp}\n\n{fqdn} の TLS 証明書を更新できませんでした。有効期限までに更新されないと、クライアントはこのサーバーを信頼しなくなります。\n\nエラー: {error}\n期限まで: {expires_in} 日\n有効期限: {expiry_date}\n次回試行: {next_retry}\n\nnotify.email.events_* で ssl_renewal_failed 通知が有効なため、このメールを受信しています。\n\n--\n{app_name}\n{app_url}"
     },
     "ssl_renewed": {
       "subject": "SSL 証明書を更新しました - {app_name}",
-      "body": "SSL 証明書を更新しました\n\n送信元: {app_name} ({fqdn})\n時刻: {timestamp}\n\n{fqdn} の TLS 証明書は正常に更新されました。対応は不要です。\n\n有効期限: {valid_until}\n以前の有効期限: {expiry_date}\n\nserver.notifications.email.events で ssl_renewed 通知が有効なため、このメールを受信しています。\n\n--\n{app_name}\n{app_url}"
+      "body": "SSL 証明書を更新しました\n\n送信元: {app_name} ({fqdn})\n時刻: {timestamp}\n\n{fqdn} の TLS 証明書は正常に更新されました。対応は不要です。\n\n有効期限: {valid_until}\n以前の有効期限: {expiry_date}\n\nnotify.email.events_* で ssl_renewed 通知が有効なため、このメールを受信しています。\n\n--\n{app_name}\n{app_url}"
     },
     "startup": {
       "subject": "サーバー起動 - {app_name}",
-      "body": "サーバーが起動しました\n\n送信元: {app_name} ({fqdn})\n時刻: {timestamp}\n\nサーバーの起動が完了し、リクエストを受け付けています。\n\nバージョン: {version}\nモード: {mode}\n\nserver.notifications.email.events で startup 通知が有効なため、このメールを受信しています。\n\n--\n{app_name}\n{app_url}"
+      "body": "サーバーが起動しました\n\n送信元: {app_name} ({fqdn})\n時刻: {timestamp}\n\nサーバーの起動が完了し、リクエストを受け付けています。\n\nバージョン: {version}\nモード: {mode}\n\nnotify.email.events_* で startup 通知が有効なため、このメールを受信しています。\n\n--\n{app_name}\n{app_url}"
     },
     "test": {
       "subject": "テストメール - {app_name}",
@@ -1552,7 +1551,7 @@
     },
     "update_available": {
       "subject": "更新が利用可能です - {app_name}",
-      "body": "更新が利用可能です\n\n送信元: {app_name} ({fqdn})\n時刻: {timestamp}\n\n{channel} チャンネルで新しいリリースが利用できます。\n\n現在のバージョン: {current_version}\n新しいバージョン: {new_version}\n\n手動コマンド: {manual_command}\n\nserver.notifications.email.events で update_available 通知が有効なため、このメールを受信しています。\n\n--\n{app_name}\n{app_url}"
+      "body": "更新が利用可能です\n\n送信元: {app_name} ({fqdn})\n時刻: {timestamp}\n\n{channel} チャンネルで新しいリリースが利用できます。\n\n現在のバージョン: {current_version}\n新しいバージョン: {new_version}\n\n手動コマンド: {manual_command}\n\nnotify.email.events_* で update_available 通知が有効なため、このメールを受信しています。\n\n--\n{app_name}\n{app_url}"
     },
     "update_failed": {
       "subject": "更新失敗 - {app_name}",
@@ -1560,7 +1559,7 @@
     },
     "update_installed": {
       "subject": "更新をインストールしました - {app_name}",
-      "body": "更新をインストールしました\n\n送信元: {app_name} ({fqdn})\n時刻: {timestamp}\n\nサーバーは更新され、再起動しました。\n\n以前のバージョン: {previous_version}\n新しいバージョン: {new_version}\n\nserver.notifications.email.events で update_installed 通知が有効なため、このメールを受信しています。\n\n--\n{app_name}\n{app_url}"
+      "body": "更新をインストールしました\n\n送信元: {app_name} ({fqdn})\n時刻: {timestamp}\n\nサーバーは更新され、再起動しました。\n\n以前のバージョン: {previous_version}\n新しいバージョン: {new_version}\n\nnotify.email.events_* で update_installed 通知が有効なため、このメールを受信しています。\n\n--\n{app_name}\n{app_url}"
     },
     "update_staged": {
       "subject": "更新の準備ができました - {app_name}",

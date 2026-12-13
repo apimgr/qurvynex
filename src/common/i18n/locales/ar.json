@@ -607,7 +607,6 @@
     "gone": "لم يعد هذا المورد متاحًا",
     "blocked_by_blocklist": "تم رفض الوصول",
     "blocked_by_country": "الوصول غير متاح في منطقتك",
-    "slug_reserved": "هذا المُعرّف محجوز — اختر غيره.",
     "slug_in_use": "هذا المُعرّف مستخدم بالفعل — اختر غيره.",
     "form_read_failed": "تعذّرت قراءة بيانات النموذج المُرسلة.",
     "invalid_url": "أدخل رابط http(s) صالحًا.",
@@ -726,7 +725,7 @@
     "flag_include_ssl": "تضمين شهادات SSL في --maintenance backup",
     "flag_include_data": "تضمين دليل البيانات في --maintenance backup",
     "i2p": {
-      "help": "إدارة موقع I2P:\n\nstatus                                - عرض حالة الموقع وعنوانه\nvalidate                              - التحقق من إعدادات I2P\nregenerate                            - إنشاء عنوان .b32.i2p جديد تمامًا\n                                        العنوان القديم سيُفقد نهائيًا\n\nI2P اختياري: اضبط server.i2p.enabled على true في server.yml. يعمل الموقع\nداخل عملية الخادم، لذا يجب إيقاف الخادم قبل إعادة إنشاء العنوان.\n\nأمثلة:\n  {binary_name} i2p status\n  {binary_name} i2p validate\n",
+      "help": "إدارة موقع I2P:\n\nstatus                                - عرض حالة الموقع وعنوانه\nvalidate                              - التحقق من إعدادات I2P\nregenerate                            - إنشاء عنوان .b32.i2p جديد تمامًا\n                                        العنوان القديم سيُفقد نهائيًا\n\nI2P اختياري: اضبط i2p.enabled على true في server.yml. يعمل الموقع\nداخل عملية الخادم، لذا يجب إيقاف الخادم قبل إعادة إنشاء العنوان.\n\nأمثلة:\n  {binary_name} i2p status\n  {binary_name} i2p validate\n",
       "unknown_command": "{binary_name}: أمر I2P غير معروف \"{command}\" (شغّل '{binary_name} i2p --help')",
       "status_disabled": "موقع I2P: معطّل",
       "status_no_provider": "موقع I2P: لا يوجد مزوّد",
@@ -738,11 +737,11 @@
       "address": "  العنوان: {address}",
       "virtual_port": "  المنفذ الافتراضي: {port}",
       "destination_key": "  مفتاح الوجهة: {path}",
-      "disabled_validation": "! server.i2p.enabled تساوي false — الموقع متوقف ولن تُجرى أي فحوص أخرى",
+      "disabled_validation": "! i2p.enabled تساوي false — الموقع متوقف ولن تُجرى أي فحوص أخرى",
       "provider_i2pd": "✓ المزوّد: i2pd ({binary})",
       "provider_sam": "✓ المزوّد: جسر SAM عند {address}",
       "provider_unavailable": "✗ المزوّد: لا يوجد ملف i2pd التنفيذي وتعذّر الوصول إلى SAM عند {address}",
-      "settings_valid": "✓ جميع إعدادات server.i2p ضمن النطاق المسموح",
+      "settings_valid": "✓ جميع إعدادات i2p ضمن النطاق المسموح",
       "warning": "! {warning}",
       "directory_error": "✗ المجلدات: {error}",
       "directories": "✓ المجلدات: {config}، {data}",
@@ -773,7 +772,7 @@
       "torrc": "  ملف Torrc: {path}",
       "hidden_service_dir": "  مجلد الخدمة المخفية: {path}",
       "staged_addresses": "  عناوين Vanity الجاهزة: {addresses}",
-      "settings_valid": "✓ إعدادات server.tor ضمن النطاق المسموح",
+      "settings_valid": "✓ إعدادات tor ضمن النطاق المسموح",
       "validation_error": "✗ الحقل {field}: {message}",
       "binary_error": "✗ ملف Tor التنفيذي: {error}",
       "warning": "! {warning}",
@@ -801,7 +800,7 @@
     "email": {
       "help": "إدارة البريد الإلكتروني والإشعارات:\n\ntest [address] — إرسال بريد اختباري ببيانات نموذجية (يستخدم reply_to عند الإغفال، ويضيف [TEST] إلى الموضوع)\nlist — عرض القوالب ومصدرها\npreview <template> — عرض قالب ببيانات نموذجية\nvalidate [template] — التحقق من القوالب المخصصة\nreset <template> — حذف التخصيص واستعادة القالب المضمّن الافتراضي\n\nأمثلة:\n  {binary_name} email test ops@example.com\n  {binary_name} email preview backup_failed\n  {binary_name} email reset security_alert",
       "unknown_command": "{binary_name}: أمر بريد غير معروف \"{command}\" (شغّل {binary_name} email --help)",
-      "no_recipient": "{binary_name}: لا يوجد مستلم (أدخل عنوانًا أو اضبط server.notifications.email.reply_to)",
+      "no_recipient": "{binary_name}: لا يوجد مستلم (أدخل عنوانًا أو اضبط notify.email.reply_to)",
       "no_smtp": "{binary_name}: لا يوجد خادم SMTP يعمل — لم يُرسل شيء ولم يُضف إلى قائمة الانتظار",
       "sent": "أُرسل إلى {recipient} عبر {server}",
       "subject": "الموضوع: {subject}",
@@ -837,7 +836,7 @@
       "restored": "استُعيد {count} ملف من {name}",
       "restore_confirmation": "سيتم استبدال الإعدادات وقاعدة البيانات الحالية. هل تريد المتابعة؟ [y/N]: ",
       "password_hint": "تلميح كلمة المرور: {hint}",
-      "compliance_required": "{binary_name}: يتطلب وضع الامتثال نسخة احتياطية مشفرة — اضبط server.backup.encryption_password في server.yml",
+      "compliance_required": "{binary_name}: يتطلب وضع الامتثال نسخة احتياطية مشفرة — اضبط backup.encryption.password في server.yml",
       "restore_denied": "{binary_name}: رُفض استعادة النسخة — شغّل كـ root أو كمستخدم الخدمة مع رمز المشغّل",
       "service_detect_failed": "{binary_name}: تعذر اكتشاف مدير الخدمة قبل الاستعادة: {error}",
       "restore_warning": "{binary_name}: تحذير الاستعادة: {warning}",
@@ -903,7 +902,7 @@
       "help": "الاستخدام: {binary_name} --maintenance pgp ACTION [ARG]\n\nإدارة زوج مفاتيح OpenPGP للمشروع.\n\nالإجراءات:\n  generate              إنشاء مفتاحي التوقيع والتشفير ونشرهما\n  rotate                إنشاء مفتاح بديل موقّع بالمفتاح الحالي\n  publish               إعادة نشر المفتاح العام على خوادم المفاتيح المحددة\n  export public [PATH]  كتابة المفتاح العام إلى PATH (أو stdout عند الإغفال)\n  export private PATH   كتابة المفتاح الخاص المفكوك (النمط 0600)\n  import FILE           استيراد مفتاح خاص ASCII-armored\n  delete                حذف المفتاحين وإيقاف الإعلان عنهما",
       "unknown": "إجراء pgp غير معروف \"{action}\" (شغّل '{binary_name} --maintenance pgp --help')",
       "exists": "يوجد زوج مفاتيح بالفعل في {path} (استخدم 'pgp rotate' لاستبداله).",
-      "no_contact": "لم يتم ضبط عنوان جهة اتصال الأمان (اضبط server.contact.security.email).",
+      "no_contact": "لم يتم ضبط عنوان جهة اتصال الأمان (اضبط contact.security.email).",
       "generating": "جارٍ إنشاء مفتاح توقيع Ed25519 مع مفتاح فرعي للتشفير Curve25519...",
       "generated": "الهوية: {identity}\nالبصمة: {fingerprint}\nالانتهاء: {expires}\nالمفتاح العام: {public_key}\nالمفتاح الخاص: {private_key} (مشفّر)",
       "rotated": "تم تدوير المفتاح: {previous} -> {current}\nيبقى المفتاح السابق صالحًا لمدة {days} يومًا.",
@@ -1033,7 +1032,7 @@
       "unknown_state": "غير معروف"
     },
     "notifications": {
-      "admin_recipient_missing": "{binary_name}: تحذير: server.contact.admin.email فارغ؛ لا يوجد مستلم بديل لإشعارات البريد للمشغّل",
+      "admin_recipient_missing": "{binary_name}: تحذير: contact.admin.email فارغ؛ لا يوجد مستلم بديل لإشعارات البريد للمشغّل",
       "smtp_detected": "{binary_name}: البريد: تم اكتشاف SMTP على {host}:{port} ({source})",
       "smtp_unreachable": "{binary_name}: تحذير: يتعذر الوصول إلى SMTP‏ {host}:{port} ({error})؛ تم تعطيل إشعارات البريد"
     },
@@ -1082,7 +1081,7 @@
       "token_metadata_warning": "{binary_name}: تحذير: لا يمكن استعادة لواحق {count} من الرموز القديمة حتى تقديم تلك الرموز",
       "migration_warning": "{binary_name}: تحذير: تم تخطي ترحيل الإعدادات؛ يجري استخدام الإعدادات المدمجة: {error}",
       "environment_override": "{binary_name}: تحذير: {variable} {reason}",
-      "i2p_environment_invalid": "{binary_name}: تحذير: قيمة I2P_ENABLED غير صالحة؛ سيتم استخدام server.i2p.enabled",
+      "i2p_environment_invalid": "{binary_name}: تحذير: قيمة I2P_ENABLED غير صالحة؛ سيتم استخدام i2p.enabled",
       "environment_saved_ignored": "يختلف عن القيمة المحفوظة وتم تجاهله",
       "environment_driver_scheme": "لا يتوافق مع مخطط DATABASE_URL؛ ويحدد مخطط URL برنامج تشغيل قاعدة البيانات",
       "config_fallback": "{binary_name}: تحذير: الإعداد غير صالح أو غير مدعوم {setting}؛ تم تطبيق قيمة بديلة آمنة",
@@ -1520,11 +1519,11 @@
   "email": {
     "backup_complete": {
       "subject": "اكتمل النسخ الاحتياطي - {app_name}",
-      "body": "اكتمل النسخ الاحتياطي\n\nمن: {app_name} ({fqdn})\nالوقت: {timestamp}\n\nاكتملت عملية النسخ الاحتياطي بنجاح.\n\nالملف: {filename}\nالحجم: {size}\n\nتتلقى هذه الرسالة لأن إشعارات backup_complete مفعلة في server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "اكتمل النسخ الاحتياطي\n\nمن: {app_name} ({fqdn})\nالوقت: {timestamp}\n\nاكتملت عملية النسخ الاحتياطي بنجاح.\n\nالملف: {filename}\nالحجم: {size}\n\nتتلقى هذه الرسالة لأن إشعارات backup_complete مفعلة في notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "backup_failed": {
       "subject": "فشل النسخ الاحتياطي - {app_name}",
-      "body": "فشل النسخ الاحتياطي\n\nمن: {app_name} ({fqdn})\nالوقت: {timestamp}\n\nلم تكتمل عملية النسخ الاحتياطي. بقيت أحدث نسخة تم التحقق منها كما هي، ولم تُنشأ نسخة جديدة.\n\nالملف: {filename}\nالخطأ: {error}\n\nتتلقى هذه الرسالة لفشل النسخ الاحتياطي على خادم {app_name} مع تفعيل إشعارات backup_failed في server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "فشل النسخ الاحتياطي\n\nمن: {app_name} ({fqdn})\nالوقت: {timestamp}\n\nلم تكتمل عملية النسخ الاحتياطي. بقيت أحدث نسخة تم التحقق منها كما هي، ولم تُنشأ نسخة جديدة.\n\nالملف: {filename}\nالخطأ: {error}\n\nتتلقى هذه الرسالة لفشل النسخ الاحتياطي على خادم {app_name} مع تفعيل إشعارات backup_failed في notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "database_error": {
       "subject": "مشكلة في اتصال قاعدة البيانات على {fqdn}",
@@ -1540,11 +1539,11 @@
     },
     "scheduler_error": {
       "subject": "فشل مهمة مجدولة - {app_name}",
-      "body": "فشلت مهمة مجدولة\n\nمن: {app_name} ({fqdn})\nالوقت: {timestamp}\n\nفشلت المهمة المجدولة \"{task_name}\".\n\nالخطأ: {error}\nالتشغيل التالي: {next_run}\n\nتتلقى هذه الرسالة لأن إشعارات scheduler_error مفعلة في server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "فشلت مهمة مجدولة\n\nمن: {app_name} ({fqdn})\nالوقت: {timestamp}\n\nفشلت المهمة المجدولة \"{task_name}\".\n\nالخطأ: {error}\nالتشغيل التالي: {next_run}\n\nتتلقى هذه الرسالة لأن إشعارات scheduler_error مفعلة في notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "security_alert": {
       "subject": "تنبيه أمني - {app_name}",
-      "body": "تنبيه أمني\n\nمن: {app_name} ({fqdn})\nالوقت: {timestamp}\n\n{event}\n\nالتفاصيل:\n  عنوان IP المصدر: {ip}\n  {details}\n\nتتلقى هذه الرسالة لتسجيل حدث أمني على خادم {app_name} مع تفعيل إشعارات security_alert في server.notifications.email.events.\n\n────────────────────────────────────────────────────────────────────────\n{app_name}\n{app_url}\n────────────────────────────────────────────────────────────────────────\n\n--\n{app_name}\n{app_url}"
+      "body": "تنبيه أمني\n\nمن: {app_name} ({fqdn})\nالوقت: {timestamp}\n\n{event}\n\nالتفاصيل:\n  عنوان IP المصدر: {ip}\n  {details}\n\nتتلقى هذه الرسالة لتسجيل حدث أمني على خادم {app_name} مع تفعيل إشعارات security_alert في notify.email.events_*\n\n────────────────────────────────────────────────────────────────────────\n{app_name}\n{app_url}\n────────────────────────────────────────────────────────────────────────\n\n--\n{app_name}\n{app_url}"
     },
     "security_report_status": {
       "subject": "حالة تقرير الأمان - {app_name}",
@@ -1552,23 +1551,23 @@
     },
     "shutdown": {
       "subject": "توقف الخادم - {app_name}",
-      "body": "توقف الخادم\n\nمن: {app_name} ({fqdn})\nالوقت: {timestamp}\n\nتم إيقاف الخادم ولم يعد يستقبل الطلبات.\n\nالإصدار: {version}\nالوضع: {mode}\n\nتتلقى هذه الرسالة لأن إشعارات shutdown مفعلة في server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "توقف الخادم\n\nمن: {app_name} ({fqdn})\nالوقت: {timestamp}\n\nتم إيقاف الخادم ولم يعد يستقبل الطلبات.\n\nالإصدار: {version}\nالوضع: {mode}\n\nتتلقى هذه الرسالة لأن إشعارات shutdown مفعلة في notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "ssl_expiring": {
       "subject": "شهادة SSL توشك على الانتهاء - {app_name}",
-      "body": "شهادة SSL توشك على الانتهاء\n\nمن: {app_name} ({fqdn})\nالوقت: {timestamp}\n\nشهادة TLS لـ {fqdn} ستنتهي قريبًا.\n\nتنتهي خلال: {expires_in} يومًا\nتاريخ الانتهاء: {expiry_date}\n\nتتلقى هذه الرسالة لأن الشهادة ضمن فترة التحذير العاجل وإشعارات ssl_expiring مفعلة في server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "شهادة SSL توشك على الانتهاء\n\nمن: {app_name} ({fqdn})\nالوقت: {timestamp}\n\nشهادة TLS لـ {fqdn} ستنتهي قريبًا.\n\nتنتهي خلال: {expires_in} يومًا\nتاريخ الانتهاء: {expiry_date}\n\nتتلقى هذه الرسالة لأن الشهادة ضمن فترة التحذير العاجل وإشعارات ssl_expiring مفعلة في notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "ssl_renewal_failed": {
       "subject": "فشل تجديد SSL - {app_name}",
-      "body": "فشل تجديد SSL\n\nمن: {app_name} ({fqdn})\nالوقت: {timestamp}\n\nفشل تجديد شهادة TLS لـ {fqdn}. إذا لم تُجدد قبل انتهائها، فلن تعود البرامج العميلة تثق بهذا الخادم.\n\nالخطأ: {error}\nتنتهي خلال: {expires_in} يومًا\nتاريخ الانتهاء: {expiry_date}\nالمحاولة التالية: {next_retry}\n\nتتلقى هذه الرسالة لأن إشعارات ssl_renewal_failed مفعلة في server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "فشل تجديد SSL\n\nمن: {app_name} ({fqdn})\nالوقت: {timestamp}\n\nفشل تجديد شهادة TLS لـ {fqdn}. إذا لم تُجدد قبل انتهائها، فلن تعود البرامج العميلة تثق بهذا الخادم.\n\nالخطأ: {error}\nتنتهي خلال: {expires_in} يومًا\nتاريخ الانتهاء: {expiry_date}\nالمحاولة التالية: {next_retry}\n\nتتلقى هذه الرسالة لأن إشعارات ssl_renewal_failed مفعلة في notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "ssl_renewed": {
       "subject": "تم تجديد شهادة SSL - {app_name}",
-      "body": "تم تجديد شهادة SSL\n\nمن: {app_name} ({fqdn})\nالوقت: {timestamp}\n\nتم تجديد شهادة TLS لـ {fqdn} بنجاح. لا يلزم اتخاذ أي إجراء.\n\nصالحة حتى: {valid_until}\nتاريخ الانتهاء السابق: {expiry_date}\n\nتتلقى هذه الرسالة لأن إشعارات ssl_renewed مفعلة في server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "تم تجديد شهادة SSL\n\nمن: {app_name} ({fqdn})\nالوقت: {timestamp}\n\nتم تجديد شهادة TLS لـ {fqdn} بنجاح. لا يلزم اتخاذ أي إجراء.\n\nصالحة حتى: {valid_until}\nتاريخ الانتهاء السابق: {expiry_date}\n\nتتلقى هذه الرسالة لأن إشعارات ssl_renewed مفعلة في notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "startup": {
       "subject": "بدأ الخادم - {app_name}",
-      "body": "بدأ الخادم\n\nمن: {app_name} ({fqdn})\nالوقت: {timestamp}\n\nاكتمل بدء تشغيل الخادم وأصبح يستقبل الطلبات.\n\nالإصدار: {version}\nالوضع: {mode}\n\nتتلقى هذه الرسالة لأن إشعارات startup مفعلة في server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "بدأ الخادم\n\nمن: {app_name} ({fqdn})\nالوقت: {timestamp}\n\nاكتمل بدء تشغيل الخادم وأصبح يستقبل الطلبات.\n\nالإصدار: {version}\nالوضع: {mode}\n\nتتلقى هذه الرسالة لأن إشعارات startup مفعلة في notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "test": {
       "subject": "رسالة بريد تجريبية - {app_name}",
@@ -1576,7 +1575,7 @@
     },
     "update_available": {
       "subject": "يتوفر تحديث - {app_name}",
-      "body": "يتوفر تحديث\n\nمن: {app_name} ({fqdn})\nالوقت: {timestamp}\n\nيتوفر إصدار أحدث على قناة {channel}.\n\nالإصدار الحالي: {current_version}\nالإصدار الجديد: {new_version}\n\nالأمر اليدوي: {manual_command}\n\nتتلقى هذه الرسالة لأن إشعارات update_available مفعلة في server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "يتوفر تحديث\n\nمن: {app_name} ({fqdn})\nالوقت: {timestamp}\n\nيتوفر إصدار أحدث على قناة {channel}.\n\nالإصدار الحالي: {current_version}\nالإصدار الجديد: {new_version}\n\nالأمر اليدوي: {manual_command}\n\nتتلقى هذه الرسالة لأن إشعارات update_available مفعلة في notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "update_failed": {
       "subject": "فشل التحديث - {app_name}",
@@ -1584,7 +1583,7 @@
     },
     "update_installed": {
       "subject": "تم تثبيت التحديث - {app_name}",
-      "body": "تم تثبيت التحديث\n\nمن: {app_name} ({fqdn})\nالوقت: {timestamp}\n\nحدّث الخادم نفسه وأعيد تشغيله.\n\nالإصدار السابق: {previous_version}\nالإصدار الجديد: {new_version}\n\nتتلقى هذه الرسالة لأن إشعارات update_installed مفعلة في server.notifications.email.events.\n\n--\n{app_name}\n{app_url}"
+      "body": "تم تثبيت التحديث\n\nمن: {app_name} ({fqdn})\nالوقت: {timestamp}\n\nحدّث الخادم نفسه وأعيد تشغيله.\n\nالإصدار السابق: {previous_version}\nالإصدار الجديد: {new_version}\n\nتتلقى هذه الرسالة لأن إشعارات update_installed مفعلة في notify.email.events_*\n\n--\n{app_name}\n{app_url}"
     },
     "update_staged": {
       "subject": "تم تجهيز التحديث - {app_name}",

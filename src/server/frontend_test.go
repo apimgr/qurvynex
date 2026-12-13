@@ -332,11 +332,14 @@ func TestHomeHandler_POSTInvalidURL(t *testing.T) {
 
 func TestHomeHandler_POSTReservedSlug(t *testing.T) {
 	fd, ld := testFrontendDeps(t)
-	form := url.Values{"url": {"https://example.com"}, "slug": {"api"}}
+	form := url.Values{"url": {"https://example.com"}, "slug": {"@ＡＰＩ"}}
 	rec := httptest.NewRecorder()
 	fd.homeHandler(rec, htmlRequest(http.MethodPost, "/", form))
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("status = %d, body: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "already in use") {
+		t.Errorf("reserved-slug response exposed a different error message: %s", rec.Body.String())
 	}
 	if got := testOwnerCount(t, ld.sqlDB); got != 0 {
 		t.Errorf("owner count after reserved slug = %d, want 0", got)
@@ -354,6 +357,9 @@ func TestHomeHandler_POSTCustomSlugTaken(t *testing.T) {
 	fd.homeHandler(rec, htmlRequest(http.MethodPost, "/", form))
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("status = %d, body: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "already in use") {
+		t.Errorf("taken-slug response did not use the generic slug error: %s", rec.Body.String())
 	}
 	if got := testOwnerCount(t, ld.sqlDB); got != ownerCountBefore {
 		t.Errorf("owner count after duplicate slug = %d, want %d", got, ownerCountBefore)

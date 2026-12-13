@@ -39,6 +39,7 @@ export TEST_NETWORK
 network_created=0
 browser_name="$project_name-$run_id"
 runner_name="$project_name-$(__random_suffix)"
+runner_host="$runner_name.example.com"
 e2e_port="${E2E_PORT:-64123}"
 temp_dir=""
 keep_artifacts=0
@@ -126,6 +127,7 @@ e2e_status=0
 __docker run --rm --no-healthcheck \
   --name "$runner_name" \
   --network "$network_name" \
+  --network-alias "$runner_host" \
   --user 0:0 \
   --memory="${DOCKER_MEM:-8g}" --cpus="${DOCKER_CPUS:-2}" --cpu-shares="${DOCKER_CPU_SHARES:-256}" \
   -v "$project_dir:/app" \
@@ -139,7 +141,8 @@ __docker run --rm --no-healthcheck \
   -e TMPDIR=/artifacts \
   -e E2E_BIN="/e2e-binaries/$project_name" \
   -e E2E_CDP_URL="ws://$browser_ip:9222/" \
-  -e E2E_SELF_HOST="$runner_name" \
+  -e DOMAIN="$runner_host" \
+  -e E2E_SELF_HOST="$runner_host" \
   -e E2E_PORT="$e2e_port" \
   -e E2E_ORG="$project_org" \
   -e E2E_NAME="$project_name" \

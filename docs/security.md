@@ -21,7 +21,7 @@ acknowledgments.
 
 Security report bodies are encrypted before database storage: the project
 PGP key is used when configured, otherwise AES-256-GCM uses
-`server.security.encryption_key`. Researcher email and optional public key
+`security.encryption_key`. Researcher email and optional public key
 are stored separately under AES-256-GCM so the server can send notices.
 Neither report content nor contact details are stored in plaintext.
 The canonical supported locale selected from the `lang` cookie, supported
@@ -64,7 +64,7 @@ the triage state, maintainer comments, and expected disclosure date; it never
 shows report content. The link expires 30 days after the report is closed.
 
 Closed reports are deleted after 365 days by default. Configure
-`server.security.reports.retention_days` to change that period. Open reports
+`security.reports.retention_days` to change that period. Open reports
 are not purged, and the public acknowledgments list outlives report cleanup.
 PGP key rotation re-encrypts retained PGP reports in one database
 transaction. Submissions share a file lock with rotation so a report cannot
@@ -226,17 +226,19 @@ warned about, since it makes the site ineligible for the preload list.
 | `Server-Timing` | debug mode only | `web.headers.server_timing_in_debug_only` |
 
 `Sec-Fetch-*` request headers are validated by default
-(`web.headers.sec_fetch_validation`), rejecting cross-site requests that
-claim a navigation context they should not have.
+(`web.headers.sec_fetch_validation`) on frontend requests, rejecting
+cross-site requests that claim a navigation context they should not have.
 
 ## CSRF
 
-HTML form routes use a double-submit cookie. The token defaults to 32
-bytes in a `csrf_token` cookie, echoed in an `X-CSRF-Token` header or a
-form field. `GET` and `HEAD` are exempt, as are token-authenticated API
-requests, which are not cookie-authenticated and therefore not vulnerable
-to CSRF. Individual paths can be exempted with
-`server.csrf.exempt_paths`.
+Mutating frontend form routes use the signed double-submit token from
+`csrf_token`, echoed in an `X-CSRF-Token` header or `csrf_token` form field.
+Its 64 bytes (32-byte nonce and 32-byte HMAC-SHA-256) use unpadded base64url
+encoding. The cookie is `SameSite=Strict`, `Secure` follows `web.csrf.secure`,
+and it is readable by the page so forms can submit it. Backend API and
+compatibility routes never receive or validate CSRF tokens. Safe methods,
+Bearer-authenticated requests, and configured frontend exemptions bypass
+validation. Exemptions use `web.csrf.exempt_paths`.
 
 The `secure` attribute defaults to `auto`, which sets the flag when the
 request arrives over HTTPS.
@@ -251,8 +253,8 @@ submission state persists across restarts.
 
 Three mechanisms, evaluated in order:
 
-1. **Allowlist** — `server.security.allowlist` entries bypass all blocking.
-2. **Permanent blocks** — `server.security.blocked_ips`, configuration-file
+1. **Allowlist** — `security.allowlist` entries bypass all blocking.
+2. **Permanent blocks** — `security.blocked_ips`, configuration-file
    only, each with a CIDR and optional description.
 3. **Temporary blocks** — issued automatically by abuse detection and
    released by the `ip_block_release` scheduler task, which sweeps every
@@ -263,23 +265,21 @@ accepts a `cidr` and optional `description`; an omitted or empty description is
 stored as `(no description)`.
 
 ```yaml
-server:
-  security:
-    blocked_ips:
-      - cidr: 198.51.100.0/24
-        description: "Scraper network"
+security:
+  blocked_ips:
+    - cidr: 198.51.100.0/24
+      description: "Scraper network"
 ```
 
 ```yaml
-server:
-  security:
-    abuse_detection:
-      enabled: true
-      request_flood:
-        multiplier: 10
-        block_duration: "1h"
-      auto_block_ip: true
-      auto_alert: true
+security:
+  abuse_detection:
+    enabled: true
+    request_flood:
+      multiplier: 10
+      block_duration: "1h"
+    auto_block_ip: true
+    auto_alert: true
 ```
 
 A client exceeding the normal request rate by `multiplier` times is
@@ -335,10 +335,10 @@ convenience only and is never the enforcement point.
 ## Transport
 
 Built-in ACME issuance supports HTTP-01 and TLS-ALPN-01 through autocert.
-When `server.ssl.letsencrypt.dns_provider` is set, the server uses lego's DNS-01
+When `ssl.letsencrypt.dns_provider` is set, the server uses lego's DNS-01
 provider registry, including wildcard certificate requests. DNS credentials
 are supplied as a flat map of lego environment-variable names and encrypted
-with AES-256-GCM under `server.security.encryption_key` before the config is
+with AES-256-GCM under `security.encryption_key` before the config is
 written. The provider is constructed with those values only for the duration
 of the constructor call; values are not returned by APIs or written to a
 separate credential file. A DNS provider error fails the TLS certificate
@@ -355,7 +355,7 @@ the ciphertext, as their design requires. The password is only ever read
 from an interactive prompt — never a flag — so it cannot leak through
 shell history or a process listing.
 
-Enabling any compliance standard under `server.compliance` forces
+Enabling any compliance standard under `compliance` forces
 encryption; an unencrypted backup is refused while at least one standard
 is enabled.
 
@@ -368,7 +368,7 @@ otherwise.
 ## IP and Domain Blocklists
 
 The built-in `firehol_level1` IP feed is always active. Operator feeds use
-`server.security.blocklists.extra_sources` and must use HTTPS. Updates run
+`security.blocklists.extra_sources` and must use HTTPS. Updates run
 daily and on first startup. Each feed is parsed and checked before its file
 is atomically replaced; a failed or empty update leaves the last good data
 active. Private, loopback, link-local, carrier-grade NAT, and trusted proxy
@@ -410,7 +410,7 @@ Tor and I2P managers are wired, but overlay metric values are not populated.
 - Put the instance behind access control if the public `/list` page and
   `GET /api/{api_version}/links` endpoint — which exposes every link and
   destination — are unacceptable for your deployment.
-- Configure `server.trusted_proxies.additional` when running behind a
+- Configure `proxy.trusted` when running behind a
   proxy, or every request will be attributed to the proxy's IP and rate
   limiting will be ineffective.
 - Set a backup encryption password and verify that restores work before

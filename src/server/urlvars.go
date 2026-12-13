@@ -267,7 +267,7 @@ func (r *ProxyResolver) GetURLVars(req *http.Request) (proto, fqdn, port string)
 			}
 		}
 		if forwardedHost {
-			r.observeTrustedURL(fqdn, proto)
+			r.observeTrustedURL(fqdn, proto, port)
 		}
 	}
 	if !validResolvedHost(fqdn) || !r.requestHostAllowed(fqdn) {

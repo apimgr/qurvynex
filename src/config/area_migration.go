@@ -107,7 +107,10 @@ func ReadLegacyAppSecrets(path string) (map[string]string, error) {
 			return nil, fmt.Errorf("config: parse %s for legacy app secrets: %w", source, err)
 		}
 		for _, name := range legacyAppSecretNames {
-			value := yamlPathValue(doc.Content[0], "server.security."+name)
+			value := yamlPathValue(doc.Content[0], "security."+name)
+			if value == nil {
+				value = yamlPathValue(doc.Content[0], "server.security."+name)
+			}
 			if value != nil && value.Kind == yaml.ScalarNode && value.Value != "" {
 				values[name] = value.Value
 			}
@@ -137,7 +140,7 @@ func RemoveLegacyAppSecrets(path string) error {
 		}
 		changed := false
 		for _, name := range legacyAppSecretNames {
-			if removeYAMLPath(doc.Content[0], "server.security."+name) {
+			if removeYAMLPath(doc.Content[0], "security."+name) || removeYAMLPath(doc.Content[0], "server.security."+name) {
 				changed = true
 			}
 		}
@@ -198,10 +201,10 @@ func migrateLegacyConfig(root *yaml.Node) bool {
 		{"server.security.hsts", "web.hsts"},
 		{"server.security.nel", "web.headers.nel"},
 		{"server.security.headers.clear_site_data", "web.headers.clear_site_data"},
-		{"server.security.csrf", "server.csrf"},
+		{"server.security.csrf", "web.csrf"},
+		{"server.csrf", "web.csrf"},
 		{"server.security_headers.hsts", "web.hsts.enabled"},
 		{"server.security_headers.hsts_max_age", "web.hsts.max_age_seconds"},
-		{"web.csrf", "server.csrf"},
 		{"server.title", "server.branding.title"},
 		{"server.description", "server.branding.description"},
 		{"server.branding.logo_url", "server.branding.logo"},
@@ -219,6 +222,9 @@ func migrateLegacyConfig(root *yaml.Node) bool {
 		if moveYAMLPath(root, move[0], move[1]) {
 			changed = true
 		}
+	}
+	if migrateLegacyCORS(root) {
+		changed = true
 	}
 	for _, move := range [][2]string{
 		{"server.seo.default_title", "server.branding.title"},
@@ -264,6 +270,7 @@ func migrateLegacyConfig(root *yaml.Node) bool {
 		"server.database.cache.enabled", "server.database.cache.offline_mode",
 		"server.backup.disk_threshold", "server.compliance.enabled",
 		"server.restore.max_file_size", "server.restore.max_ratio",
+		"web.csrf.cookie_name", "web.csrf.header_name", "web.csrf.token_length",
 		"server.csrf.cookie_name", "server.csrf.header_name", "server.csrf.token_length",
 		"web.security.publish_pgp_key", "web.security.preferred_languages", "web.security.thanks",
 		"data.security_dir",
@@ -280,7 +287,55 @@ func migrateLegacyConfig(root *yaml.Node) bool {
 	if migrateLegacySchedules(root) {
 		changed = true
 	}
+	if migrateLegacySectionsToCanonical(root) {
+		changed = true
+	}
 	return changed
+}
+
+func migrateLegacyCORS(root *yaml.Node) bool {
+	legacy := removeYAMLPathValue(root, "server.cors")
+	if legacy == nil {
+		legacy = removeYAMLPathValue(root, "web.cors")
+		if legacy == nil || legacy.Kind != yaml.MappingNode {
+			if legacy != nil {
+				insertYAMLPath(root, []string{"web", "cors"}, legacy)
+			}
+			return false
+		}
+	}
+	if legacy.Kind == yaml.ScalarNode {
+		if yamlPathValue(root, "web.cors") == nil {
+			insertYAMLPath(root, []string{"web", "cors"}, legacy)
+		}
+		return true
+	}
+	if legacy.Kind != yaml.MappingNode {
+		return true
+	}
+	var origins []string
+	if allowed := yamlMapEntry(legacy, "allowed_origins"); allowed != nil {
+		switch allowed.Kind {
+		case yaml.SequenceNode:
+			for _, value := range allowed.Content {
+				if value.Kind == yaml.ScalarNode {
+					origins = append(origins, strings.TrimSpace(value.Value))
+				}
+			}
+		case yaml.ScalarNode:
+			origins = append(origins, strings.TrimSpace(allowed.Value))
+		}
+	}
+	policy := ""
+	if len(origins) == 0 || (len(origins) == 1 && origins[0] == "*") {
+		policy = "*"
+	} else {
+		policy = strings.Join(origins, ",")
+	}
+	if yamlPathValue(root, "web.cors") == nil {
+		insertYAMLPath(root, []string{"web", "cors"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: policy})
+	}
+	return true
 }
 
 func migrateLegacySchedules(root *yaml.Node) bool {
@@ -413,6 +468,9 @@ func migrateLegacyHTTPSPort(root *yaml.Node) bool {
 }
 
 func moveYAMLPathWhenEmpty(root *yaml.Node, from, to string) bool {
+	if root == nil {
+		return false
+	}
 	value := removeYAMLPathValue(root, from)
 	if value == nil {
 		return false
@@ -743,6 +801,14 @@ func extractSecretNodes(mapping *yaml.Node, prefix []string, secrets *yaml.Node)
 func isSecretPath(path []string) bool {
 	joined := strings.Join(path, ".")
 	for _, exact := range []string{
+		"server.token", "security.encryption_key", "security.encryption_key_version",
+		"notify.email.smtp_password", "cache.password", "db.token", "page.contact.captcha_secret_key",
+		"ssl.letsencrypt.dns_credentials", "data.cve.api_key", "backup.encryption.password",
+		"metrics.prometheus.token", "metrics.grafana.token", "metrics.loki.token.pull", "metrics.loki.token.push",
+		"metrics.loki.username", "metrics.loki.password",
+		"notify.email.smtp.password", "backup.encryption_password",
+		"metrics.auth.tokens.prometheus", "metrics.auth.tokens.grafana", "metrics.auth.tokens.loki",
+		"log.remote.loki.auth.bearer_token", "log.remote.loki.auth.username", "log.remote.loki.auth.password",
 		"server.token", "server.security.encryption_key", "server.security.encryption_key_version",
 		"server.notifications.email.smtp.password", "server.cache.password",
 		"server.database.token", "server.pages.contact.captcha_secret_key", "server.ssl.letsencrypt.dns_credentials",
@@ -754,11 +820,14 @@ func isSecretPath(path []string) bool {
 			return true
 		}
 	}
-	if len(path) >= 5 && path[0] == "server" && path[1] == "contact" {
+	if len(path) >= 4 && ((path[0] == "server" && path[1] == "contact") || path[0] == "contact") {
 		// Contact role webhook URLs and their secrets are credentials.
-		if len(path) >= 5 && path[3] == "webhooks" {
+		if (path[0] == "server" && len(path) >= 5 && path[3] == "webhooks") || (path[0] == "contact" && len(path) >= 4 && path[2] == "webhooks") {
 			return true
 		}
+	}
+	if len(path) == 3 && path[0] == "contact" && strings.HasPrefix(path[2], "webhooks_") {
+		return true
 	}
 	if len(path) == 6 && strings.Join(path[:4], ".") == "server.auth.ldap.providers" && isIndex(path[4]) && path[5] == "bind_password" {
 		return true

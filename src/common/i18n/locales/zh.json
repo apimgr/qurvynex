@@ -607,7 +607,6 @@
     "gone": "此资源已不再可用",
     "blocked_by_blocklist": "访问被拒绝",
     "blocked_by_country": "您所在的地区无法使用本服务",
-    "slug_reserved": "该短码为保留名称 — 请另选一个。",
     "slug_in_use": "该短码已被占用 — 请另选一个。",
     "form_read_failed": "无法读取表单提交内容。",
     "invalid_url": "请输入有效的 http(s) 网址。",
@@ -702,7 +701,7 @@
     "flag_include_ssl": "在 --maintenance backup 中包含 SSL 证书",
     "flag_include_data": "在 --maintenance backup 中包含数据目录",
     "i2p": {
-      "help": "I2P 站点管理：\n\nstatus                                - 显示站点状态和地址\nvalidate                              - 验证 I2P 配置\nregenerate                            - 生成全新的 .b32.i2p 地址\n                                        旧地址将永久丢失\n\nI2P 默认关闭：在 server.yml 中将 server.i2p.enabled 设为 true。站点\n运行于服务器进程内，因此重新生成地址前必须停止服务器。\n\n示例：\n  {binary_name} i2p status\n  {binary_name} i2p validate\n",
+      "help": "I2P 站点管理：\n\nstatus                                - 显示站点状态和地址\nvalidate                              - 验证 I2P 配置\nregenerate                            - 生成全新的 .b32.i2p 地址\n                                        旧地址将永久丢失\n\nI2P 默认关闭：在 server.yml 中将 i2p.enabled 设为 true。站点\n运行于服务器进程内，因此重新生成地址前必须停止服务器。\n\n示例：\n  {binary_name} i2p status\n  {binary_name} i2p validate\n",
       "unknown_command": "{binary_name}：未知的 I2P 命令“{command}”（运行“{binary_name} i2p --help”）",
       "status_disabled": "I2P 站点：已关闭",
       "status_no_provider": "I2P 站点：无可用提供程序",
@@ -714,11 +713,11 @@
       "address": "  地址：{address}",
       "virtual_port": "  虚拟端口：{port}",
       "destination_key": "  目标密钥：{path}",
-      "disabled_validation": "! server.i2p.enabled 为 false — I2P 站点已关闭，不再执行其他检查",
+      "disabled_validation": "! i2p.enabled 为 false — I2P 站点已关闭，不再执行其他检查",
       "provider_i2pd": "✓ 提供程序：i2pd（{binary}）",
       "provider_sam": "✓ 提供程序：SAM 桥接，地址 {address}",
       "provider_unavailable": "✗ 提供程序：找不到 i2pd 二进制文件，且 SAM 地址 {address} 无法访问",
-      "settings_valid": "✓ server.i2p 设置均在有效范围内",
+      "settings_valid": "✓ i2p 设置均在有效范围内",
       "warning": "! {warning}",
       "directory_error": "✗ 目录：{error}",
       "directories": "✓ 目录：{config}，{data}",
@@ -749,7 +748,7 @@
       "torrc": "  Torrc 文件：{path}",
       "hidden_service_dir": "  隐藏服务目录：{path}",
       "staged_addresses": "  已暂存的 Vanity 地址：{addresses}",
-      "settings_valid": "✓ server.tor 设置均在有效范围内",
+      "settings_valid": "✓ tor 设置均在有效范围内",
       "validation_error": "✗ 字段 {field}：{message}",
       "binary_error": "✗ Tor 二进制文件：{error}",
       "warning": "! {warning}",
@@ -777,7 +776,7 @@
     "email": {
       "help": "电子邮件和通知管理：\n\ntest [address] — 使用示例数据发送测试邮件（省略时使用 reply_to，主题添加 [TEST] 前缀）\nlist — 列出模板及其来源\npreview <template> — 使用示例数据渲染模板\nvalidate [template] — 验证自定义模板\nreset <template> — 删除自定义覆盖并恢复内置默认模板\n\n示例：\n  {binary_name} email test ops@example.com\n  {binary_name} email preview backup_failed\n  {binary_name} email reset security_alert",
       "unknown_command": "{binary_name}：未知的 email 命令“{command}”（运行 {binary_name} email --help）",
-      "no_recipient": "{binary_name}：未指定收件人（请提供地址或设置 server.notifications.email.reply_to）",
+      "no_recipient": "{binary_name}：未指定收件人（请提供地址或设置 notify.email.reply_to）",
       "no_smtp": "{binary_name}：没有可用的 SMTP 服务器；邮件未发送，也未加入队列",
       "sent": "已通过 {server} 发送至 {recipient}",
       "subject": "主题：{subject}",
@@ -813,7 +812,7 @@
       "restored": "已从 {name} 恢复 {count} 个文件",
       "restore_confirmation": "此操作将覆盖当前配置和数据库。继续吗？[y/N]：",
       "password_hint": "密码提示：{hint}",
-      "compliance_required": "{binary_name}：合规模式要求加密备份 — 请在 server.yml 中设置 server.backup.encryption_password",
+      "compliance_required": "{binary_name}：合规模式要求加密备份 — 请在 server.yml 中设置 backup.encryption.password",
       "restore_denied": "{binary_name}：拒绝恢复备份 — 请以 root 或持有操作员令牌的服务用户运行",
       "service_detect_failed": "{binary_name}：恢复前无法检测服务管理器：{error}",
       "restore_warning": "{binary_name}：恢复警告：{warning}",
@@ -879,7 +878,7 @@
       "help": "用法：{binary_name} --maintenance pgp ACTION [ARG]\n\n管理项目 OpenPGP 密钥对。\n\n操作：\n  generate              生成签名/加密密钥并发布\n  rotate                生成由当前密钥签名的替换密钥\n  publish               向已配置的密钥服务器重新发布公钥\n  export public [PATH]  将公钥写入 PATH（省略时写入 stdout）\n  export private PATH   将解密后的私钥写入 PATH（权限模式 0600）\n  import FILE           导入 ASCII-armored 私钥\n  delete                删除两个密钥并停止发布",
       "unknown": "未知的 pgp 操作“{action}”（运行“{binary_name} --maintenance pgp --help”）",
       "exists": "{path} 中已存在密钥对（使用“pgp rotate”替换）。",
-      "no_contact": "未配置安全联系人地址（请设置 server.contact.security.email）。",
+      "no_contact": "未配置安全联系人地址（请设置 contact.security.email）。",
       "generating": "正在生成带 Curve25519 加密子密钥的 Ed25519 签名密钥...",
       "generated": "身份：{identity}\n指纹：{fingerprint}\n过期时间：{expires}\n公钥：{public_key}\n私钥：{private_key}（已加密）",
       "rotated": "密钥已轮换：{previous} -> {current}\n旧密钥仍有效 {days} 天。",
@@ -1009,7 +1008,7 @@
       "unknown_state": "未知"
     },
     "notifications": {
-      "admin_recipient_missing": "{binary_name}：警告：server.contact.admin.email 为空；操作员邮件通知没有备用收件人",
+      "admin_recipient_missing": "{binary_name}：警告：contact.admin.email 为空；操作员邮件通知没有备用收件人",
       "smtp_detected": "{binary_name}：邮件：在 {host}:{port} 检测到 SMTP（{source}）",
       "smtp_unreachable": "{binary_name}：警告：无法连接 SMTP {host}:{port}（{error}）；邮件通知已禁用"
     },
@@ -1058,7 +1057,7 @@
       "token_metadata_warning": "{binary_name}：警告：{count} 个旧令牌的后缀需在令牌再次提交后才能恢复",
       "migration_warning": "{binary_name}：警告：已跳过配置迁移；正在使用合并后的配置：{error}",
       "environment_override": "{binary_name}：警告：{variable}{reason}",
-      "i2p_environment_invalid": "{binary_name}：警告：I2P_ENABLED 值无效；将使用 server.i2p.enabled",
+      "i2p_environment_invalid": "{binary_name}：警告：I2P_ENABLED 值无效；将使用 i2p.enabled",
       "environment_saved_ignored": "与已保存的值不同，已忽略",
       "environment_driver_scheme": "与 DATABASE_URL 的方案不一致；数据库驱动程序由 URL 方案决定",
       "config_fallback": "{binary_name}：警告：设置 {setting} 无效或不受支持；已应用安全的备用值",
@@ -1496,11 +1495,11 @@
   "email": {
     "backup_complete": {
       "subject": "备份已完成 - {app_name}",
-      "body": "备份已完成\n\n来自：{app_name}（{fqdn}）\n时间：{timestamp}\n\n备份已成功完成。\n\n文件：{filename}\n大小：{size}\n\n由于 server.notifications.email.events 中启用了 backup_complete 邮件通知，您收到此邮件。\n\n--\n{app_name}\n{app_url}"
+      "body": "备份已完成\n\n来自：{app_name}（{fqdn}）\n时间：{timestamp}\n\n备份已成功完成。\n\n文件：{filename}\n大小：{size}\n\n由于 notify.email.events_* 中启用了 backup_complete 邮件通知，您收到此邮件。\n\n--\n{app_name}\n{app_url}"
     },
     "backup_failed": {
       "subject": "备份失败 - {app_name}",
-      "body": "备份失败\n\n来自：{app_name}（{fqdn}）\n时间：{timestamp}\n\n备份未完成。最近一次经过验证的备份保持不变，但没有生成新的备份。\n\n文件：{filename}\n错误：{error}\n\n由于 {app_name} 服务器的备份失败，且 server.notifications.email.events 中启用了 backup_failed 通知，您收到此邮件。\n\n--\n{app_name}\n{app_url}"
+      "body": "备份失败\n\n来自：{app_name}（{fqdn}）\n时间：{timestamp}\n\n备份未完成。最近一次经过验证的备份保持不变，但没有生成新的备份。\n\n文件：{filename}\n错误：{error}\n\n由于 {app_name} 服务器的备份失败，且 notify.email.events_* 中启用了 backup_failed 通知，您收到此邮件。\n\n--\n{app_name}\n{app_url}"
     },
     "database_error": {
       "subject": "{fqdn} 的数据库连接问题",
@@ -1516,11 +1515,11 @@
     },
     "scheduler_error": {
       "subject": "计划任务失败 - {app_name}",
-      "body": "计划任务失败\n\n来自：{app_name}（{fqdn}）\n时间：{timestamp}\n\n计划任务“{task_name}”执行失败。\n\n错误：{error}\n下次运行：{next_run}\n\n由于 server.notifications.email.events 中启用了 scheduler_error 通知，您收到此邮件。\n\n--\n{app_name}\n{app_url}"
+      "body": "计划任务失败\n\n来自：{app_name}（{fqdn}）\n时间：{timestamp}\n\n计划任务“{task_name}”执行失败。\n\n错误：{error}\n下次运行：{next_run}\n\n由于 notify.email.events_* 中启用了 scheduler_error 通知，您收到此邮件。\n\n--\n{app_name}\n{app_url}"
     },
     "security_alert": {
       "subject": "安全警报 - {app_name}",
-      "body": "安全警报\n\n来自：{app_name}（{fqdn}）\n时间：{timestamp}\n\n{event}\n\n详情：\n  来源 IP：{ip}\n  {details}\n\n由于 {app_name} 服务器记录了安全事件，且 server.notifications.email.events 中启用了 security_alert 通知，您收到此邮件。\n\n────────────────────────────────────────────────────────────────────────\n{app_name}\n{app_url}\n────────────────────────────────────────────────────────────────────────\n\n--\n{app_name}\n{app_url}"
+      "body": "安全警报\n\n来自：{app_name}（{fqdn}）\n时间：{timestamp}\n\n{event}\n\n详情：\n  来源 IP：{ip}\n  {details}\n\n由于 {app_name} 服务器记录了安全事件，且 notify.email.events_* 中启用了 security_alert 通知，您收到此邮件。\n\n────────────────────────────────────────────────────────────────────────\n{app_name}\n{app_url}\n────────────────────────────────────────────────────────────────────────\n\n--\n{app_name}\n{app_url}"
     },
     "security_report_status": {
       "subject": "安全报告状态 - {app_name}",
@@ -1528,23 +1527,23 @@
     },
     "shutdown": {
       "subject": "服务器已停止 - {app_name}",
-      "body": "服务器已停止\n\n来自：{app_name}（{fqdn}）\n时间：{timestamp}\n\n服务器已关闭，不再接受请求。\n\n版本：{version}\n模式：{mode}\n\n由于 server.notifications.email.events 中启用了 shutdown 通知，您收到此邮件。\n\n--\n{app_name}\n{app_url}"
+      "body": "服务器已停止\n\n来自：{app_name}（{fqdn}）\n时间：{timestamp}\n\n服务器已关闭，不再接受请求。\n\n版本：{version}\n模式：{mode}\n\n由于 notify.email.events_* 中启用了 shutdown 通知，您收到此邮件。\n\n--\n{app_name}\n{app_url}"
     },
     "ssl_expiring": {
       "subject": "SSL 证书即将过期 - {app_name}",
-      "body": "SSL 证书即将过期\n\n来自：{app_name}（{fqdn}）\n时间：{timestamp}\n\n{fqdn} 的 TLS 证书即将过期。\n\n剩余天数：{expires_in}\n过期日期：{expiry_date}\n\n由于证书进入紧急提醒窗口，且 server.notifications.email.events 中启用了 ssl_expiring 通知，您收到此邮件。\n\n--\n{app_name}\n{app_url}"
+      "body": "SSL 证书即将过期\n\n来自：{app_name}（{fqdn}）\n时间：{timestamp}\n\n{fqdn} 的 TLS 证书即将过期。\n\n剩余天数：{expires_in}\n过期日期：{expiry_date}\n\n由于证书进入紧急提醒窗口，且 notify.email.events_* 中启用了 ssl_expiring 通知，您收到此邮件。\n\n--\n{app_name}\n{app_url}"
     },
     "ssl_renewal_failed": {
       "subject": "SSL 续期失败 - {app_name}",
-      "body": "SSL 续期失败\n\n来自：{app_name}（{fqdn}）\n时间：{timestamp}\n\n无法续期 {fqdn} 的 TLS 证书。若未能在过期前续期，客户端将不再信任此服务器。\n\n错误：{error}\n剩余天数：{expires_in}\n过期日期：{expiry_date}\n下次重试：{next_retry}\n\n由于 server.notifications.email.events 中启用了 ssl_renewal_failed 通知，您收到此邮件。\n\n--\n{app_name}\n{app_url}"
+      "body": "SSL 续期失败\n\n来自：{app_name}（{fqdn}）\n时间：{timestamp}\n\n无法续期 {fqdn} 的 TLS 证书。若未能在过期前续期，客户端将不再信任此服务器。\n\n错误：{error}\n剩余天数：{expires_in}\n过期日期：{expiry_date}\n下次重试：{next_retry}\n\n由于 notify.email.events_* 中启用了 ssl_renewal_failed 通知，您收到此邮件。\n\n--\n{app_name}\n{app_url}"
     },
     "ssl_renewed": {
       "subject": "SSL 证书已续期 - {app_name}",
-      "body": "SSL 证书已续期\n\n来自：{app_name}（{fqdn}）\n时间：{timestamp}\n\n{fqdn} 的 TLS 证书已成功续期，无需采取操作。\n\n有效期至：{valid_until}\n之前的过期日期：{expiry_date}\n\n由于 server.notifications.email.events 中启用了 ssl_renewed 通知，您收到此邮件。\n\n--\n{app_name}\n{app_url}"
+      "body": "SSL 证书已续期\n\n来自：{app_name}（{fqdn}）\n时间：{timestamp}\n\n{fqdn} 的 TLS 证书已成功续期，无需采取操作。\n\n有效期至：{valid_until}\n之前的过期日期：{expiry_date}\n\n由于 notify.email.events_* 中启用了 ssl_renewed 通知，您收到此邮件。\n\n--\n{app_name}\n{app_url}"
     },
     "startup": {
       "subject": "服务器已启动 - {app_name}",
-      "body": "服务器已启动\n\n来自：{app_name}（{fqdn}）\n时间：{timestamp}\n\n服务器已完成启动，现在可以接受请求。\n\n版本：{version}\n模式：{mode}\n\n由于 server.notifications.email.events 中启用了 startup 通知，您收到此邮件。\n\n--\n{app_name}\n{app_url}"
+      "body": "服务器已启动\n\n来自：{app_name}（{fqdn}）\n时间：{timestamp}\n\n服务器已完成启动，现在可以接受请求。\n\n版本：{version}\n模式：{mode}\n\n由于 notify.email.events_* 中启用了 startup 通知，您收到此邮件。\n\n--\n{app_name}\n{app_url}"
     },
     "test": {
       "subject": "测试邮件 - {app_name}",
@@ -1552,7 +1551,7 @@
     },
     "update_available": {
       "subject": "有可用更新 - {app_name}",
-      "body": "有可用更新\n\n来自：{app_name}（{fqdn}）\n时间：{timestamp}\n\n{channel} 通道有较新的版本可用。\n\n当前版本：{current_version}\n新版本：{new_version}\n\n手动命令：{manual_command}\n\n由于 server.notifications.email.events 中启用了 update_available 通知，您收到此邮件。\n\n--\n{app_name}\n{app_url}"
+      "body": "有可用更新\n\n来自：{app_name}（{fqdn}）\n时间：{timestamp}\n\n{channel} 通道有较新的版本可用。\n\n当前版本：{current_version}\n新版本：{new_version}\n\n手动命令：{manual_command}\n\n由于 notify.email.events_* 中启用了 update_available 通知，您收到此邮件。\n\n--\n{app_name}\n{app_url}"
     },
     "update_failed": {
       "subject": "更新失败 - {app_name}",
@@ -1560,7 +1559,7 @@
     },
     "update_installed": {
       "subject": "更新已安装 - {app_name}",
-      "body": "更新已安装\n\n来自：{app_name}（{fqdn}）\n时间：{timestamp}\n\n服务器已自行更新并重启。\n\n之前的版本：{previous_version}\n新版本：{new_version}\n\n由于 server.notifications.email.events 中启用了 update_installed 通知，您收到此邮件。\n\n--\n{app_name}\n{app_url}"
+      "body": "更新已安装\n\n来自：{app_name}（{fqdn}）\n时间：{timestamp}\n\n服务器已自行更新并重启。\n\n之前的版本：{previous_version}\n新版本：{new_version}\n\n由于 notify.email.events_* 中启用了 update_installed 通知，您收到此邮件。\n\n--\n{app_name}\n{app_url}"
     },
     "update_staged": {
       "subject": "更新已暂存 - {app_name}",

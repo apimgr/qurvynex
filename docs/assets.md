@@ -48,7 +48,7 @@ The favicon ICO contains 16×16, 32×32, and 48×48 images. Maskable icons use a
 solid background and keep the mark within the safe area. `#071326` is also the
 PWA manifest and browser theme color.
 
-The default social-card PNG is served when `server.seo.og_image` is empty. An
+The default social-card PNG is served when `seo.og_image` is empty. An
 operator-provided image overrides it. All generated runtime images are
 committed and embedded; their generation does not require an external service.
 

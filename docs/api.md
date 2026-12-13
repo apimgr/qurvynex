@@ -4,11 +4,10 @@ Endpoint references use relative paths. For a runnable request, replace the
 `https://YOUR_SERVER` origin with the public URL of your deployment.
 
 The REST API is the primary interface; the web interface uses the same
-server-side operations. CORS follows
-`server.cors.allowed_origins`: the default `*` permits public origins, while
-an explicit origin list is echoed per request and may be paired with
-credentials. Requests without an `Origin` header do not receive CORS
-headers.
+server-side operations. CORS follows `web.cors`: the default `*` permits all
+origins without credentials, while `fqdn`, `remote`, and explicit origin
+policies echo matching origins with credentials. An empty value disables CORS.
+Requests without an `Origin` header do not receive CORS headers.
 
 The version prefix is `/api/{api_version}`, which is `/api/v1` by default
 and is configurable via `server.api_version`.
@@ -279,7 +278,8 @@ POST /api/v1/links
 | `expires_at` | no | RFC 3339 timestamp. Omit for a link that never expires. |
 
 Without a `slug`, a random 6-character lowercase alphanumeric code is
-generated from 36 characters, for 36⁶ possible codes.
+generated from 36 characters, for 36⁶ possible codes. Reserved route names
+are excluded from generation as well as custom-slug registration.
 
 Response:
 
@@ -457,7 +457,7 @@ degraded health, `degraded_reasons` lists safe reason codes in JSON, appears
 as `degraded_reasons: a, b` in plain text, and is shown with human labels on
 the HTML page. Current configuration reasons are `server_token_invalid` and
 `secrets_unreadable`. A root `/healthz` alias
-exists only when `server.healthz.root.enabled` is on. The versioned
+exists only when `healthz.root.enabled` is on. The versioned
 `/api/{api_version}/server/healthz.txt` route returns the same health data as
 flat `key: value` lines regardless of `Accept`.
 
@@ -550,7 +550,7 @@ GET /server/metrics/grafana
 Mirrored at `/api/metrics` and its `/prometheus` and `/grafana`
 paths, `/api/v1/server/metrics` and its `/prometheus` and
 `/grafana` paths, and — when
-`server.metrics.root.enabled` is on — bare `/metrics`. All aliases are the
+`metrics.root.enabled` is on — bare `/metrics`. All aliases are the
 same handler; none is a redirect.
 
 Each service requires its own bearer token, supplied only in the
@@ -622,7 +622,7 @@ Server-rendered HTML. Every one of these works with JavaScript disabled.
 | `GET /server/security/thanks` | Researcher acknowledgments |
 | `GET /server/healthz` | Health page |
 | `GET /api/v1/server/healthz.txt` | Health data as plain text |
-| `GET /server/ccpa` | Do Not Sell page when `server.privacy.data.sold` is enabled |
+| `GET /server/ccpa` | Do Not Sell page when `privacy.data.sold` is enabled |
 | `GET /server/docs/swagger` | Interactive OpenAPI explorer; the JSON specification is available at `/api/{api_version}/server/swagger` |
 | `GET /server/docs/graphql` | Interactive GraphQL explorer; the endpoint is available at `/api/{api_version}/server/graphql` |
 | `GET /server/preferences` | Cookie-only interface preferences |
@@ -673,8 +673,8 @@ fallbacks; it is `null` when no origin resolves. The HTML page keeps its
 privacy link root-relative at `/server/privacy`.
 
 Some routes are conditionally mounted. The root `/healthz` alias requires
-`server.healthz.root.enabled`; `/server/ccpa` requires
-`server.privacy.data.sold`; and `/server/dpo` requires compliance settings or a
+`healthz.root.enabled`; `/server/ccpa` requires
+`privacy.data.sold`; and `/server/dpo` requires compliance settings or a
 configured DPO name. Feature-gated pages are linked and registered only while
 their enabling condition is true.
 
@@ -701,7 +701,7 @@ a `Retry-After` header giving whole seconds until the window reopens (at
 least 1).
 
 The client IP is resolved through the trusted proxy chain, so put your
-reverse proxy in `server.trusted_proxies.additional` or every anonymous and
+reverse proxy in `proxy.trusted` or every anonymous and
 failed-authentication request will be attributed to the proxy. Valid bearer
 tokens use a token-specific HMAC identity. Rate-limit counters are HMAC-keyed,
 stored in `server.db`, flushed every 30 seconds and on shutdown, and shared

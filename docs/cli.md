@@ -23,7 +23,7 @@ behaves correctly if you rename it.
 | `--debug` | Enable debug diagnostics |
 | `--mode {value}` | `production`, `development`, `debug`, or the `prod`, `dev`, and `devel` shortcuts |
 | `--color {value}` | `auto` (default), `on`, or `off`; shared truthy/falsey values are also accepted |
-| `--lang {code}` | Output language; `--lang` overrides `server.i18n.default_language`, then `LC_ALL`/`LANG`, then English |
+| `--lang {code}` | Output language; `--lang` overrides `i18n.default_language`, then `LC_ALL`/`LANG`, then English |
 | `--status` | Query local health (and Windows service state); exits `0` for healthy or restart-required, `1` for degraded, unavailable, or unhealthy |
 | `--daemon` | Run in the background (ignored inside containers) |
 | `--shell {value}` | Shell integration: `completions`, `init`, `help` |
@@ -163,7 +163,7 @@ scheduled for cleanup after readiness has finalized the update; `.previous`
 itself is never scheduled for reboot deletion while an update is pending.
 Windows per-user installs use the unelevated user task manager path.
 
-`server.update.defer_days` only constrains the scheduled `update_check`
+`update.defer_days` only constrains the scheduled `update_check`
 task — an explicit `--update` ignores it.
 
 ## Scheduler
@@ -210,7 +210,7 @@ deleting one is how you reset it, which is exactly what `reset` does.
 
 Embedded subjects and bodies use the `email.{event}.subject` and
 `email.{event}.body` translation keys. Operator notifications use
-`server.i18n.default_language`; missing translations fall back to English.
+`i18n.default_language`; missing translations fall back to English.
 Custom templates may use `{{t:key}}` to resolve a catalog entry, or literal
 text that is sent as written.
 
@@ -219,7 +219,7 @@ The events are `startup`, `shutdown`, `backup_complete`,
 `security_alert`, `scheduler_error`, `update_available`,
 `update_installed`, `update_failed`, `update_staged`, `database_error`, and
 `test`. Database outage alert cadence is controlled by
-`server.notifications.database_error`.
+`notify.database_error`.
 
 If no SMTP server is configured or auto-detected, email is off — nothing
 is queued and nothing is retried. See
@@ -250,7 +250,7 @@ configured the whole archive is sealed with AES-256-GCM under a key
 derived with Argon2id, and the filename gains a `.enc` suffix.
 
 Backups include the server configuration, local database, and existing
-`secrets.yml` (with `server.token` and `server.backup.encryption_password`
+`secrets.yml` (with `server.token` and `backup.encryption.password`
 blanked in the archive copy), `app_secrets.json`, and the security PGP key
 files when present, plus existing drop-ins, templates, themes, HTML, and
 assets. A remote database is never included; its `app_secrets` rows are
@@ -280,7 +280,7 @@ incrementals by default. Naming a file checks that archive and its base, if
 it is incremental. Each archive reports `PASS` or `FAIL`; any failure makes
 the command exit unsuccessfully while the remaining selected archives are
 still checked.
-`server.backup.encryption.hint` stores a non-secret reminder.
+`backup.encryption.hint` stores a non-secret reminder.
 
 Every backup is verified immediately after creation. The checks run in
 order and stop at the first failure: the file exists, it is non-empty, it

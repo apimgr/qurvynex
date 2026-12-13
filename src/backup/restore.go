@@ -516,19 +516,7 @@ func isRemoteSyslogClientKey(stage, archiveName string) bool {
 	if err != nil {
 		return false
 	}
-	var cfg struct {
-		Server struct {
-			Logs struct {
-				Remote struct {
-					Syslog struct {
-						TLS struct {
-							ClientKeyFile string `yaml:"client_key_file"`
-						} `yaml:"tls"`
-					} `yaml:"syslog"`
-				} `yaml:"remote"`
-			} `yaml:"logs"`
-		} `yaml:"server"`
-	}
+	var cfg config.Config
 	if yaml.Unmarshal(data, &cfg) != nil {
 		return false
 	}

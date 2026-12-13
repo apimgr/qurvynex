@@ -16,7 +16,7 @@ func TestEnsureWebhookSecretsAndSaveSeparately(t *testing.T) {
 		t.Fatal(err)
 	}
 	secret := cfg.Server.Contact.Admin.Webhooks["discord_secret"]
-	if len(generated) != 1 || generated[0] != "server.contact.admin.webhooks.discord_secret" || len(secret) != 64 {
+	if len(generated) != 1 || generated[0] != "contact.admin.webhooks_discord_secret" || len(secret) != 64 {
 		t.Fatalf("generated=%v secret length=%d", generated, len(secret))
 	}
 	path := filepath.Join(t.TempDir(), "server.yml")
@@ -37,12 +37,24 @@ func TestEnsureWebhookSecretsAndSaveSeparately(t *testing.T) {
 	if !strings.Contains(string(secretYAML), secret) || !strings.Contains(string(secretYAML), endpoint) {
 		t.Fatal("webhook credentials were not written to secrets.yml")
 	}
+	merged, err := ReadMergedYAML(path)
+	if err != nil {
+		t.Fatalf("ReadMergedYAML() error = %v", err)
+	}
+	mergedDocument, err := parseConfigDocument(merged)
+	if err != nil {
+		t.Fatalf("parse merged config: %v", err)
+	}
+	moveCanonicalSectionsToServer(mergedDocument.Content[0])
+	if yamlPathValue(mergedDocument.Content[0], "server.contact.admin.webhooks.discord_secret") == nil {
+		t.Fatal("canonical webhook credential was not merged into the runtime key")
+	}
 	loaded, err := Load(path, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := loaded.Server.Contact.Admin.Webhooks["discord_secret"]; got != secret {
-		t.Fatalf("reloaded secret = %q, want generated value", got)
+		t.Fatalf("reloaded webhook secret is empty, want generated value")
 	}
 	cfg.Server.Contact.Admin.Webhooks = nil
 	if err := Save(path, cfg); err != nil {
@@ -53,7 +65,7 @@ func TestEnsureWebhookSecretsAndSaveSeparately(t *testing.T) {
 		t.Fatal(err)
 	}
 	if strings.Contains(string(secretYAML), secret) || strings.Contains(string(secretYAML), endpoint) {
-		t.Fatal("removed webhook credentials remain in secrets.yml")
+		t.Fatalf("removed webhook credentials remain in secrets.yml: %s", secretYAML)
 	}
 	loaded, err = Load(path, "")
 	if err != nil {

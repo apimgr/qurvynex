@@ -68,7 +68,7 @@ func saveChangedConfig(path string, cfg *Config) error {
 			cfg.saveLocations[strings.Join(change.path, ".")] = SettingLocation{File: name}
 		}
 	}
-	if secretChanged {
+	if secretChanged || hasPersistedWebhookCredentials(path) {
 		if err := SaveSecrets(path, cfg); err != nil {
 			return err
 		}
@@ -166,6 +166,7 @@ func patchConfigSource(path string, changes []configChange) error {
 			insertYAMLPath(doc.Content[0], change.path, cloneYAMLNode(change.value))
 		}
 	}
+	migrateLegacySectionsToCanonical(doc.Content[0])
 	updated, err := encodeYAML(doc)
 	if err != nil {
 		return err

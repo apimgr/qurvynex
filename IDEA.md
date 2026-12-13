@@ -157,6 +157,7 @@ maintainer_email: casjay@yahoo.com
 - Custom slugs: 3–20 chars, lowercase alphanumeric + hyphens; uppercase input is
   normalized to lowercase and checked against the reserved-names
   list (PART 16 → "Reserved Names") before registration
+- Reserve `list` for the public link directory page.
 - Expired links resolve with 410 Gone instead of redirecting
 - Click tracking excludes known bot/crawler user agents
 - Full client IP addresses are retained in server-side click records for operator

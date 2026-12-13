@@ -312,7 +312,7 @@ func TestMCPCallToolRejectsProtectedOperations(t *testing.T) {
 func TestMCPOriginValidation(t *testing.T) {
 	resolver := NewProxyResolver(nil)
 	resolver.SetStartupOrigin("http", "service.example", "80", "/")
-	fd := &frontendDeps{cfg: &config.Config{Server: config.Server{Port: "80", CORS: config.CORS{AllowedOrigins: []string{"https://trusted.example"}}}}, resolver: resolver}
+	fd := &frontendDeps{cfg: &config.Config{Server: config.Server{Port: "80"}, Web: config.Web{CORS: config.CORS{Policy: "https://trusted.example", HasPolicy: true, AllowedOrigins: []string{"https://trusted.example"}}}}, resolver: resolver}
 	req := httptest.NewRequest("POST", "http://service.example/mcp", nil)
 	if !mcpOriginAllowed(fd, req, "http://service.example") {
 		t.Fatal("request's own origin was rejected")

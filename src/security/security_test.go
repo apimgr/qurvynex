@@ -130,6 +130,27 @@ func TestGenerateShortCodeFormat(t *testing.T) {
 	if !ValidateSlugFormat(code) {
 		t.Errorf("generated code %q fails ValidateSlugFormat", code)
 	}
+	if code != strings.ToLower(code) {
+		t.Errorf("generated code %q is not lowercase", code)
+	}
+}
+
+func TestGenerateShortCodeSkipsReservedNames(t *testing.T) {
+	candidates := []string{"config", "abc123"}
+	got, err := generateShortCode(func(string, int) (string, error) {
+		candidate := candidates[0]
+		candidates = candidates[1:]
+		return candidate, nil
+	})
+	if err != nil {
+		t.Fatalf("generateShortCode() error = %v", err)
+	}
+	if got != "abc123" {
+		t.Fatalf("generateShortCode() = %q, want abc123", got)
+	}
+	if len(candidates) != 0 {
+		t.Fatalf("generateShortCode() did not reject reserved candidate")
+	}
 }
 
 func TestValidateSlugFormat(t *testing.T) {
@@ -150,14 +171,37 @@ func TestValidateSlugFormat(t *testing.T) {
 }
 
 func TestIsReservedSlug(t *testing.T) {
-	if !IsReservedSlug("API") {
-		t.Errorf("IsReservedSlug(API) = false, want true (case-insensitive)")
+	reserved := strings.Fields(`
+		api server static assets healthz health status metrics version webhook webhooks internal private public well-known cgi-bin tmp temp backup backups debug test dev staging null undefined nil true false default index home main admin administrator administration root superuser sysadmin sysop system sys operator owner staff moderator mod manager management manage console panel cpanel backend config configuration wp-admin wp-login phpmyadmin adminer webmaster postmaster hostmaster abuse noreply no-reply bot bots anonymous guest everyone nobody me self www mail ftp smtp imap pop ns ns1 ns2 localhost login logout register signup signin signout auth oauth callback account accounts profile settings dashboard user users org orgs organization organizations team teams group groups password reset verify invite invites preferences search explore discover trending help support docs documentation about contact terms privacy legal security info new edit delete create update all download downloads upload billing sales hello graphql mcp swagger rest rpc ws websocket cdn media uploads files images css js fonts img .well-known robots.txt sitemap.xml feed.xml rss.xml atom.xml favicon.ico manifest.json humans.txt security.txt llms.txt ads.txt feed rss atom sitemap robots favicon manifest browserconfig.xml sw.js service-worker.js list
+	`)
+	for _, slug := range reserved {
+		for _, candidate := range []string{slug, strings.ToUpper(slug)} {
+			if !IsReservedSlug(candidate) {
+				t.Errorf("IsReservedSlug(%q) = false, want true", candidate)
+			}
+		}
 	}
-	if !IsReservedSlug("MCP") {
-		t.Errorf("IsReservedSlug(MCP) = false, want true (case-insensitive)")
+
+	for _, candidate := range []string{"  @ＡＰＩ  ", ".hidden", "_private", "admin1", "root2", "wp-admin42", "photo.svg", "backup.zip"} {
+		if !IsReservedSlug(candidate) {
+			t.Errorf("IsReservedSlug(%q) = false, want true", candidate)
+		}
 	}
-	if IsReservedSlug("my-custom-link") {
-		t.Errorf("IsReservedSlug(my-custom-link) = true, want false")
+	for _, extension := range reservedSlugExtensions {
+		candidate := "report" + extension
+		if !IsReservedSlug(candidate) {
+			t.Errorf("IsReservedSlug(%q) = false, want true", candidate)
+		}
+	}
+	for _, name := range privilegedReservedSlugs {
+		if !IsReservedSlug(name + "9") {
+			t.Errorf("IsReservedSlug(%q) = false, want true", name+"9")
+		}
+	}
+	for _, candidate := range []string{"my-custom-link", "admin-one", "my-admin1", "@@api", "report.tar.gz", "domains", "stats"} {
+		if IsReservedSlug(candidate) {
+			t.Errorf("IsReservedSlug(%q) = true, want false", candidate)
+		}
 	}
 }
 

@@ -46,7 +46,7 @@ Key packages under `src/`:
 
 Built-in email templates reference `email.<event>.subject` and
 `email.<event>.body` keys in the embedded locale catalog. Operator messages use
-`server.i18n.default_language`; unsupported or untranslated keys resolve to
+`i18n.default_language`; unsupported or untranslated keys resolve to
 English. Custom files in `template/email/` may use the same `{{t:key}}`
 notation or literal text, and are reloaded for every send.
 
@@ -300,7 +300,7 @@ There is no Makefile target that creates or publishes release tags.
 - No CGO, ever. `CGO_ENABLED=0` in every build path, which is why the
   database driver is pure-Go `modernc.org/sqlite`.
 - Remote libSQL always uses the SQLite mirror configured at
-  `server.database.cache`. The remote database is authoritative during normal
+  `db.cache`. The remote database is authoritative during normal
   operation; while it is unavailable, the mirror serves reads and accepts
   writes into a durable journal. On reconnection, journal entries replay in
   order only when their base row is unchanged; conflicting remote rows are

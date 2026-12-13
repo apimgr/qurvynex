@@ -460,30 +460,7 @@ func collectConnectionTLS(files *[]sourceFile, opts Options) error {
 	if err != nil {
 		return err
 	}
-	var cfg struct {
-		Server struct {
-			Cache struct {
-				TLSCA   string `yaml:"tls_ca"`
-				TLSCert string `yaml:"tls_cert"`
-				TLSKey  string `yaml:"tls_key"`
-			} `yaml:"cache"`
-			Logs struct {
-				Remote struct {
-					Syslog struct {
-						TLS struct {
-							CAFile         string `yaml:"ca_file"`
-							ClientCertFile string `yaml:"client_cert_file"`
-							ClientKeyFile  string `yaml:"client_key_file"`
-						} `yaml:"tls"`
-					} `yaml:"syslog"`
-				} `yaml:"remote"`
-			} `yaml:"logs"`
-			SSL struct {
-				Cert string `yaml:"cert"`
-				Key  string `yaml:"key"`
-			} `yaml:"ssl"`
-		} `yaml:"server"`
-	}
+	var cfg config.Config
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		return fmt.Errorf("backup: parse connection TLS paths: %w", err)
 	}
@@ -531,7 +508,7 @@ func collectConnectionTLS(files *[]sourceFile, opts Options) error {
 		*files = append(*files, *f)
 		seen[archiveName] = true
 	}
-	for _, item := range []struct{ value, label string }{{cfg.Server.SSL.Cert, "cert"}, {cfg.Server.SSL.Key, "key"}} {
+	for _, item := range []struct{ value, label string }{{cfg.Server.TLS.Cert, "cert"}, {cfg.Server.TLS.Key, "key"}} {
 		value := strings.TrimSpace(item.value)
 		if value == "" {
 			continue

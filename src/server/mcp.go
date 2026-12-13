@@ -256,10 +256,8 @@ func mcpOriginAllowed(fd *frontendDeps, r *http.Request, raw string) bool {
 		return false
 	}
 	current := fd.branding.load(fd.cfg).Config
-	for _, allowed := range current.Server.CORS.AllowedOrigins {
-		if allowed != "*" && strings.EqualFold(strings.TrimRight(allowed, "/"), strings.TrimRight(raw, "/")) {
-			return true
-		}
+	if allowed, explicit := corsOriginAllowed(current.Web.CORS, fd.resolver, r, raw); allowed && explicit {
+		return true
 	}
 	if fd.resolver == nil || fd.cfg == nil {
 		return false

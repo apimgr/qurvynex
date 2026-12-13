@@ -132,15 +132,6 @@ func (d *deps) setupMiddleware(handler http.Handler) http.Handler {
 	handler = d.loggingMiddleware(handler)
 	// 9. Authenticate the request.
 	handler = d.authMiddleware(handler)
-	// CSRF is not one of PART 5's ten numbered stages. It is placed after
-	// RateLimit(7)/GeoIP(8) so that a flood of forged form posts is
-	// throttled before any request body is parsed; running it ahead of the
-	// chain would make body parsing reachable without a rate-limit check.
-	handler = d.csrfMiddleware(handler)
-	// Sec-Fetch validation runs just ahead of CSRF: both answer "did this
-	// request really come from where it claims?", and the cheaper
-	// header-only check should reject before any token comparison.
-	handler = d.secFetchMiddleware(handler)
 	// 8. Apply country blocking.
 	handler = d.geoIPMiddleware(handler)
 	// 7. Apply request rate limits.
@@ -433,10 +424,6 @@ func urlNormalizeMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-// csrfExemptPaths are always bypassed regardless of config, since they are
-// consumed by non-browser clients that never carry the csrf_token cookie.
-var csrfExemptPaths = []string{"/api/"}
-
 // csrfMiddleware implements the double-submit-cookie CSRF pattern, per
 // AI.md PART 16 "CSRF Protection". State-changing requests (POST/PUT/PATCH/
 // DELETE) authenticated with a bearer/API token (never carried by a
@@ -444,7 +431,12 @@ var csrfExemptPaths = []string{"/api/"}
 // upgrades, and configured/explicit exempt paths.
 func (d *deps) csrfMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !d.csrf.Enabled {
+		if !frontendRequestPath(r.URL.Path) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		csrf := d.currentCSRFConfig()
+		if !csrf.Enabled {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -452,7 +444,7 @@ func (d *deps) csrfMiddleware(next http.Handler) http.Handler {
 		switch r.Method {
 		case http.MethodGet, http.MethodHead, http.MethodOptions:
 			if d.store == nil || !d.store.Offline() {
-				ensureCSRFCookie(w, r, d.csrf, d.resolver, d.secretKeys)
+				ensureCSRFCookie(w, r, csrf, d.resolver, d.secretKeys)
 			}
 			next.ServeHTTP(w, r)
 			return
@@ -468,13 +460,7 @@ func (d *deps) csrfMiddleware(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		for _, p := range csrfExemptPaths {
-			if strings.HasPrefix(r.URL.Path, p) {
-				next.ServeHTTP(w, r)
-				return
-			}
-		}
-		for _, p := range d.csrf.ExemptPaths {
+		for _, p := range csrf.ExemptPaths {
 			if p != "" && strings.HasPrefix(r.URL.Path, p) {
 				next.ServeHTTP(w, r)
 				return
@@ -510,6 +496,40 @@ func (d *deps) csrfMiddleware(next http.Handler) http.Handler {
 
 		next.ServeHTTP(w, r)
 	})
+}
+
+func (d *deps) currentCSRFConfig() config.CSRF {
+	if cfg := d.currentConfig(); cfg != nil {
+		return cfg.Web.CSRF
+	}
+	return d.csrf
+}
+
+func frontendRequestPath(path string) bool {
+	for _, prefix := range []string{
+		"/api/", "/cli/", "/metrics/", "/server/metrics/", "/.well-known/",
+		"/static/", "/assets/", "/locales/",
+	} {
+		if strings.HasPrefix(path, prefix) {
+			return false
+		}
+	}
+	for _, exact := range []string{
+		"/api", "/cli", "/metrics", "/server/metrics", "/mcp", "/healthz",
+		"/robots.txt", "/sitemap.xml", "/feed.xml", "/rss.xml", "/atom.xml",
+		"/favicon.ico", "/manifest.json", "/browserconfig.xml", "/sw.js", "/service-worker.js",
+		"/server/tracking.js",
+	} {
+		if path == exact {
+			return false
+		}
+	}
+	for _, suffix := range []string{".css", ".js", ".json", ".svg", ".png", ".jpg", ".ico", ".xml", ".woff", ".woff2", ".webmanifest"} {
+		if strings.HasSuffix(strings.ToLower(path), suffix) {
+			return false
+		}
+	}
+	return true
 }
 
 func (d *deps) logCSRFFailure(r *http.Request, reason string) {
@@ -614,36 +634,29 @@ func ownerCookieValue(r *http.Request) string {
 // Allow-Headers enumerates the exact header set AuthMiddleware/ExtractToken
 // accept, never a wildcard.
 func (d *deps) corsMiddleware(next http.Handler) http.Handler {
-	allowHeaders := "Authorization, X-API-Key, API-Key, X-Auth-Token, " +
-		"X-Access-Token, X-Token, Token, Content-Type, X-CSRF-Token, X-Request-ID"
+	allowHeaders := "Content-Type, Accept, X-Requested-With, Authorization, " +
+		"X-CSRF-Token, X-XSRF-Token, MCP-Protocol-Version, Mcp-Method, Mcp-Name"
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cors := d.cors
 		if cfg := d.currentConfig(); cfg != nil {
-			cors = cfg.Server.CORS
+			cors = cfg.Web.CORS
 		}
 		origin := r.Header.Get("Origin")
 		if origin != "" {
 			h := w.Header()
-			allowed, explicit := originAllowed(cors, origin)
-			if !allowed && d.resolver != nil && d.resolver.IsKnownCORSOrigin(origin) {
-				allowed, explicit = true, true
-			}
+			allowed, explicit := corsOriginAllowed(cors, d.resolver, r, origin)
 			if allowed {
 				if explicit {
 					h.Set("Access-Control-Allow-Origin", origin)
 					h.Set("Vary", "Origin")
-					if cors.AllowCredentials {
-						h.Set("Access-Control-Allow-Credentials", "true")
-					}
+					h.Set("Access-Control-Allow-Credentials", "true")
 				} else {
 					h.Set("Access-Control-Allow-Origin", "*")
 				}
 				h.Set("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS")
 				h.Set("Access-Control-Allow-Headers", allowHeaders)
-				if cors.MaxAge > 0 {
-					h.Set("Access-Control-Max-Age", strconv.Itoa(cors.MaxAge))
-				}
+				h.Set("Access-Control-Max-Age", strconv.Itoa(86400))
 			}
 		}
 
@@ -655,6 +668,61 @@ func (d *deps) corsMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+func corsOriginAllowed(cors config.CORS, resolver *ProxyResolver, r *http.Request, origin string) (allowed, explicit bool) {
+	policy := strings.TrimSpace(cors.Policy)
+	if policy == "*" || (policy == "" && !cors.HasPolicy) {
+		if len(cors.AllowedOrigins) == 0 {
+			return true, false
+		}
+		return originAllowed(cors, origin)
+	}
+	if policy == "" {
+		return false, false
+	}
+	var explicitOrigins []string
+	allowFQDN, allowRemote := false, false
+	for _, item := range strings.Split(policy, ",") {
+		switch item = strings.TrimSpace(item); item {
+		case "fqdn":
+			allowFQDN = true
+		case "remote":
+			allowRemote = true
+		case "*":
+			return true, false
+		case "":
+			return false, false
+		default:
+			explicitOrigins = append(explicitOrigins, item)
+		}
+	}
+	if allowed, _ := originAllowed(config.CORS{AllowedOrigins: explicitOrigins}, origin); allowed {
+		return true, true
+	}
+	if resolver != nil {
+		if allowRemote && resolver.IsLearnedCORSOrigin(origin) {
+			return true, true
+		}
+		if allowFQDN {
+			_, err := url.Parse(origin)
+			if err == nil {
+				for _, domain := range resolver.ConfiguredDomains() {
+					if strings.EqualFold("https://"+domain, origin) {
+						return true, true
+					}
+				}
+				proto, resolvedHost, port := resolver.GetURLVars(r)
+				if port != "" && port != "80" && port != "443" {
+					resolvedHost += ":" + port
+				}
+				if resolvedHost != "" && strings.EqualFold(proto+"://"+resolvedHost, origin) {
+					return true, true
+				}
+			}
+		}
+	}
+	return false, false
+}
+
 // originAllowed reports whether origin may receive CORS headers, and
 // whether the match was an explicit origin (vs. the "*" wildcard) — an
 // explicit match is required before Allow-Credentials can ever be set.
@@ -664,9 +732,6 @@ func originAllowed(cors config.CORS, origin string) (allowed, explicit bool) {
 	}
 	for _, o := range cors.AllowedOrigins {
 		if o == "*" {
-			if cors.AllowCredentials {
-				continue // "*" never pairs with credentials; skip to an explicit match
-			}
 			return true, false
 		}
 		if strings.EqualFold(o, origin) {
