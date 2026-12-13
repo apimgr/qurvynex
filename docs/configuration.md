@@ -447,6 +447,11 @@ and persisted in `server.db` in 30-second batches; Valkey/Redis can provide
 shared counters. See
 [API Reference](api.md#rate-limiting).
 
+Each endpoint-class `requests` and `limit.global_burst` value must be from
+1 through 1,000,000. Each `window` must be from 1 through 86,400 seconds.
+Invalid values fall through to the next configuration layer, then to the
+built-in default.
+
 ### Log configuration
 
 Each named log inherits `custom`, `rotate`, and `keep` from `log.defaults`.
@@ -823,6 +828,9 @@ privacy:
         data: Whatever the user chooses to share
   consent:
     message: "We use essential cookies..."
+    policy_text: "Privacy Policy"
+    policy_url: /server/privacy
+    policy_version: "1"
     buttons:
       decline: "Decline"
       accept: "Accept"
@@ -832,7 +840,7 @@ privacy:
     preferences:
       enabled: true
     analytics:
-      enabled: false
+      enabled: true
   retention:
     export_available: true
     deletion_available: true
@@ -1107,14 +1115,12 @@ security:
   blocklists:
     enabled: true
     extra_sources: []
-  abuse_detection:
-    enabled: true
-    request_flood:
-      multiplier: 10
-      block_duration: "1h"
-    auto_block_ip: true
-    auto_alert: true
 ```
+
+Abuse detection is always on and has no configuration keys. It blocks an IP
+for one hour after requests exceed ten times an endpoint-class limit or the
+global burst threshold. Valid-token abuse is tracked separately and does not
+block a shared IP.
 
 `encryption_key` is generated on first run and is used to seal sensitive
 records at rest. Closed security reports are removed after `retention_days`
@@ -1328,7 +1334,8 @@ removed.
 | `server.port` | TCP port on which the HTTP server listens. |
 | `limit.*` | The documented default duration or size |
 | `compression.level` outside 1–9 | `5` |
-| `limit.*` at or below zero | The class default |
+| `limit.*` request count outside 1–1,000,000 | The corresponding class default |
+| `limit.*` window outside 1–86,400 seconds | The corresponding class default |
 | `cache.type` not in the valid set | `memory` |
 | `server.api_version` containing `/`, `?`, `#` | `v1` |
 | `security.allowlist[*]` invalid or too broad | Entry removed |
@@ -1603,7 +1610,7 @@ The server configuration model exposes the following static YAML leaf keys. Dyna
 | Key | Type | Default | Restart | Meaning |
 |-----|------|---------|---------|---------|
 | `limit.idle_timeout` | string | `120s` | No | Maximum time an idle keep-alive connection remains open. |
-| `limit.max_active_requests` | integer | configured | No | Maximum number of concurrent active HTTP requests. |
+| `limit.max_active_requests` | integer | CPU-scaled | No | Maximum concurrent active HTTP requests (1–65,536); when omitted, `max(32, min(4096, logical CPUs × 64))`. |
 | `limit.max_body_size` | string | `10MB` | No | Maximum accepted HTTP request body size. |
 | `limit.read_timeout` | string | `30s` | No | Maximum duration for reading an HTTP request. |
 | `limit.write_timeout` | string | `30s` | No | Maximum duration for writing an HTTP response. |
@@ -1783,9 +1790,9 @@ The server configuration model exposes the following static YAML leaf keys. Dyna
 | `privacy.consent.buttons.decline` | string | `Decline` | No | Text displayed on the consent banner decline button. |
 | `privacy.consent.message` | string | `In accordance with the EU GDPR law this message is being displayed. We use cookies for essential site functionality and, with your consent, for preferences and analytics. Your data is stored on our servers and is never sold.` | No | Consent banner text shown when data is not sold or shared. |
 | `privacy.consent.message_if_sold` | string | `In accordance with the EU GDPR law this message is being displayed. We use cookies for essential site functionality and, with your consent, for preferences and analytics. Your data may be shared with or sold to third parties as described in our Privacy Policy.` | No | Consent banner text shown when data may be sold or shared. |
-| `privacy.consent.policy.text` | string | `Privacy Policy` | No | Link text for the privacy policy on the consent banner. |
-| `privacy.consent.policy.url` | string | `/server/privacy` | No | Destination URL for the consent banner privacy policy link. |
-| `privacy.consent.policy.version` | string | `1` | No | Policy version recorded with a visitor consent decision. |
+| `privacy.consent.policy_text` | string | `Privacy Policy` | No | Link text for the privacy policy on the consent banner. |
+| `privacy.consent.policy_url` | string | `/server/privacy` | No | Destination URL for the consent banner privacy policy link. |
+| `privacy.consent.policy_version` | string | `1` | No | Policy version recorded with a visitor consent decision. |
 | `privacy.consent.preferences_text` | string | `Manage Preferences` | No | Text shown for the consent preferences control. |
 | `privacy.consent.show_preferences` | boolean | true | No | Shows a control for changing consent preferences. |
 | `privacy.consent.show_until_acknowledged` | boolean | true | No | Keeps the consent banner visible until the visitor responds. |
@@ -1845,11 +1852,6 @@ The server configuration model exposes the following static YAML leaf keys. Dyna
 
 | Key | Type | Default | Restart | Meaning |
 |-----|------|---------|---------|---------|
-| `security.abuse_detection.auto_alert` | boolean | true | No | AutoAlert writes the detection to the audit log so the configured alert transports can pick it up. |
-| `security.abuse_detection.auto_block_ip` | boolean | true | No | AutoBlockIP adds a temporary block when a flood is detected. |
-| `security.abuse_detection.enabled` | boolean | true | No | Enables request-abuse detection for the server. |
-| `security.abuse_detection.request_flood.block_duration` | string | `1h` | No | How long an IP remains blocked after request-flood detection. |
-| `security.abuse_detection.request_flood.multiplier` | integer | 10 | No | Request-flood trigger multiplier applied to the configured request limit. |
 | `security.allowlist` | list of AllowlistEntry | [] | No | Allowlist entries bypass blocklists, rate limiting, GeoIP country blocking, and auto-blocking — never CSRF, path security, or TLS. |
 | `security.blocked_ips` | list of BlockedIPEntry | [] | No | BlockedIPs are permanent, config-file-only blocks |
 | `security.blocklists.enabled` | boolean | true | No | Enables configured and built-in IP blocklist checks. |

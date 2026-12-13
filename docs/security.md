@@ -274,6 +274,10 @@ Three mechanisms, evaluated in order:
    released by the `ip_block_release` scheduler task, which sweeps every
    minute.
 
+Automatic blocks are stored in the `ip_blocks` table in `server.db`, so they
+survive restarts. Expired rows are removed during startup restoration and by
+the scheduled release task.
+
 Allowlist and permanent block entries are managed in configuration. Each
 accepts a `cidr` and optional `description`; an omitted or empty description is
 stored as `(no description)`.
@@ -285,19 +289,12 @@ security:
       description: "Scraper network"
 ```
 
-```yaml
-security:
-  abuse_detection:
-    enabled: true
-    request_flood:
-      multiplier: 10
-      block_duration: "1h"
-    auto_block_ip: true
-    auto_alert: true
-```
-
-A client exceeding the normal request rate by `multiplier` times is
-temporarily blocked and raises a `security_alert` notification.
+Abuse detection is always on and has no configuration keys. It counts every
+request, including responses already rejected with `429`. An IP that exceeds
+ten times an endpoint-class limit or the global burst threshold in its window
+is blocked for one hour, emits `abuse.request_flood`, and triggers a
+`security_alert` notification. Valid-token abuse is counted separately and
+does not block a shared IP.
 
 Entries with an invalid CIDR, or one broad enough to be an operational
 hazard (an IPv4 prefix shorter than `/8`, an IPv6 prefix shorter than
