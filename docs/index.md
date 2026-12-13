@@ -11,8 +11,10 @@ generates its own operator token, and starts serving.
 
 ## What It Does
 
-- Shortens a long URL to a 6-character code, or to a custom slug of 3–20
-  alphanumeric characters and hyphens.
+- Shortens a long URL to a 6-character lowercase alphanumeric code, or to a
+  custom slug of 3–20 lowercase alphanumeric characters and hyphens.
+- Normalizes uppercase custom-slug input and case variants of short URLs to
+  the lowercase canonical URL.
 - Redirects `/{slug}` to the destination and records click activity.
 - Serves per-link click analytics at `/{slug}/stats` — totals, referrers, a
   daily time series, and recent clicks with GeoIP country/region.

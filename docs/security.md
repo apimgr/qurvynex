@@ -324,8 +324,9 @@ Everything is validated on the server. Client-side validation is a
 convenience only and is never the enforcement point.
 
 - Destination URLs are parsed and validated before storage.
-- Custom slugs must be 3–20 characters of alphanumerics and hyphens, and
-  are checked against a reserved-name list so a link can never shadow
+- Custom slugs must be 3–20 characters of lowercase alphanumerics and
+  hyphens. Uppercase input is normalized to lowercase and checked against a
+  reserved-name list so a link can never shadow
   `/server`, `/api`, `/static`, or another route.
 - All database access uses parameterized queries.
 - User-supplied HTML is sanitized before rendering.

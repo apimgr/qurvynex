@@ -275,11 +275,11 @@ POST /api/v1/links
 | Field | Required | Notes |
 |-------|:--------:|-------|
 | `url` | yes | The destination. Validated server-side. |
-| `slug` | no | Custom short code, 3–20 characters, alphanumeric and hyphens. Checked against a reserved-name list. |
+| `slug` | no | Custom short code, 3–20 characters, lowercase alphanumeric and hyphens. Uppercase input is normalized to lowercase and checked against a reserved-name list. |
 | `expires_at` | no | RFC 3339 timestamp. Omit for a link that never expires. |
 
-Without a `slug`, a random 6-character alphanumeric code is generated —
-roughly 56 billion possibilities.
+Without a `slug`, a random 6-character lowercase alphanumeric code is
+generated from 36 characters, for 36⁶ possible codes.
 
 Response:
 

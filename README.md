@@ -27,7 +27,8 @@ server-side click records for operator investigations, not public statistics.
   `/server/preferences/tokens`
 - Cookie-only guest preferences with cross-device export/import at
   `/server/preferences/sync`
-- Custom slugs and link expiration (expired links return `410 Gone`)
+- Lowercase canonical short codes and custom slugs, plus link expiration
+  (expired links return `410 Gone`)
 - Click analytics with server-side client IP retention and IP-free public stats
 - Optional external site analytics, loaded only after consent and never on Tor or I2P
 - Bot-exclusion for click analytics

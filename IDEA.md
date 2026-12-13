@@ -104,7 +104,7 @@ maintainer_email: casjay@yahoo.com
   - Resource owner token brute-force/hijack → `own_` + 32 random base62 chars keyspace,
     SHA-256 hashed at rest, AES-256-GCM encrypted for owner recovery, and constant-time
     compare (PART 11).
-  - Short-code enumeration/scraping → 62^6 random keyspace for auto-generated codes makes
+  - Short-code enumeration/scraping → 36^6 random keyspace for lowercase auto-generated codes makes
     guessing infeasible; a public, paginated list-all-links endpoint/page does exist
     (`/list`, `GET /api/{api_version}/links` — see "Security decisions & exceptions"),
     which is a faster enumeration path than guessing but an accepted trade-off, not an
@@ -153,8 +153,9 @@ maintainer_email: casjay@yahoo.com
   secrets, delete an owner's data, and generate an aggregate compliance report
 
 **Business rules:**
-- Short codes: 6-char alphanumeric, auto-generated (62^6 keyspace)
-- Custom slugs: 3–20 chars, alphanumeric + hyphens, checked against the reserved-names
+- Short codes: 6-char lowercase alphanumeric, auto-generated (36^6 keyspace)
+- Custom slugs: 3–20 chars, lowercase alphanumeric + hyphens; uppercase input is
+  normalized to lowercase and checked against the reserved-names
   list (PART 16 → "Reserved Names") before registration
 - Expired links resolve with 410 Gone instead of redirecting
 - Click tracking excludes known bot/crawler user agents
