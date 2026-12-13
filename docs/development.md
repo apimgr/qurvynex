@@ -66,9 +66,10 @@ user accounts or admin web panel.
 | `service` | Privilege escalation, system account, init-system integration |
 | `certmgr`, `fqdn` | Certificate lookup/ACME and FQDN resolution |
 
-The HTTP handler caps active request work at `max(2, runtime.NumCPU())` and
-returns a translated `429` when all worker slots are busy. Idle keep-alive
-connections do not hold worker slots.
+The HTTP handler caps active request work at the configured
+`limit.max_active_requests` value, or the CPU-scaled default when it is
+omitted. Saturation returns `503 Service Unavailable` with
+`Retry-After: 1`; idle keep-alive connections do not hold worker slots.
 
 ## Build
 
