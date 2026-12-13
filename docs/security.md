@@ -143,11 +143,11 @@ configured owner-cookie name; unconfigured historical cookie names never grant
 access. API authentication ignores cookies and requires the Authorization
 header.
 
-Login passwords are hashed with **Argon2id**, not bcrypt. Scheduled-backup
-passwords must remain usable by the server, so `secrets.yml` stores them
-encrypted as `enc:v1:` using AES-256-GCM. Argon2id derives the archive key
-from that password; it is not used to hash the stored password. High-entropy
-API tokens use SHA-256 for lookup.
+This project has no login passwords, sessions, or user accounts. Scheduled-
+backup passwords must remain usable by the server, so `secrets.yml` stores
+them encrypted as `enc:v1:` using AES-256-GCM. Argon2id derives the archive
+key from that password; it is not used to hash the stored password.
+High-entropy API tokens use SHA-256 for lookup.
 
 ## Click Data and Client IPs
 
@@ -362,9 +362,12 @@ staging-issued certificates.
 
 Encrypted backups use AES-256-GCM with a key derived by Argon2id from the
 operator's password. The salt and nonce are stored in the clear ahead of
-the ciphertext, as their design requires. The password is only ever read
-from an interactive prompt — never a flag — so it cannot leak through
-shell history or a process listing.
+the ciphertext, as their design requires. The password is read from an
+interactive prompt or, for noninteractive restore and backup-test operations,
+from `SHORTNER_BACKUP_PASSWORD`. An encrypted restore also needs the new
+scheduled-backup password from an interactive prompt or
+`SHORTNER_BACKUP_PASSWORD_NEW`. Neither password is accepted as a command-line
+flag or logged.
 
 Enabling any compliance standard under `compliance` forces
 encryption; an unencrypted backup is refused while at least one standard

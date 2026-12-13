@@ -258,9 +258,10 @@ sudo shortner --service reload
 sudo shortner --service status
 ```
 
-`reload` uses the init system's own reload verb where one exists and falls
-back to `SIGHUP` where it does not, so a reload never silently degrades
-into a restart.
+`reload` asks the service manager to re-read the installed service definition
+where that operation exists. It never signals or restarts the running server.
+Managers without a definition-reload operation report that no action is needed
+and that the changed definition applies at the next start.
 
 ### Disabling and uninstalling
 

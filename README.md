@@ -242,9 +242,9 @@ their health object directly.
 Operator and developer guides are in [`docs/`](docs/index.md), including the
 [API reference](docs/api.md), [configuration guide](docs/configuration.md),
 [security model](docs/security.md), and [translation guide](docs/translating.md).
-The server also provides interactive [OpenAPI](/server/docs/swagger),
-[GraphQL](/server/docs/graphql), and [MCP connection](/server/help/mcp)
-documentation. API specifications are generated from the route contracts.
+The server also provides interactive `/server/docs/swagger`,
+`/server/docs/graphql`, and `/server/help/mcp` documentation pages. API
+specifications are generated from the route contracts.
 
 Issues and feature requests: [GitHub Issues](https://github.com/apimgr/shortner/issues).
 

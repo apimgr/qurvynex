@@ -96,7 +96,7 @@ shortner --service {verb}
 | `start` | Start the service |
 | `stop` | Stop the service |
 | `restart` | Restart the service |
-| `reload` | Reload configuration; falls back to `SIGHUP` where the init system has no reload verb |
+| `reload` | Ask the service manager to reload its service definition; never signals or restarts the running server |
 | `status` | Show service state and the detected init system |
 | `--install` | Install the service file, enable it, and start it |
 | `--disable` | Stop and disable, keeping data, config, service file, and user |
@@ -213,7 +213,8 @@ shortner --maintenance scheduler {verb} [task_id]
 | `history {id}` | The 20 most recent runs |
 | `--help` | Scheduler help |
 
-The twelve built-in task IDs and their defaults are listed in
+The built-in task IDs and their defaults, including conditional Tor and I2P
+tasks, are listed in
 [Configuration](configuration.md#scheduler).
 
 ## Email
@@ -383,9 +384,9 @@ shortner --maintenance secret rotate installation_secret
 shortner --maintenance secret rotate encryption_key
 ```
 
-`setup` allows first-run initialization when the database has no links.
-Once resources exist, it is root-only and requires confirmation before
-resetting `server.yml` to defaults. Manual secret rotation requires operator
+`setup` initializes an incomplete first run or gives root-only, read-only
+operator-recovery guidance. It creates `server.yml` only when that file is
+missing and never resets an existing configuration. Manual secret rotation requires operator
 authorization and a typed `ROTATE <name>` confirmation. The installation
 secret rotation re-seals the PGP private key and keeps the previous secret
 for seven days to validate in-flight security links. Encryption-key rotation
@@ -427,9 +428,9 @@ closes the HTTP server, stops the scheduler, sends the shutdown
 notification if email is enabled, closes GeoIP and the database, flushes
 logs, and removes the PID file.
 
-`SIGHUP` is reserved for a future file-watcher-driven configuration
-reload, so it currently does nothing. Configuration changes need a
-restart.
+`SIGHUP` is deliberately ignored. Configuration changes are applied by the
+file watcher; listener, directory, database, and process-level settings that
+require a restart are logged and take effect at the next start.
 
 ## Exit Codes
 

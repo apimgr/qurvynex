@@ -103,9 +103,9 @@ Notification delivery and rate-limit cache metrics are implemented. The server a
 publishes CLI update metadata and serves colocated client binaries. The PWA
 includes install and update prompts, offline status and fallback, a
 versioned cache, and its required icon assets.
-Browser Background Sync and browser geolocation need product-specific behavior
-defined in the parent API template before implementation; these are distinct
-from preference sync at `/server/preferences/sync`. The optional
+Background Sync and browser geolocation are optional and are implemented only
+when `IDEA.md` defines a feature that needs them. They are distinct from
+preference sync at `/server/preferences/sync`. The optional
 native GUI uses the pure-Go `gogpu/ui` toolkit on Linux, macOS, and Windows;
 BSD uses the TUI. See the reference pages and project backlog for current
 behavior.

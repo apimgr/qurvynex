@@ -18,7 +18,7 @@ with the server's public host in deployment-specific examples.
 | Reverse proxies | Supported |
 | `robots.txt`, `security.txt`, `llms.txt` | Served |
 | Atom and RSS feeds | Served at `/feed.xml` and `/rss.xml` |
-| WebFinger, OpenID configuration, app association, MTA-STS | Present but disabled by default |
+| WebFinger, OpenID configuration, app association, MTA-STS | Optional; routes return `404` unless the matching feature is defined |
 | Browser reporting (CSP, NEL) | Available |
 | Role-based webhooks | Available for operator events and contact/security reports |
 | Federation, OAuth/OIDC provider, machine identity | **None. Not implemented.** |
