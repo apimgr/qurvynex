@@ -77,8 +77,8 @@ Syslog sends RFC 5424 messages using UDP, octet-counted TCP, or TLS over TCP.
 TLS verifies the peer by default, requires TLS 1.2 or newer, and can use a
 custom CA and mutual TLS. Referenced TLS files live under
 `{config_dir}/ssl/`; backups include them and restore them to the same paths.
-The private client key is mode `0600`. Cluster nodes need their own syslog
-TLS files; cluster join does not transfer private keys.
+The private client key is mode `0600`. The syslog TLS private key stays on
+this server; configuring an external database or cache does not transfer it.
 
 ### Authentication
 

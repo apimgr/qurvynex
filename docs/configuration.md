@@ -571,10 +571,11 @@ valkey.sock?db=0`; it does not use TLS and can carry a password as
 `unix://:{password}@/run/valkey/valkey.sock`.
 
 !!! note
-    Redis and Valkey share atomic rate-limit counters across server
-    instances. Cache metrics report rate-limit hits and misses; item count and
-    bytes are sampled for the in-process cache and for Redis/Valkey when a
-    cache prefix is configured. Other application data paths do not currently
+    Redis and Valkey provide an external atomic cache for this single server
+    instance; they do not provide server clustering. Cache metrics report
+    rate-limit hits and misses; item count and bytes are sampled for the
+    in-process cache and for Redis/Valkey when a cache prefix is configured.
+    Other application data paths do not currently
     use the cache.
 
 ### CORS and CSRF
@@ -864,15 +865,19 @@ privacy:
         data: Whatever the user chooses to share
   consent:
     message: "We use essential cookies..."
+    message_if_sold: "We may share or sell data as described in our Privacy Policy."
     policy_text: "Privacy Policy"
     policy_url: /server/privacy
     policy_version: "1"
     buttons_decline: "Decline"
     buttons_accept: "I Agree"
+    show_preferences: true
+    preferences_text: "Manage Preferences"
   cookies:
     preferences_enabled: true
     analytics_enabled: true
   retention:
+    period: ""
     export_available: true
     deletion_available: true
   third_party:
@@ -1431,13 +1436,13 @@ The server configuration model exposes the following static YAML leaf keys. Dyna
 
 | Key | Type | Default | Restart | Meaning |
 |-----|------|---------|---------|---------|
-| `output.color` | string | `auto` | No | Selects automatic, forced-on, or disabled ANSI color output for the process. |
+| `output.color` | string | `auto` | No | Selects automatic output, or accepts any truthy/falsy value to force ANSI color on/off for the process. |
 
 #### Output Emoji
 
 | Key | Type | Default | Restart | Meaning |
 |-----|------|---------|---------|---------|
-| `output.emoji` | boolean, optional | unset (automatic) | No | Sets the process emoji preference; unset enables emoji on a capable TTY when `NO_COLOR` is empty and `TERM` is not dumb. |
+| `output.emoji` | boolean or truthy/falsy string, optional | unset (automatic) | No | Sets the process emoji preference; unset enables emoji on a capable TTY when `NO_COLOR` is empty and `TERM` is not dumb. |
 
 #### Server Address
 

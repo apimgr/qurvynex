@@ -19,6 +19,10 @@ GraphQL field.
 
 Guest preferences are cookie-only and need no account. The web page at
 `/server/preferences` saves appearance, language, consent, and CCPA choices.
+`/server/privacy#cookie-preferences` provides the same granular consent form
+without JavaScript. Its `POST /server/consent` action accepts `accept`,
+`decline`, or `save`; `save` reads the optional
+`consent_preferences=on` and `consent_analytics=on` fields.
 `/server/preferences/sync` displays a shareable URL and short code and accepts
 an import by normal form POST; `/server/preferences/sync/import` applies a
 shared link. The API mirrors are `GET /api/{api_version}/server/preferences`
@@ -680,7 +684,7 @@ Server-rendered HTML. Every one of these works with JavaScript disabled.
 | `GET /api/{api_version}/server/security/thanks` | Security acknowledgments |
 | `GET /api/{api_version}/server/security/policy` | Disclosure policy |
 | `GET /server/security/report/{tracking_id}` | Researcher report status (requires the one-time status token) |
-| `POST /server/consent` | Cookie consent choice |
+| `POST /server/consent` | Cookie consent choice (`accept`, `decline`, or granular `save`) |
 | `POST /server/theme` | Theme preference |
 | `POST /announcements/dismiss` | Dismiss a configured announcement without JavaScript |
 | `GET /static/*` | Embedded CSS, JS, and images |
@@ -708,8 +712,9 @@ their enabling condition is true.
 A trailing slash on any path other than the root redirects once to the
 canonical path with `301`.
 
-The privacy JSON response includes translated cookie-category descriptions
-and the sold-status analytics suffix. `cookies.preferences.enabled` and
+The privacy JSON response includes translated cookie-category descriptions,
+the sold-status analytics suffix, and a localized built-in consent message
+when the selected configured message is empty. `cookies.preferences.enabled` and
 `cookies.analytics.enabled` show whether each optional category is offered.
 The `extension` field contains the sanitized, language-resolved
 `branding.content.privacy` HTML extension, or an empty string when none is
