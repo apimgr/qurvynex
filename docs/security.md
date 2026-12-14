@@ -46,6 +46,8 @@ tracking ID.
     Researchers can view report state at
     `/server/security/report/{tracking_id}` using the one-shot status token
     in their acknowledgment email. The page exposes no report body.
+    `HEAD` requests preserve the corresponding `GET` status and headers
+    without consuming the token's daily view allowance.
     When a project PGP public key is configured, the maintainer notification
     carries the encrypted report. Without one, it attaches an
     AES-256-GCM-encrypted report and warns that the server encryption key is
@@ -377,7 +379,10 @@ Every archive is verified immediately after creation, and any archive that
 fails verification is deleted rather than left on disk. Restore is
 authorized by context: freely into an empty database, with a confirmation
 as root, with the operator token as the service user, and denied
-otherwise.
+otherwise. An empty database has no account, token, organization, or project
+resource rows. Server-owned bookkeeping, generated-secret rows, the seeded
+`system` owner, rate limits, scheduler state, and the audit mirror do not make
+it nonempty.
 
 ## IP and Domain Blocklists
 

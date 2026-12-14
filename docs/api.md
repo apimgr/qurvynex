@@ -473,8 +473,9 @@ requested. `/api/healthz` is the unversioned machine-readable alias. If
 as `/server/healthz`; it never redirects. When configuration causes
 degraded health, `degraded_reasons` lists safe reason codes in JSON, appears
 as `degraded_reasons: a, b` in plain text, and is shown with human labels on
-the HTML page. Current configuration reasons are `server_token_invalid` and
-`secrets_unreadable`. The versioned
+the HTML page. Current configuration reasons are `server_token_invalid`,
+`secrets_unreadable`, and `config_conflict` when conflicting legacy aliases
+prevent migration. The versioned
 `/api/{api_version}/server/healthz.txt` route returns the same health data as
 flat `key: value` lines regardless of `Accept`.
 
@@ -706,6 +707,16 @@ their enabling condition is true.
 
 A trailing slash on any path other than the root redirects once to the
 canonical path with `301`.
+
+The privacy JSON response includes translated cookie-category descriptions
+and the sold-status analytics suffix. `cookies.preferences.enabled` and
+`cookies.analytics.enabled` show whether each optional category is offered.
+The `extension` field contains the sanitized, language-resolved
+`branding.content.privacy` HTML extension, or an empty string when none is
+configured.
+
+`HEAD /server/security/report/{tracking_id}` returns the same status and
+headers as `GET` without consuming the researcher's once-per-day status view.
 
 ## Rate Limiting
 

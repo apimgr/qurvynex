@@ -867,16 +867,11 @@ privacy:
     policy_text: "Privacy Policy"
     policy_url: /server/privacy
     policy_version: "1"
-    buttons:
-      decline: "Decline"
-      accept: "Accept"
+    buttons_decline: "Decline"
+    buttons_accept: "I Agree"
   cookies:
-    essential:
-      enabled: true
-    preferences:
-      enabled: true
-    analytics:
-      enabled: true
+    preferences_enabled: true
+    analytics_enabled: true
   retention:
     export_available: true
     deletion_available: true
@@ -893,7 +888,7 @@ Analytics is disabled when `tracking.type` is empty or `none`. Supported
 providers are `google`, `matomo`, `piwik`, `owa`, `fathom`, `plausible`,
 `umami`, `simple`, and `cloudflare`. `matomo`, `piwik`, `owa`, and `umami`
 require a valid URL; `fathom` and `plausible` accept an optional valid URL for self-hosting.
-The configured analytics description and provider appear on the privacy page.
+The localized analytics description and configured provider appear on the privacy page.
 Tracking scripts load only after analytics consent and never on Tor or I2P
 requests. Provider hosts are added to CSP without relaxing its baseline.
 
@@ -904,8 +899,11 @@ tracking:
   url: ""
 ```
 
-The `privacy.cookies.analytics.enabled` setting controls whether the
-analytics category is offered; visitor consent controls whether tracking runs.
+`privacy.cookies.analytics_enabled` controls whether the analytics category is
+offered; visitor consent controls whether tracking runs. The corresponding
+`preferences_enabled` setting controls whether preference cookies are offered.
+Cookie descriptions are translated locale-catalog strings and are not
+configuration values.
 
 ### Compliance
 
@@ -1838,8 +1836,8 @@ The server configuration model exposes the following static YAML leaf keys. Dyna
 
 | Key | Type | Default | Restart | Meaning |
 |-----|------|---------|---------|---------|
-| `privacy.consent.buttons.accept` | string | `Accept` | No | Text displayed on the consent banner accept button. |
-| `privacy.consent.buttons.decline` | string | `Decline` | No | Text displayed on the consent banner decline button. |
+| `privacy.consent.buttons_accept` | string | `I Agree` | No | Text displayed on the consent banner accept button. |
+| `privacy.consent.buttons_decline` | string | `Decline` | No | Text displayed on the consent banner decline button. |
 | `privacy.consent.message` | string | `In accordance with the EU GDPR law this message is being displayed. We use cookies for essential site functionality and, with your consent, for preferences and analytics. Your data is stored on our servers and is never sold.` | No | Consent banner text shown when data is not sold or shared. |
 | `privacy.consent.message_if_sold` | string | `In accordance with the EU GDPR law this message is being displayed. We use cookies for essential site functionality and, with your consent, for preferences and analytics. Your data may be shared with or sold to third parties as described in our Privacy Policy.` | No | Consent banner text shown when data may be sold or shared. |
 | `privacy.consent.policy_text` | string | `Privacy Policy` | No | Link text for the privacy policy on the consent banner. |
@@ -1848,18 +1846,8 @@ The server configuration model exposes the following static YAML leaf keys. Dyna
 | `privacy.consent.preferences_text` | string | `Manage Preferences` | No | Text shown for the consent preferences control. |
 | `privacy.consent.show_preferences` | boolean | true | No | Shows a control for changing consent preferences. |
 | `privacy.consent.show_until_acknowledged` | boolean | true | No | Keeps the consent banner visible until the visitor responds. |
-| `privacy.cookies.analytics.description` | string | `Help us understand how visitors use our site to improve the experience.` | No | Description of the analytics cookie category in the consent interface. |
-| `privacy.cookies.analytics.description_suffix_not_sold` | string | `Analytics data is anonymized and never sold.` | No | Additional analytics-cookie text shown when data is not sold or shared. |
-| `privacy.cookies.analytics.description_suffix_sold` | string | `Analytics data may be shared with third parties.` | No | Additional analytics-cookie text shown when data may be sold or shared. |
-| `privacy.cookies.analytics.enabled` | boolean | true | No | Makes the analytics cookie category available for visitor consent. |
-| `privacy.cookies.essential.description` | string | `Required for the site to function. Includes the owner cookie, security tokens (CSRF) and the consent cookie itself. The theme and language preferences are NOT essential: they are the separate consent-controlled category below. These cookies are strictly necessary and cannot be disabled.` | No | Description of the required cookie category in the consent interface. |
-| `privacy.cookies.essential.description_suffix_not_sold` | string | empty | No | Additional required-cookie text shown when data is not sold or shared. |
-| `privacy.cookies.essential.description_suffix_sold` | string | empty | No | Additional required-cookie text shown when data may be sold or shared. |
-| `privacy.cookies.essential.enabled` | boolean | true | No | Declares required cookies in the consent interface; required cookies cannot be disabled. |
-| `privacy.cookies.preferences.description` | string | `Remember your settings such as theme (dark/light), language, and UI preferences. Without it nothing is saved and the defaults apply on each visit.` | No | Description of the preferences cookie category in the consent interface. |
-| `privacy.cookies.preferences.description_suffix_not_sold` | string | empty | No | Additional preferences-cookie text shown when data is not sold or shared. |
-| `privacy.cookies.preferences.description_suffix_sold` | string | empty | No | Additional preferences-cookie text shown when data may be sold or shared. |
-| `privacy.cookies.preferences.enabled` | boolean | true | No | Makes the preferences cookie category available for visitor consent. |
+| `privacy.cookies.analytics_enabled` | boolean | true | No | Makes the analytics cookie category available for visitor consent. |
+| `privacy.cookies.preferences_enabled` | boolean | true | No | Makes the preferences cookie category available for visitor consent. |
 | `privacy.data.sharing` | list of PrivacyDataShare | [] | No | Describes categories and recipients of data sharing shown in privacy disclosures. |
 | `privacy.data.sold` | boolean | false | No | Declares whether visitor data may be sold or shared for value. |
 | `privacy.data.stored_on_server` | boolean | true | No | Declares whether application data is stored on this server. |

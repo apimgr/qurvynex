@@ -342,6 +342,11 @@ Restore authorization depends on who is running it:
 | Running as the service user | Operator token required, compared in constant time |
 | Anyone else | Denied |
 
+The empty-database case means no account, token, organization, or project
+resource rows. Server-owned rows such as schema state, generated-secret
+bookkeeping, the seeded `system` owner, rate limits, scheduler state, and the
+audit mirror do not block first-run restore.
+
 !!! note
     A running service-managed server is stopped before restore and started
     afterward. When no installed service is detected, restore reports that
