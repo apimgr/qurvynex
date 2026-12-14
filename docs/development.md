@@ -218,26 +218,34 @@ The 500,000-connection capacity check and 24-hour resource soak are separate,
 manual Docker runs. Select the capacity duration explicitly:
 
 ```bash
-SHORTNER_PERF_CAPACITY_HOLD=10m bash tests/performance-test.sh capacity
+SHORTNER_PERF_CAPACITY_HOLD=30m bash tests/performance-test.sh capacity
 bash tests/performance-test.sh soak
 ```
 
-It starts the real server handler in a separate process inside the Go toolchain
-container and serves the production `/server/healthz` handler. The capacity
-run opens 500,000 HTTP/1.1 keep-alive connections, sends a valid health request
-first on every connection, then continuously staggers repeated health requests
-so each interval stays below half the configured idle timeout. It counts only
-connections that remain open and return valid responses. The separate soak
-run measures the 24-hour connection, goroutine, and Go runtime-memory profile
-with a 26-hour idle timeout. Neither run is part of routine `make test`.
+It starts the production `/server/healthz` handler in one container and the
+load generators in separately addressed containers. The capacity run opens
+500,000 HTTP/1.1 keep-alive connections at no more than 5,000 new connections
+per second, sends a valid health request first on every connection, then
+repeats the request at intervals shorter than half the configured idle
+timeout. It holds the full target for 30 minutes and counts only connections
+that remain open and return valid responses. The separate soak run defaults
+to 50,000 connections for 24 hours, with one health request per connection
+every 30 seconds. Neither run is part of routine `make test`.
 
-The container is limited to 32 GiB and four CPUs by default; the run directory
-is removed when the test exits. `SHORTNER_PERF_CONNECTIONS` cannot be set below
-500,000 by default. Lower counts require `SHORTNER_PERF_ALLOW_SMALL=1` and are
-diagnostic only; they do not satisfy the 500,000-connection acceptance target.
-`SHORTNER_PERF_CAPACITY_HOLD` explicitly selects capacity duration;
-`SHORTNER_PERF_SOAK_HOLD`, `SHORTNER_PERF_IDLE_TIMEOUT`,
-`SHORTNER_PERF_MEMORY`, and `SHORTNER_PERF_CPUS` configure separate manual runs.
+The server container defaults to 32 GiB and four CPUs. Generator containers
+are separately resource-limited, and enough are created to provide distinct
+source addresses within the available ephemeral-port range. The external
+report records host and container resource settings, kernel connection
+settings, connection ramp, request latency, and memory/descriptor/goroutine
+stability. The temporary run directory is removed when the test exits; the
+acceptance report remains under `$PROJECT_TMP_DIR/performance-reports/`.
+Capacity requires exactly 500,000 connections and a 30-minute hold. Soak
+defaults to 50,000 connections and 24 hours. Use
+`SHORTNER_PERF_CONNECTIONS`, `SHORTNER_PERF_IDLE_TIMEOUT`,
+`SHORTNER_PERF_MEMORY`, `SHORTNER_PERF_CPUS`,
+`SHORTNER_PERF_GENERATOR_MEMORY`, and `SHORTNER_PERF_GENERATOR_CPUS` to size
+the explicit run; reduced soak loads are diagnostic and do not satisfy
+capacity acceptance.
 
 ## Linting
 

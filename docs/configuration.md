@@ -270,17 +270,20 @@ overrides it, and service-managed or container starts remain in the foreground.
 check and lifecycle outside containers. Containers and Windows skip PID files
 regardless of this setting; `server.pid: false` also skips them on hosts.
 For request-time URLs, forwarded host headers are used only from a trusted
-proxy peer. Otherwise, a valid request `Host` is used when `DOMAIN` is empty,
-matches a configured entry, or matches its inferred wildcard. An unlisted
-host falls back to the primary `DOMAIN` value, preventing host-header
-injection into generated links.
+proxy peer. Otherwise, a valid request `Host` is used only when it belongs to
+the server's own-origin set: a configured `DOMAIN` entry or inferred wildcard,
+a host learned through a trusted proxy, an exposed Tor or I2P address, or—when
+`DOMAIN` is empty—`localhost`, a loopback address, the system hostname, or an
+address assigned to one of the server's network interfaces. Any other host
+uses the remaining FQDN resolution order (starting with the primary `DOMAIN`
+value when it is set), preventing host-header injection into generated links.
 In dual-port mode, the first listener redirects requests to the second with
 `308 Permanent Redirect`, preserving the method, path, and query. ACME
 HTTP-01 challenges and requests from loopback peers stay on HTTP for
-validation and local health checks. Redirect hosts are limited to the
-resolved FQDN and configured `DOMAIN` values; other `Host` values fall back
-to the resolved FQDN. The startup banner prints both URLs. A single port of
-`443` enables TLS automatically. With a single
+validation and local health checks. The redirect preserves a request host
+only when it belongs to the own-origin set described above; other `Host`
+values fall back to the resolved FQDN. The startup banner prints both URLs.
+A single port of `443` enables TLS automatically. With a single
 non-443 port, set `ssl.enabled: true` to serve HTTPS on that port.
 When `server.address` binds a specific non-loopback IP, the server also binds
 the same HTTP port on `127.0.0.1` for `/server/healthz` and authenticated Tor
