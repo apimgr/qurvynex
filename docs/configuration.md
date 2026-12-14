@@ -269,6 +269,11 @@ overrides it, and service-managed or container starts remain in the foreground.
 `server.pid` defaults to `true` and controls the server's own PID-file
 check and lifecycle outside containers. Containers and Windows skip PID files
 regardless of this setting; `server.pid: false` also skips them on hosts.
+For request-time URLs, forwarded host headers are used only from a trusted
+proxy peer. Otherwise, a valid request `Host` is used when `DOMAIN` is empty,
+matches a configured entry, or matches its inferred wildcard. An unlisted
+host falls back to the primary `DOMAIN` value, preventing host-header
+injection into generated links.
 In dual-port mode, the first listener redirects requests to the second with
 `308 Permanent Redirect`, preserving the method, path, and query. ACME
 HTTP-01 challenges and requests from loopback peers stay on HTTP for
@@ -1505,7 +1510,7 @@ The server configuration model exposes the following static YAML leaf keys. Dyna
 | `cache.tls_ca` | string | empty | No | CA certificate file used to verify the cache server certificate. |
 | `cache.tls_cert` | string | empty | No | Client certificate presented to the cache server. |
 | `cache.tls_key` | string | empty | No | Private key matching the cache client certificate. |
-| `cache.tls_skip_verify` | boolean | false | No | Disables cache server certificate verification when enabled. |
+| `cache.tls_skip_verify` | boolean | true when TLS is enabled; otherwise false | No | Accepts any cache certificate when true. Setting `cache.tls_ca` without an explicit TLS mode verifies the server certificate instead. |
 | `cache.ttl` | string | `1h` | No | Default expiration time for cached entries. |
 | `cache.type` | string | `memory` | No | Cache backend selected for the application. |
 | `cache.url` | string | empty | No | Connection URL for the selected cache backend. |
