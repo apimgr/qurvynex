@@ -15,7 +15,11 @@ container. See [Installation](installation.md#filesystem-paths) for details.
 The server does not create files in `server.d/`. It reads regular `.yml` and
 `.yaml` drop-ins in byte-wise filename order; hidden files, backup copies,
 other extensions, and subdirectories are ignored. Configuration files are
-private (`0600`; directories `0700`).
+private (`0600`; `server.d/` is `0700`). Startup repairs incorrect modes. If a
+read-only or unowned path is already private, it is used with one warning; a
+path that remains accessible to group or others stops startup with exit 78.
+At hot reload, an unfixable private-mode change rejects the edit, records
+`config.reload_rejected`, and keeps the last good configuration active.
 
 ## Precedence
 
@@ -55,9 +59,11 @@ overrides shadow file values, so shadowed invalid file values are not checked.
 
 Invalid individual values are logged once and ignored at their source layer,
 so the next lower layer supplies the value. A file that cannot be parsed
-contributes nothing; during hot reload, its last valid configuration remains
-active. Warnings identify the setting, source file, and line number. Invalid
-values do not prevent startup.
+contributes nothing at startup; during hot reload, the edit is rejected and
+its last valid configuration remains active. A key with the wrong YAML
+container type also rejects the whole hot reload. Invalid scalar values still
+fall through to lower layers. Warnings identify the setting, source file, and
+line number. Invalid values do not prevent startup.
 
 A second class of warning is informational: the value is kept, but you are
 told it may not do what you expect. For example, an HSTS `max_age_seconds`
@@ -892,8 +898,9 @@ privacy:
     services: []
 ```
 
-Setting `data.sold: true` routes the `/server/ccpa` page and swaps in the
-alternate consent message.
+Setting `data.sold: true` displays the CCPA controls on `/server/privacy`,
+where the form posts to `/server/ccpa`, and swaps in the alternate consent
+message.
 
 ### Analytics Tracking
 
