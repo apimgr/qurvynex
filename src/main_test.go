@@ -743,6 +743,8 @@ func TestRunFullStartupPathWithIsolatedDirs(t *testing.T) {
 	defer func() { startHTTPServer = old }()
 
 	base := t.TempDir()
+	databaseDir := filepath.Join(base, "db")
+	t.Setenv("DATABASE_DIR", databaseDir)
 	configDir := filepath.Join(base, "config")
 	dataDir := filepath.Join(base, "data")
 	cacheDir := filepath.Join(base, "cache")
@@ -778,6 +780,9 @@ func TestRunFullStartupPathWithIsolatedDirs(t *testing.T) {
 			t.Errorf("expected directory %s to exist: %v", dir, err)
 		}
 	}
+	if info, err := os.Stat(filepath.Join(databaseDir, "server.db")); err != nil || !info.Mode().IsRegular() {
+		t.Errorf("expected server database inside test temp directory: %v", err)
+	}
 }
 
 func TestRunAppliesAddressPortBaseURLOverrides(t *testing.T) {
@@ -787,6 +792,7 @@ func TestRunAppliesAddressPortBaseURLOverrides(t *testing.T) {
 	defer func() { startHTTPServer = old }()
 
 	base := t.TempDir()
+	t.Setenv("DATABASE_DIR", filepath.Join(base, "db"))
 	args := []string{
 		"--config", filepath.Join(base, "config"),
 		"--data", filepath.Join(base, "data"),

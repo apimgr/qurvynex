@@ -22,7 +22,13 @@ import (
 // dir, so --status reads only test-owned state.
 func statusPaths(t *testing.T, pidPath string) paths.Paths {
 	t.Helper()
-	return paths.Paths{Data: t.TempDir(), PIDFile: pidPath}
+	dataDir := t.TempDir()
+	return paths.Paths{
+		Data:       dataDir,
+		DB:         filepath.Join(dataDir, "db"),
+		ConfigFile: filepath.Join(dataDir, "config", "server.yml"),
+		PIDFile:    pidPath,
+	}
 }
 
 func TestRunStatusNotRunning(t *testing.T) {
@@ -95,7 +101,7 @@ func TestRunContainerStatusUsesHealthEndpoint(t *testing.T) {
 	}))
 	defer server.Close()
 
-	p := paths.Paths{Data: t.TempDir()}
+	p := statusPaths(t, "")
 	out, stderr, code := captureOutput(t, func() int {
 		return runContainerStatusAt("shortner", p, server.URL)
 	})
@@ -117,7 +123,7 @@ func TestRunContainerStatusReportsDegradedHealth(t *testing.T) {
 	}))
 	defer server.Close()
 
-	p := paths.Paths{Data: t.TempDir()}
+	p := statusPaths(t, "")
 	out, stderr, code := captureOutput(t, func() int {
 		return runContainerStatusAt("shortner", p, server.URL)
 	})
@@ -136,7 +142,7 @@ func TestRunContainerStatusAcceptsRestartRequired(t *testing.T) {
 	}))
 	defer server.Close()
 
-	p := paths.Paths{Data: t.TempDir()}
+	p := statusPaths(t, "")
 	out, stderr, code := captureOutput(t, func() int {
 		return runContainerStatusAt("shortner", p, server.URL)
 	})
