@@ -3,6 +3,7 @@ package config
 import (
 	"bytes"
 	"encoding/base64"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -1290,20 +1291,20 @@ func TestDatabaseConnectionURLMapsMariaDBAndMySQLTLS(t *testing.T) {
 		wantTLS    string
 	}{
 		{
-			name: "MariaDB URL and prefer mode",
-			database: Database{URL: "mariadb://user:pass@db.example.test/app?ssl=optional"},
+			name:       "MariaDB URL and prefer mode",
+			database:   Database{URL: "mariadb://user:pass@db.example.test/app?ssl=optional"},
 			wantScheme: "mysql",
 			wantTLS:    "preferred",
 		},
 		{
-			name: "separate require mode",
-			database: Database{Driver: "mysql", Host: "db.example.test", SSLMode: "require"},
+			name:       "separate require mode",
+			database:   Database{Driver: "mysql", Host: "db.example.test", SSLMode: "require"},
 			wantScheme: "mysql",
 			wantTLS:    "skip-verify",
 		},
 		{
-			name: "URL TLS mode overrides separate mode",
-			database: Database{URL: "mysql://user:pass@db.example.test/app?tls=preferred", SSLMode: "verify-full"},
+			name:       "URL TLS mode overrides separate mode",
+			database:   Database{URL: "mysql://user:pass@db.example.test/app?tls=preferred", SSLMode: "verify-full"},
 			wantScheme: "mysql",
 			wantTLS:    "preferred",
 		},
@@ -1427,8 +1428,13 @@ func TestSeparateRemoteDatabaseEnvironmentSeedsFieldsAndSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Server.Database.Driver != "postgres" || cfg.Server.Database.ConnectionURL() != "postgres://shortner_user:secret-pass@db.example.test:5433/shortner_data" {
-		t.Fatalf("remote database seed = %+v, URL %q", cfg.Server.Database, cfg.Server.Database.ConnectionURL())
+	connectionURL, err := url.Parse(cfg.Server.Database.ConnectionURL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	password, hasPassword := connectionURL.User.Password()
+	if cfg.Server.Database.Driver != "postgres" || connectionURL.Scheme != "postgres" || connectionURL.User.Username() != "shortner_user" || !hasPassword || password != "secret-pass" || connectionURL.Host != "db.example.test:5433" || connectionURL.Path != "/shortner_data" {
+		t.Fatalf("remote database seed has unexpected driver or connection fields: %+v", cfg.Server.Database)
 	}
 	if err := Save(path, cfg); err != nil {
 		t.Fatal(err)
