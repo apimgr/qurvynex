@@ -1836,11 +1836,11 @@ The server configuration model exposes the following static YAML leaf keys. Dyna
 
 | Key | Type | Default | Restart | Meaning |
 |-----|------|---------|---------|---------|
-| `privacy.consent.buttons_accept` | string | `I Agree` | No | Text displayed on the consent banner accept button. |
-| `privacy.consent.buttons_decline` | string | `Decline` | No | Text displayed on the consent banner decline button. |
-| `privacy.consent.message` | string | `In accordance with the EU GDPR law this message is being displayed. We use cookies for essential site functionality and, with your consent, for preferences and analytics. Your data is stored on our servers and is never sold.` | No | Consent banner text shown when data is not sold or shared. |
-| `privacy.consent.message_if_sold` | string | `In accordance with the EU GDPR law this message is being displayed. We use cookies for essential site functionality and, with your consent, for preferences and analytics. Your data may be shared with or sold to third parties as described in our Privacy Policy.` | No | Consent banner text shown when data may be sold or shared. |
-| `privacy.consent.policy_text` | string | `Privacy Policy` | No | Link text for the privacy policy on the consent banner. |
+| `privacy.consent.buttons_accept` | string | `I Agree` | No | Text displayed on the consent banner accept button; an empty value uses the visitor's translated label. |
+| `privacy.consent.buttons_decline` | string | `Decline` | No | Text displayed on the consent banner decline button; an empty value uses the visitor's translated label. |
+| `privacy.consent.message` | string | `In accordance with the EU GDPR law this message is being displayed. We use cookies for essential site functionality and, with your consent, for preferences and analytics. Your data is stored on our servers and is never sold.` | No | Consent banner text shown when data is not sold or shared; an empty value uses the visitor's translated message. |
+| `privacy.consent.message_if_sold` | string | `In accordance with the EU GDPR law this message is being displayed. We use cookies for essential site functionality and, with your consent, for preferences and analytics. Your data may be shared with or sold to third parties as described in our Privacy Policy.` | No | Consent banner text shown when data may be sold or shared; an empty value uses the visitor's translated message. |
+| `privacy.consent.policy_text` | string | `Privacy Policy` | No | Link text for the privacy policy on the consent banner; an empty value uses the visitor's translated label. |
 | `privacy.consent.policy_url` | string | `/server/privacy` | No | Destination URL for the consent banner privacy policy link. |
 | `privacy.consent.policy_version` | string | `1` | No | Policy version recorded with a visitor consent decision. |
 | `privacy.consent.preferences_text` | string | `Manage Preferences` | No | Text shown for the consent preferences control. |
@@ -1853,6 +1853,7 @@ The server configuration model exposes the following static YAML leaf keys. Dyna
 | `privacy.data.stored_on_server` | boolean | true | No | Declares whether application data is stored on this server. |
 | `privacy.retention.deletion_available` | boolean | true | No | Declares whether users can request deletion of their stored data. |
 | `privacy.retention.export_available` | boolean | true | No | Declares whether users can request an export of their stored data. |
+| `privacy.retention.period` | string or language map | empty | No | Operator-defined retention text. An empty value uses the visitor's translated built-in retention statement. |
 | `privacy.third_party.services` | list of PrivacyThirdPartyService | [] | No | Lists third-party services and their disclosed data processing purposes. |
 
 #### Server Rate Limit
