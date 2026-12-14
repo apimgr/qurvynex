@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"reflect"
 	"testing"
 )
@@ -59,6 +60,45 @@ func TestGetFQDN_DomainEnvTakesPriority(t *testing.T) {
 	t.Setenv("DOMAIN", "api.example.com")
 	if got := GetFQDN("shortner", false); got != "api.example.com" {
 		t.Fatalf("got %q, want api.example.com", got)
+	}
+}
+
+func TestGetHostFromRequestTrustAndHostRules(t *testing.T) {
+	t.Setenv("DOMAIN", "api.example.com")
+	request := httptest.NewRequest(http.MethodGet, "http://api.example.com/path", nil)
+	request.Header.Set("X-Forwarded-Host", "attacker.example.net")
+	if got := GetHostFromRequest(request, "shortner", false); got != "api.example.com" {
+		t.Fatalf("untrusted forwarding header resolved host = %q, want request Host", got)
+	}
+
+	trusted := WithTrustedPeer(request)
+	if got := GetHostFromRequest(trusted, "shortner", false); got != "api.example.com" {
+		t.Fatalf("unlearned forwarded host resolved host = %q, want configured DOMAIN fallback", got)
+	}
+
+	request = httptest.NewRequest(http.MethodGet, "http://other.example.net/path", nil)
+	if got := GetHostFromRequest(request, "shortner", false); got == "other.example.net" {
+		t.Fatalf("request Host outside DOMAIN was accepted: %q", got)
+	}
+
+	t.Setenv("DOMAIN", "www.example.net,api.example.net")
+	request = httptest.NewRequest(http.MethodGet, "http://shop.example.net/path", nil)
+	if got := GetHostFromRequest(request, "shortner", false); got != "shop.example.net" {
+		t.Fatalf("request Host matching inferred DOMAIN wildcard = %q, want shop.example.net", got)
+	}
+
+	t.Setenv("DOMAIN", "")
+	request = httptest.NewRequest(http.MethodGet, "http://attacker.example.net/path", nil)
+	if got := GetHostFromRequest(request, "shortner", false); got == "attacker.example.net" {
+		t.Fatalf("arbitrary request Host with empty DOMAIN was accepted: %q", got)
+	}
+	hostname, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	request = httptest.NewRequest(http.MethodGet, "http://"+hostname+"/path", nil)
+	if got := GetHostFromRequest(request, "shortner", false); got != hostname {
+		t.Fatalf("own system hostname resolved as %q, want %q", got, hostname)
 	}
 }
 

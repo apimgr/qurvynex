@@ -73,6 +73,19 @@ func Open(path string, pool Pool, m *metrics.Metrics, authTokens ...string) (*St
 // OpenAt resolves configured SQLite locations against dbDir before opening
 // the file. Remote database URLs are passed through without modification.
 func OpenAt(path, dbDir string, pool Pool, m *metrics.Metrics, authTokens ...string) (*Store, error) {
+	return OpenDriverAt("", path, dbDir, pool, m, authTokens...)
+}
+
+// OpenDriverAt opens an explicitly selected database driver, while retaining
+// URL-based detection for callers that only have a saved connection string.
+func OpenDriverAt(driverName, path, dbDir string, pool Pool, m *metrics.Metrics, authTokens ...string) (*Store, error) {
+	driverName = normalizeDriverName(driverName)
+	if driverName == "" {
+		driverName = inferDriverName(path)
+	}
+	if driverName != "" && driverName != "sqlite" && driverName != "libsql" {
+		return openRemoteDatabase(driverName, path, pool)
+	}
 	if isWindowsDrivePath(path) {
 		resolved, err := resolveSQLiteLocation(path, dbDir)
 		if err != nil {
@@ -120,6 +133,8 @@ func OpenAt(path, dbDir string, pool Pool, m *metrics.Metrics, authTokens ...str
 			return nil, errors.New("db: database connection failed")
 		}
 		return store, nil
+	case "postgres", "postgresql", "mysql", "mssql", "sqlserver":
+		return openRemoteDatabase(normalizeDriverName(u.Scheme), path, pool)
 	default:
 		return nil, errors.New("db: unsupported database connection scheme")
 	}
@@ -166,7 +181,7 @@ func OpenWithCacheRecovery(path string, pool Pool, m *metrics.Metrics, cachePath
 }
 
 // OpenWithCacheRecoveryKey configures an encrypted local mirror for remote
-// libSQL, including the key used to protect mirrored app_secrets rows.
+// remote databases, including the key used to protect mirrored app_secrets rows.
 func OpenWithCacheRecoveryKey(path string, pool Pool, m *metrics.Metrics, cachePath string, syncInterval, maxAge, retryInterval time.Duration, maxAttempts int, mirrorKey []byte, authTokens ...string) (*Store, error) {
 	return openWithCacheRecovery(path, pool, m, cachePath, syncInterval, maxAge, retryInterval, maxAttempts, mirrorKey, authTokens...)
 }
@@ -176,8 +191,10 @@ func openWithCacheRecovery(path string, pool Pool, m *metrics.Metrics, cachePath
 	if err != nil {
 		return nil, errors.New("db: invalid database connection string")
 	}
-	if u.Scheme == "" || strings.EqualFold(u.Scheme, "sqlite") || strings.EqualFold(u.Scheme, "file") || strings.EqualFold(u.Scheme, "sqlite2") || strings.EqualFold(u.Scheme, "sqlite3") {
-		return nil, errors.New("db: SQLite cache requires a remote libSQL database")
+	if u.Scheme == "" && inferDriverName(path) != "sqlite" && inferDriverName(path) != "libsql" {
+		// The supported PostgreSQL and SQL Server native forms have no URL scheme.
+	} else if u.Scheme == "" || strings.EqualFold(u.Scheme, "sqlite") || strings.EqualFold(u.Scheme, "file") || strings.EqualFold(u.Scheme, "sqlite2") || strings.EqualFold(u.Scheme, "sqlite3") {
+		return nil, errors.New("db: SQLite mirror requires a remote database")
 	}
 	if syncInterval <= 0 {
 		syncInterval = 30 * time.Second
@@ -646,7 +663,7 @@ func EnsureSchema(ctx context.Context, sqlDB Handle) error {
 		if table, column, ok := schemaAddColumn(stmt); ok && columnExists(ctx, sqlDB, table, column) {
 			continue
 		}
-		if _, err := sqlDB.ExecContext(ctx, stmt); err != nil && !isColumnExistsError(err) {
+		if _, err := sqlDB.ExecContext(ctx, stmt); err != nil && !isColumnExistsError(err, handleDialect(sqlDB)) {
 			markSchemaMigrationDegraded(stmt, err)
 		}
 	}
@@ -1188,12 +1205,6 @@ func columnExistsTx(ctx context.Context, tx *sql.Tx, table, column string) (exis
 		}
 	}
 	return false
-}
-
-// isColumnExistsError reports whether err is SQLite's "duplicate column"
-// error, per AI.md PART 10 "Schema Updates (Idempotent Approach)".
-func isColumnExistsError(err error) bool {
-	return strings.Contains(err.Error(), "duplicate column")
 }
 
 // WithTransaction runs fn inside a transaction with a 30s timeout,

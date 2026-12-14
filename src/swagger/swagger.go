@@ -251,16 +251,24 @@ func healthSchema() map[string]any {
 
 func privacyPageSchema() map[string]any {
 	return objectSchema(map[string]any{
-		"title":       stringSchema(),
-		"summary":     objectSchema(map[string]any{"data_stored_on_server": map[string]string{"type": "boolean"}, "data_sold": map[string]string{"type": "boolean"}, "user_control": map[string]string{"type": "boolean"}}, "data_stored_on_server", "data_sold", "user_control"),
-		"cookies":     objectSchema(map[string]any{"essential": map[string]string{"type": "boolean"}, "preferences": map[string]string{"type": "boolean"}, "analytics": objectSchema(map[string]any{"enabled": map[string]string{"type": "boolean"}, "description": stringSchema()}, "enabled", "description")}, "essential", "preferences", "analytics"),
-		"data":        objectSchema(map[string]any{"sold": map[string]string{"type": "boolean"}, "stored_on_server": map[string]string{"type": "boolean"}, "sharing": map[string]string{"type": "boolean"}}, "sold", "stored_on_server", "sharing"),
+		"title":   stringSchema(),
+		"summary": objectSchema(map[string]any{"data_stored_on_server": map[string]string{"type": "boolean"}, "data_sold": map[string]string{"type": "boolean"}, "user_control": map[string]string{"type": "boolean"}}, "data_stored_on_server", "data_sold", "user_control"),
+		"cookies": objectSchema(map[string]any{
+			"essential":   objectSchema(map[string]any{"enabled": map[string]string{"type": "boolean"}, "description": stringSchema()}, "enabled", "description"),
+			"preferences": objectSchema(map[string]any{"enabled": map[string]string{"type": "boolean"}, "description": stringSchema()}, "enabled", "description"),
+			"analytics":   objectSchema(map[string]any{"enabled": map[string]string{"type": "boolean"}, "description": stringSchema()}, "enabled", "description"),
+		}, "essential", "preferences", "analytics"),
+		"data": objectSchema(map[string]any{
+			"sold": map[string]string{"type": "boolean"}, "stored_on_server": map[string]string{"type": "boolean"},
+			"sharing": map[string]any{"type": "array", "items": objectSchema(map[string]any{"condition": stringSchema(), "when": stringSchema(), "data": stringSchema()}, "condition", "when", "data")},
+		}, "sold", "stored_on_server", "sharing"),
 		"tracking":    objectSchema(map[string]any{"enabled": map[string]string{"type": "boolean"}, "type": stringSchema(), "type_name": stringSchema()}, "enabled", "type", "type_name"),
 		"retention":   objectSchema(map[string]any{"period": stringSchema(), "export_available": map[string]string{"type": "boolean"}, "deletion_available": map[string]string{"type": "boolean"}}, "period", "export_available", "deletion_available"),
-		"third_party": objectSchema(map[string]any{"services": map[string]any{"type": "array", "items": stringSchema()}}, "services"),
+		"third_party": objectSchema(map[string]any{"services": map[string]any{"type": "array", "items": objectSchema(map[string]any{"name": stringSchema(), "purpose": stringSchema(), "data_sent": stringSchema(), "policy_url": stringSchema()}, "name", "purpose", "data_sent", "policy_url")}}, "services"),
 		"ccpa":        objectSchema(map[string]any{"applicable": map[string]string{"type": "boolean"}, "opt_out_url": stringSchema(), "user_opted_out": map[string]string{"type": "boolean"}}, "applicable", "opt_out_url", "user_opted_out"),
 		"content":     objectSchema(map[string]any{"consent_message": stringSchema(), "data_collection": stringSchema(), "data_usage": stringSchema(), "data_security": stringSchema()}, "consent_message", "data_collection", "data_usage", "data_security"),
-	}, "title", "summary", "cookies", "data", "tracking", "retention", "third_party", "ccpa", "content")
+		"extension":   stringSchema(),
+	}, "title", "summary", "cookies", "data", "tracking", "retention", "third_party", "ccpa", "content", "extension")
 }
 
 func envelopeSchema(data any) map[string]any {

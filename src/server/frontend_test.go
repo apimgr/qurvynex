@@ -28,6 +28,7 @@ import (
 
 func testFrontendDeps(t *testing.T) (*frontendDeps, *linkDeps) {
 	t.Helper()
+	t.Setenv("DOMAIN", "example.com")
 	ld, _ := testLinkDeps(t)
 	cfg := config.Default(":memory:")
 	store, err := db.Open(filepath.Join(t.TempDir(), "contact.sqlite"), db.DefaultPool(), nil)
@@ -409,6 +410,7 @@ func TestAboutHandler(t *testing.T) {
 
 func TestHelpHandler(t *testing.T) {
 	fd, _ := testFrontendDeps(t)
+	t.Setenv("DOMAIN", "shortner.test")
 	fd.cfg.Server.APIVersion = "v4"
 	rec := httptest.NewRecorder()
 	fd.helpHandler(rec, htmlRequest(http.MethodGet, "https://shortner.test/server/help", nil))
@@ -450,7 +452,7 @@ func TestPrivacyHandler(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), "Cookie Policy") {
 		t.Errorf("expected Cookie Policy section, got: %s", rec.Body.String())
 	}
-	for _, required := range []string{"Pages visited and features used", "API token identifiers (hashed", "Connections are encrypted with HTTPS/TLS", "Your data is used solely to", "Last updated:"} {
+	for _, required := range []string{"Pages visited and features used", "API token identifiers (hashed", "Connections are encrypted with HTTPS/TLS", "Your data is used solely to", "Last updated:", `action="/server/consent" aria-labelledby="privacy-cookie-preferences-title"`, `name="choice" value="save"`, `name="consent_preferences" value="on"`, `name="consent_analytics" value="on"`, `href="/server/privacy#cookie-preferences"`} {
 		if !strings.Contains(rec.Body.String(), required) {
 			t.Errorf("privacy page missing %q", required)
 		}
@@ -495,14 +497,12 @@ func TestPrivacyHandlerDoesNotLinkClearnetPolicyFromOverlay(t *testing.T) {
 	}
 }
 
-func TestPrivacyHandlerShowsConfiguredAnalyticsProvider(t *testing.T) {
+func TestPrivacyHandlerUsesLocalizedAnalyticsDescription(t *testing.T) {
 	fd, _ := testFrontendDeps(t)
 	fd.cfg.Server.Tracking.Type = "matomo"
-	fd.cfg.Server.Privacy.Cookies.Analytics.Description = "Usage details"
-	fd.cfg.Server.Privacy.Cookies.Analytics.DescriptionSuffixNotSold = "Anonymized and never sold."
 	rec := httptest.NewRecorder()
 	fd.privacyHandler(rec, htmlRequest(http.MethodGet, "/server/privacy", nil))
-	for _, want := range []string{"Usage details Anonymized and never sold.", "We use", "Matomo"} {
+	for _, want := range []string{"Help us understand how visitors use the site. Analytics data is anonymized and never sold.", "We use", "Matomo"} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("privacy page missing configured analytics text %q", want)
 		}
@@ -576,13 +576,17 @@ func TestContactPageGoldenFieldsByType(t *testing.T) {
 				t.Fatal("main element missing")
 			}
 			got, requiredGot := map[string]bool{}, map[string]bool{}
+			var hiddenRequired []string
 			var walk func(*html.Node)
 			walk = func(n *html.Node) {
 				if n.Type == html.ElementNode && (n.Data == "input" || n.Data == "select" || n.Data == "textarea") {
-					name, hasRequired := "", false
+					name, inputType, hasRequired := "", "", false
 					for _, attr := range n.Attr {
 						if attr.Key == "name" {
 							name = attr.Val
+						}
+						if attr.Key == "type" {
+							inputType = attr.Val
 						}
 						if attr.Key == "required" {
 							hasRequired = true
@@ -592,6 +596,9 @@ func TestContactPageGoldenFieldsByType(t *testing.T) {
 						got[name] = true
 						if hasRequired {
 							requiredGot[name] = true
+							if inputType == "hidden" {
+								hiddenRequired = append(hiddenRequired, name)
+							}
 						}
 					}
 				}
@@ -607,6 +614,9 @@ func TestContactPageGoldenFieldsByType(t *testing.T) {
 				if !requiredGot[name] {
 					t.Errorf("required field %q lacks required attribute", name)
 				}
+			}
+			if len(hiddenRequired) != 0 {
+				t.Errorf("hidden fields must not use constraint validation: %v", hiddenRequired)
 			}
 		})
 	}
@@ -796,6 +806,38 @@ func TestConsentHandler_Accept(t *testing.T) {
 	}
 }
 
+func TestConsentHandlerSaveSupportsPrivacyPageFallback(t *testing.T) {
+	fd, _ := testFrontendDeps(t)
+	form := url.Values{
+		"choice":              {"save"},
+		"consent_preferences": {"on"},
+		"return_to":           {"/server/privacy#cookie-preferences"},
+	}
+	rec := httptest.NewRecorder()
+	fd.consentHandler(rec, htmlRequest(http.MethodPost, "/server/consent", form))
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/server/privacy#cookie-preferences" {
+		t.Fatalf("status/location = %d/%q, want 303 to privacy cookie preferences", rec.Code, rec.Header().Get("Location"))
+	}
+	for _, cookie := range rec.Result().Cookies() {
+		if cookie.Name != consentCookieName {
+			continue
+		}
+		decoded, err := url.PathUnescape(cookie.Value)
+		if err != nil {
+			t.Fatalf("consent cookie decode error: %v", err)
+		}
+		var choice consentChoice
+		if err := json.Unmarshal([]byte(decoded), &choice); err != nil {
+			t.Fatalf("consent cookie JSON error: %v", err)
+		}
+		if !choice.Essential || !choice.Preferences || choice.Analytics {
+			t.Fatalf("saved consent = %+v, want essential and preferences only", choice)
+		}
+		return
+	}
+	t.Fatal("consent cookie was not written")
+}
+
 func TestConsentHandlerGPCOverridesAcceptance(t *testing.T) {
 	fd, _ := testFrontendDeps(t)
 	request := htmlRequest(http.MethodPost, "/server/consent", url.Values{"choice": {"accept"}})
@@ -827,8 +869,8 @@ func TestCookieConsentHidesPreferencesLinkWhenDisabled(t *testing.T) {
 	fd.cfg.Server.Privacy.Consent.ShowPreferences = false
 	fd.cfg.Server.Privacy.Consent.PolicyURL = "https://policy.example.test/privacy"
 	fd.cfg.Server.Privacy.Consent.PolicyText = "Privacy Policy"
-	fd.cfg.Server.Privacy.Cookies.Preferences.Enabled = false
-	fd.cfg.Server.Privacy.Cookies.Analytics.Enabled = false
+	fd.cfg.Server.Privacy.Cookies.PreferencesEnabled = false
+	fd.cfg.Server.Privacy.Cookies.AnalyticsEnabled = false
 	rec := httptest.NewRecorder()
 	request := htmlRequest(http.MethodGet, "/", nil)
 	request.Host = "shortnerexample.onion"
@@ -854,8 +896,8 @@ func TestCookieConsentHidesPreferencesLinkWhenDisabled(t *testing.T) {
 
 func TestConsentHandlerIgnoresDisabledCategories(t *testing.T) {
 	fd, _ := testFrontendDeps(t)
-	fd.cfg.Server.Privacy.Cookies.Preferences.Enabled = false
-	fd.cfg.Server.Privacy.Cookies.Analytics.Enabled = false
+	fd.cfg.Server.Privacy.Cookies.PreferencesEnabled = false
+	fd.cfg.Server.Privacy.Cookies.AnalyticsEnabled = false
 	form := url.Values{"choice": {"save"}, "preferences": {"1"}, "analytics": {"1"}}
 	rec := httptest.NewRecorder()
 	fd.consentHandler(rec, htmlRequest(http.MethodPost, "/server/consent", form))

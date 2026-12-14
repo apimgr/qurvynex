@@ -531,8 +531,8 @@ func TestCLIConfigurationWarningsIncludeLocalizedSourceLocation(t *testing.T) {
 	for _, lang := range []string{"ar", "de", "es", "fr", "it", "ja", "zh"} {
 		t.Run(lang, func(t *testing.T) {
 			setCLILanguage(lang, "")
-			got := cliConfigWarning("shortner", "invalid server.limits.max_active_requests, using default", location)
-			if !strings.Contains(got, "limits.yml") || !strings.Contains(got, "7") || !strings.Contains(got, "server.limits.max_active_requests") {
+			got := cliConfigWarning("shortner", "invalid limit.max_active_requests, using CPU-scaled default", location)
+			if !strings.Contains(got, "limits.yml") || !strings.Contains(got, "7") || !strings.Contains(got, "limit.max_active_requests") {
 				t.Errorf("cliConfigWarning() = %q, want localized source location and setting", got)
 			}
 			if strings.Contains(got, "safe fallback") || strings.Contains(got, "setting {setting}") {

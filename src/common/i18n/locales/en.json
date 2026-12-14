@@ -228,9 +228,12 @@
     "status_value": "Status: {value}",
     "restart_required": "Restart required",
     "shutting_down": "Shutting down",
-    "degraded_reasons": "Degraded reasons",
-    "reason_server_token_invalid": "Operator token is invalid; operator authentication is unavailable.",
-    "reason_secrets_unreadable": "Secrets file is unreadable; configured secrets are unavailable.",
+    "degraded_reasons_title": "Reasons for degraded status",
+    "degraded_reasons": {
+      "server_token_invalid": "Operator token is invalid; operator authentication is unavailable.",
+      "secrets_unreadable": "Secrets file is unreadable; configured secrets are unavailable.",
+      "config_conflict": "Legacy configuration aliases conflict; migration was skipped."
+    },
     "section": {
       "version": "Version",
       "runtime": "Runtime",
@@ -417,7 +420,7 @@
     "when_shared": "When data may be shared",
     "data_retention": "Data retention",
     "retention": {
-      "period": "Resources you create are kept until they expire or you delete them with your owner token. Preferences are stored only in cookies in your browser. Operational logs and click records containing client IPs follow the operator's configured retention policy."
+      "period": "Resources you create are kept until they expire or you delete them with your owner token. Preferences are stored only in cookies in your browser. Operational logs are kept for up to 30 days. Anonymized analytics data may be retained for up to 12 months."
     },
     "operator_extension": "Additional privacy information",
     "your_rights": "Your rights",
@@ -454,7 +457,14 @@
       "decline": "Decline",
       "preferences": "Manage preferences"
     },
-    "analytics_note": "Full clearnet client IP addresses are retained in server-side click records for operator investigations and omitted from public statistics."
+    "analytics_note": "Full clearnet client IP addresses are retained in server-side click records for operator investigations and omitted from public statistics.",
+    "cookies": {
+      "essential": "Required for the site to work: the owner cookie, security tokens, and the consent cookie itself.",
+      "preferences": "Remember your settings, such as theme, language, and interface preferences.",
+      "analytics": "Help us understand how visitors use the site.",
+      "analytics_suffix_not_sold": "Analytics data is anonymized and never sold.",
+      "analytics_suffix_sold": "Analytics data may be shared with third parties."
+    }
   },
   "ccpa": {
     "title": "California Privacy Rights (CCPA)",
@@ -624,9 +634,6 @@
     "essential": "Essential",
     "preferences": "Preferences",
     "analytics": "Analytics",
-    "essential_description": "Required for the site to work. These cannot be turned off.",
-    "preference_description": "Remember your settings such as theme, language, and interface preferences.",
-    "analytics_description": "Help us understand how the site is used.",
     "save_preferences": "Save preferences"
   },
   "footer": {

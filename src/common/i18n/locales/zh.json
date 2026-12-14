@@ -228,9 +228,12 @@
     "geoip_active": "已启用",
     "restart_required": "需要重启",
     "shutting_down": "正在关闭",
-    "degraded_reasons": "降级原因",
-    "reason_server_token_invalid": "操作员令牌无效；操作员身份验证不可用。",
-    "reason_secrets_unreadable": "密钥文件无法读取；配置的密钥不可用。",
+    "degraded_reasons_title": "降级状态的原因",
+    "degraded_reasons": {
+      "server_token_invalid": "操作员令牌无效，操作员身份验证不可用。",
+      "secrets_unreadable": "无法读取密钥文件，已配置的密钥不可用。",
+      "config_conflict": "旧配置别名存在冲突，已跳过迁移。"
+    },
     "section": {
       "version": "版本",
       "runtime": "运行环境",
@@ -415,7 +418,7 @@
     "when_shared": "何时可能共享数据",
     "data_retention": "数据保留",
     "retention": {
-      "period": "您创建的资源会保留至过期，或由您使用所有者令牌删除为止。偏好设置仅存储在浏览器 Cookie 中。包含客户端 IP 的运行日志和点击记录遵循运营者配置的保留期限。"
+      "period": "您创建的资源会保留至过期，或由您使用所有者令牌删除为止。偏好设置仅存储在浏览器 Cookie 中。运营日志最多保留 30 天。匿名化分析数据可能保留最多 12 个月。"
     },
     "operator_extension": "其他隐私信息",
     "your_rights": "您的权利",
@@ -454,7 +457,14 @@
     },
     "analytics_note": "完整的 clearnet 客户端 IP 会保存在服务器端点击记录中供运营者调查使用，不会出现在公开统计中。",
     "gpc_notice": "Global Privacy Control was received. This request is treated as an opt-out of sale or sharing and behavioral profiling.",
-    "dnt_notice": "Do Not Track was received and honored for this request."
+    "dnt_notice": "Do Not Track was received and honored for this request.",
+    "cookies": {
+      "essential": "网站正常运行所必需：所有者 Cookie、安全令牌和同意 Cookie。",
+      "preferences": "记住您的设置，例如主题、语言和界面偏好。",
+      "analytics": "帮助我们了解访客如何使用本网站。",
+      "analytics_suffix_not_sold": "分析数据会匿名处理，绝不会出售。",
+      "analytics_suffix_sold": "分析数据可能会与第三方共享。"
+    }
   },
   "ccpa": {
     "title": "加州隐私权（CCPA）",
@@ -624,9 +634,6 @@
     "essential": "必要",
     "preferences": "偏好",
     "analytics": "分析",
-    "essential_description": "网站正常运行所必需，无法关闭。",
-    "preference_description": "记住您的设置，例如主题、语言和界面偏好。",
-    "analytics_description": "帮助我们了解网站的使用情况。",
     "save_preferences": "保存偏好设置"
   },
   "footer": {

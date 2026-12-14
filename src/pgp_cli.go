@@ -48,7 +48,7 @@ func newPGPEnv(p paths.Paths) (*pgpEnv, error) {
 		return nil, err
 	}
 
-	sqlDB, err := db.Open(cfg.Server.Database.URL, db.DefaultPool(), nil)
+	sqlDB, err := db.Open(cfg.Server.Database.ConnectionURL(), db.DefaultPool(), nil)
 	if err != nil {
 		return nil, err
 	}

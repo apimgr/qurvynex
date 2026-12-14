@@ -434,6 +434,8 @@ type PrivacyPage {
   cookies: PrivacyPageCookies!
   "Public API response field: data."
   data: PrivacyPageData!
+  "Public API response field: extension."
+  extension: String!
   "Public API response field: retention."
   retention: PrivacyPageRetention!
   "Public API response field: summary."
@@ -473,9 +475,9 @@ type PrivacyPageCookies {
   "Public API response field: analytics."
   analytics: PrivacyPageCookiesAnalytics!
   "Public API response field: essential."
-  essential: Boolean!
+  essential: PrivacyPageCookiesEssential!
   "Public API response field: preferences."
-  preferences: Boolean!
+  preferences: PrivacyPageCookiesPreferences!
 }
 
 "Typed result of a documented public API read."
@@ -487,13 +489,39 @@ type PrivacyPageCookiesAnalytics {
 }
 
 "Typed result of a documented public API read."
+type PrivacyPageCookiesEssential {
+  "Public API response field: description."
+  description: String!
+  "Public API response field: enabled."
+  enabled: Boolean!
+}
+
+"Typed result of a documented public API read."
+type PrivacyPageCookiesPreferences {
+  "Public API response field: description."
+  description: String!
+  "Public API response field: enabled."
+  enabled: Boolean!
+}
+
+"Typed result of a documented public API read."
 type PrivacyPageData {
   "Public API response field: sharing."
-  sharing: Boolean!
+  sharing: [PrivacyPageDataSharingItem!]!
   "Public API response field: sold."
   sold: Boolean!
   "Public API response field: storedOnServer."
   storedOnServer: Boolean!
+}
+
+"Typed result of a documented public API read."
+type PrivacyPageDataSharingItem {
+  "Public API response field: condition."
+  condition: String!
+  "Public API response field: data."
+  data: String!
+  "Public API response field: when."
+  when: String!
 }
 
 "Typed result of a documented public API read."
@@ -519,7 +547,19 @@ type PrivacyPageSummary {
 "Typed result of a documented public API read."
 type PrivacyPageThirdParty {
   "Public API response field: services."
-  services: [String!]!
+  services: [PrivacyPageThirdPartyServicesItem!]!
+}
+
+"Typed result of a documented public API read."
+type PrivacyPageThirdPartyServicesItem {
+  "Public API response field: dataSent."
+  dataSent: String!
+  "Public API response field: name."
+  name: String!
+  "Public API response field: policyUrl."
+  policyUrl: String!
+  "Public API response field: purpose."
+  purpose: String!
 }
 
 "Typed result of a documented public API read."

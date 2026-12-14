@@ -310,6 +310,7 @@ func TestMCPCallToolRejectsProtectedOperations(t *testing.T) {
 }
 
 func TestMCPOriginValidation(t *testing.T) {
+	t.Setenv("DOMAIN", "api.example.com,www.example.com")
 	resolver := NewProxyResolver(nil)
 	resolver.SetStartupOrigin("http", "service.example", "80", "/")
 	fd := &frontendDeps{cfg: &config.Config{Server: config.Server{Port: "80"}, Web: config.Web{CORS: config.CORS{Policy: "https://trusted.example", HasPolicy: true, AllowedOrigins: []string{"https://trusted.example"}}}}, resolver: resolver}
@@ -319,6 +320,9 @@ func TestMCPOriginValidation(t *testing.T) {
 	}
 	if mcpOriginAllowed(fd, req, "http://evil.example") {
 		t.Fatal("request Host echo authorized an untrusted origin")
+	}
+	if !mcpOriginAllowed(fd, req, "http://shop.example.com") {
+		t.Fatal("own-origin wildcard inferred from DOMAIN was rejected")
 	}
 	if !mcpOriginAllowed(fd, req, "https://trusted.example") {
 		t.Fatal("explicit origin was rejected")
@@ -342,6 +346,7 @@ func TestMCPTokenExtractionRequiresBearerHeader(t *testing.T) {
 }
 
 func TestMCPHelpPageRendersLiveEndpointAndClientSetup(t *testing.T) {
+	t.Setenv("DOMAIN", "shortner.test")
 	cfg := config.Default("unused")
 	fd := &frontendDeps{cfg: cfg, resolver: NewProxyResolver(nil), version: "test"}
 	req := httptest.NewRequest("GET", "http://shortner.test/server/help/mcp", nil)
@@ -369,6 +374,7 @@ func TestMCPHelpPageSanitizesProjectMarkdown(t *testing.T) {
 }
 
 func TestMCPHelpAPIProvidesCurrentConfiguration(t *testing.T) {
+	t.Setenv("DOMAIN", "shortner.test")
 	cfg := config.Default("unused")
 	fd := &frontendDeps{cfg: cfg, resolver: NewProxyResolver(nil)}
 	req := httptest.NewRequest("GET", "http://shortner.test/api/v1/server/help/mcp", nil)

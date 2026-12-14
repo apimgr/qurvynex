@@ -491,10 +491,10 @@ func TestHealthHandlerText(t *testing.T) {
 
 func TestDegradedReasonsAppearInEveryHealthFormat(t *testing.T) {
 	h := testHealthDeps(t, openTestDB(t))
-	h.degradedReasons = []string{"server_token_invalid", "secrets_unreadable"}
+	h.degradedReasons = []string{"server_token_invalid", "secrets_unreadable", "config_conflict"}
 
 	response := h.buildHealthResponse(context.Background())
-	if response.Status != "degraded" || strings.Join(response.DegradedReasons, ",") != "server_token_invalid,secrets_unreadable" {
+	if response.Status != "degraded" || strings.Join(response.DegradedReasons, ",") != "server_token_invalid,secrets_unreadable,config_conflict" {
 		t.Fatalf("health status/reasons = %q/%v", response.Status, response.DegradedReasons)
 	}
 	encoded, err := json.Marshal(response)
@@ -505,7 +505,7 @@ func TestDegradedReasonsAppearInEveryHealthFormat(t *testing.T) {
 	if err := json.Unmarshal(encoded, &decoded); err != nil {
 		t.Fatal(err)
 	}
-	if got, ok := decoded["degraded_reasons"].([]any); !ok || len(got) != 2 {
+	if got, ok := decoded["degraded_reasons"].([]any); !ok || len(got) != 3 {
 		t.Fatalf("JSON degraded_reasons = %#v", decoded["degraded_reasons"])
 	}
 	for name, body := range map[string]string{
@@ -520,6 +520,9 @@ func TestDegradedReasonsAppearInEveryHealthFormat(t *testing.T) {
 		}
 		if !strings.Contains(body, "Secrets file is unreadable") && name == "HTML text" {
 			t.Errorf("%s missing secrets reason", name)
+		}
+		if !strings.Contains(body, "Legacy configuration aliases conflict") && name == "HTML text" {
+			t.Errorf("%s missing configuration conflict reason", name)
 		}
 	}
 }

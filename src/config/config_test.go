@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -534,6 +535,32 @@ func TestMigrateAreaFilesRenamesLegacyKeys(t *testing.T) {
 	}
 }
 
+func TestMigrateAreaFilesPreservesRemovedAuthLimitsInBackup(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "server.yml")
+	original := []byte("rate_limit:\n  auth:\n    login: 3\nlimits:\n  auth:\n    password_reset: 2\n")
+	if err := os.WriteFile(path, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := MigrateAreaFiles(path); err != nil {
+		t.Fatal(err)
+	}
+	backup, err := os.ReadFile(path + ".bak")
+	if err != nil {
+		t.Fatalf("read migration backup: %v", err)
+	}
+	if !bytes.Equal(backup, original) {
+		t.Fatalf("migration backup = %q, want original %q", backup, original)
+	}
+	migrated, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(migrated), "auth:") {
+		t.Fatalf("removed auth limits remain in canonical configuration: %s", migrated)
+	}
+}
+
 func TestMigrateCanonicalDatabaseKeysPreservesValidSettings(t *testing.T) {
 	document, err := parseConfigDocument([]byte("db:\n  type: sqlite\n  driver: libsql\n  primary:\n    url: https://legacy.example\n    pool: 7\n  url: https://canonical.example\n  sqlite: ignored.db\n  cache:\n    enabled: false\n    offline_mode: true\n    url: https://cache.example\n    ttl: 30s\n"))
 	if err != nil {
@@ -615,6 +642,9 @@ func TestLegacyDNSProviderConflictIsPreservedAndDegrades(t *testing.T) {
 	}
 	if !DNSMigrationDegraded() {
 		t.Fatal("DNS provider conflict did not degrade configuration health")
+	}
+	if got := strings.Join((&Config{}).HealthDegradedReasons(), ","); got != "config_conflict" {
+		t.Fatalf("health degraded reasons = %q, want config_conflict", got)
 	}
 }
 
@@ -840,6 +870,110 @@ func TestLoadFallsBackToLowerLayerForInvalidDropInValues(t *testing.T) {
 	}
 	if cfg.Server.Port != "9000" || !cfg.Server.TLS.Enabled {
 		t.Fatalf("configuration after invalid drop-in = port %q, TLS enabled %t; want lower-layer values", cfg.Server.Port, cfg.Server.TLS.Enabled)
+	}
+}
+
+func TestLoadOutputEmojiFallsBackForInvalidAndNullDropInValues(t *testing.T) {
+	for name, value := range map[string]string{"invalid": "maybe", "null": "null"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "server.yml")
+			if err := os.WriteFile(path, []byte("output:\n  emoji: true\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			dropDir := filepath.Join(dir, "server.d")
+			if err := os.Mkdir(dropDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dropDir, "10-output.yml"), []byte("output:\n  emoji: "+value+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := Load(path, filepath.Join(dir, "server.db"))
+			if err != nil {
+				t.Fatalf("Load() error = %v", err)
+			}
+			if cfg.Output.Emoji == nil || !*cfg.Output.Emoji {
+				t.Fatalf("output.emoji = %v, want lower-layer true", cfg.Output.Emoji)
+			}
+		})
+	}
+}
+
+func TestValidateConfigReloadFilesDistinguishesInvalidScalarsFromContainers(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "server.yml")
+	if err := os.WriteFile(path, []byte("server:\n  port: invalid\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if keys, err := ValidateConfigReloadFiles(path); err != nil || len(keys) != 0 {
+		t.Fatalf("invalid scalar reload validation = keys %v, error %v; want fallthrough", keys, err)
+	}
+	if err := os.WriteFile(path, []byte("web:\n  ui: []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	keys, err := ValidateConfigReloadFiles(path)
+	if err == nil || !slices.Contains(keys, "web.ui") {
+		t.Fatalf("wrong container reload validation = keys %v, error %v; want web.ui rejection", keys, err)
+	}
+	if err := os.WriteFile(path, []byte("server: [\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if keys, err := ValidateConfigReloadFiles(path); err == nil || len(keys) != 0 {
+		t.Fatalf("malformed reload validation = keys %v, error %v; want parse rejection", keys, err)
+	}
+}
+
+func TestCheckPrivateConfigPermissionsRepairsWatchedPaths(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "server.yml")
+	if err := os.WriteFile(path, []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dropDir := filepath.Join(dir, "server.d")
+	if err := os.Mkdir(dropDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dropIn := filepath.Join(dropDir, "10-extra.yml")
+	if err := os.WriteFile(dropIn, []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckPrivateConfigPermissions(path); err != nil {
+		t.Fatal(err)
+	}
+	for target, want := range map[string]os.FileMode{path: 0o600, dropDir: 0o700, dropIn: 0o600} {
+		info, err := os.Stat(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != want {
+			t.Errorf("mode for %s = %04o, want %04o", target, info.Mode().Perm(), want)
+		}
+	}
+}
+
+func TestValidateContactCaptchaFallsBackToSimple(t *testing.T) {
+	cfg := Default("")
+	cfg.Server.Pages.Contact.Captcha = "recaptcha"
+	warnings := Validate(cfg)
+	if cfg.Server.Pages.Contact.Captcha != "simple" {
+		t.Fatalf("contact CAPTCHA = %q, want simple", cfg.Server.Pages.Contact.Captcha)
+	}
+	if !anyContains(warnings, "captcha_site_key") {
+		t.Fatalf("warnings = %v, want missing site key warning", warnings)
+	}
+}
+
+func TestChangedConfigKeysReturnsCanonicalPathsOnly(t *testing.T) {
+	previous := Default("")
+	next := Default("")
+	next.Server.Port = "8099"
+	next.Server.TLS.Enabled = true
+	keys := ChangedConfigKeys(previous, next)
+	if !slices.Contains(keys, "server.port") || !slices.Contains(keys, "ssl.enabled") {
+		t.Fatalf("changed keys = %v, want server.port and ssl.enabled", keys)
+	}
+	if strings.Contains(strings.Join(keys, " "), "8099") {
+		t.Fatalf("changed keys contain a config value: %v", keys)
 	}
 }
 
@@ -1128,6 +1262,103 @@ func TestApplyConnectionEnvironmentPrecedenceAndSchemes(t *testing.T) {
 	}
 }
 
+func TestCacheTLSFilesEnableVerifiedTLS(t *testing.T) {
+	for name, set := range map[string]func(*CacheConfig){
+		"private CA":         func(cache *CacheConfig) { cache.TLSCA = "cache-ca.pem" },
+		"client certificate": func(cache *CacheConfig) { cache.TLSCert, cache.TLSKey = "cache-client.pem", "cache-client-key.pem" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := Default("")
+			cfg.Server.Cache.URL = "redis://cache.example.test:6379/0"
+			set(&cfg.Server.Cache)
+			ApplyConnectionEnvironment(cfg)
+			if !cfg.Server.Cache.TLS {
+				t.Fatal("cache TLS files did not enable TLS")
+			}
+			if cfg.Server.Cache.TLSCA != "" && cfg.Server.Cache.TLSSkipVerify {
+				t.Fatal("private CA did not enable certificate verification")
+			}
+		})
+	}
+}
+
+func TestDatabaseConnectionURLMapsMariaDBAndMySQLTLS(t *testing.T) {
+	tests := []struct {
+		name       string
+		database   Database
+		wantScheme string
+		wantTLS    string
+	}{
+		{
+			name: "MariaDB URL and prefer mode",
+			database: Database{URL: "mariadb://user:pass@db.example.test/app?ssl=optional"},
+			wantScheme: "mysql",
+			wantTLS:    "preferred",
+		},
+		{
+			name: "separate require mode",
+			database: Database{Driver: "mysql", Host: "db.example.test", SSLMode: "require"},
+			wantScheme: "mysql",
+			wantTLS:    "skip-verify",
+		},
+		{
+			name: "URL TLS mode overrides separate mode",
+			database: Database{URL: "mysql://user:pass@db.example.test/app?tls=preferred", SSLMode: "verify-full"},
+			wantScheme: "mysql",
+			wantTLS:    "preferred",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := test.database.ConnectionURL()
+			if !strings.HasPrefix(got, test.wantScheme+"://") || !strings.Contains(got, "tls="+test.wantTLS) {
+				t.Fatalf("ConnectionURL() = %q, want scheme %q and tls=%q", got, test.wantScheme, test.wantTLS)
+			}
+		})
+	}
+}
+
+func TestDatabaseConnectionURLSupportsUnixSocketHosts(t *testing.T) {
+	postgres := Database{
+		Driver: "postgres", Host: "unix:///run/postgresql", Name: "shortner",
+		Username: "dbuser", Password: "secret", SSLMode: "require",
+	}
+	if got, want := postgres.ConnectionURL(), "host='/run/postgresql' dbname='shortner' user='dbuser' password='secret' sslmode='require'"; got != want {
+		t.Errorf("PostgreSQL socket URL = %q, want %q", got, want)
+	}
+	mysql := Database{
+		Driver: "mysql", Host: "unix:///run/mysqld/mysqld.sock", Name: "shortner",
+		Username: "dbuser", Password: "secret", SSLMode: "prefer",
+	}
+	if got, want := mysql.ConnectionURL(), "dbuser:secret@unix(/run/mysqld/mysqld.sock)/shortner?tls=preferred"; got != want {
+		t.Errorf("MySQL socket URL = %q, want %q", got, want)
+	}
+}
+
+func TestApplyConnectionEnvironmentPreservesExplicitDatabaseConnection(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		driver string
+		value  string
+	}{
+		{name: "URL in secrets", driver: "libsql", value: "libsql://db.example.test"},
+		{name: "PostgreSQL native form", driver: "postgres", value: "host=db.example.test dbname=shortner"},
+		{name: "SQL Server native form", driver: "mssql", value: "Server=db.example.test;Database=shortner"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			cfg := Default("/tmp/server.db")
+			cfg.Server.Database.Driver = test.driver
+			cfg.Server.Database.Host = "localhost"
+			cfg.Server.Database.URL = test.value
+			cfg.firstRun = false
+			ApplyConnectionEnvironment(cfg)
+			if cfg.Server.Database.URL != test.value {
+				t.Fatalf("database URL = %q, want %q", cfg.Server.Database.URL, test.value)
+			}
+		})
+	}
+}
+
 func TestConnectionEnvironmentSeedsOnlyUnsetConnections(t *testing.T) {
 	t.Setenv("DATABASE_URL", "libsql://first.example.test?authToken=secret")
 	t.Setenv("CACHE_URL", "valkey://cache.example.test:6379/0")
@@ -1180,6 +1411,41 @@ func TestConnectionEnvironmentSeedsOnlyUnsetConnections(t *testing.T) {
 	warnings = ApplyConnectionEnvironment(cfg)
 	if cfg.Server.Database.URL != "libsql://saved.example.test" || len(warnings) != 2 || warnings[0] != "DATABASE_URL differs from the saved database connection and was ignored" || warnings[1] != "CACHE_URL differs from the saved cache connection and was ignored" {
 		t.Fatalf("saved database URL precedence = %q, warnings %q", cfg.Server.Database.URL, warnings)
+	}
+}
+
+func TestSeparateRemoteDatabaseEnvironmentSeedsFieldsAndSecrets(t *testing.T) {
+	t.Setenv("DB_TYPE", "postgresql")
+	t.Setenv("DB_HOST", "db.example.test")
+	t.Setenv("DB_PORT", "5433")
+	t.Setenv("DB_NAME", "shortner_data")
+	t.Setenv("DB_USER", "shortner_user")
+	t.Setenv("DB_PASSWORD", "secret-pass")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "server.yml")
+	cfg, err := Load(path, filepath.Join(dir, "db", "server.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Server.Database.Driver != "postgres" || cfg.Server.Database.ConnectionURL() != "postgres://shortner_user:secret-pass@db.example.test:5433/shortner_data" {
+		t.Fatalf("remote database seed = %+v, URL %q", cfg.Server.Database, cfg.Server.Database.ConnectionURL())
+	}
+	if err := Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	configData, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(configData), "secret-pass") {
+		t.Fatal("database password was written to server.yml")
+	}
+	secretData, err := os.ReadFile(filepath.Join(dir, "secrets.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(secretData), "secret-pass") {
+		t.Fatal("database password was not written to secrets.yml")
 	}
 }
 
@@ -1897,7 +2163,7 @@ func TestDefaultPrivacyDisclosureMatchesSpec(t *testing.T) {
 	if !privacy.Consent.ShowUntilAcknowledged || !privacy.Consent.ShowPreferences || privacy.Consent.PolicyVersion != "1" {
 		t.Fatal("privacy consent defaults do not match the specification")
 	}
-	if !privacy.Cookies.Essential.Enabled || !privacy.Cookies.Analytics.Enabled || privacy.Retention.Period.Resolve("en") != "" {
+	if !privacy.Cookies.PreferencesEnabled || !privacy.Cookies.AnalyticsEnabled || privacy.Retention.Period.Resolve("en") != "" {
 		t.Fatal("privacy category or retention defaults do not match the specification")
 	}
 	if !privacy.Data.StoredOnServer {
@@ -1915,13 +2181,22 @@ func TestValidatePrivacyDefaultsInvalidValues(t *testing.T) {
 	cfg := Default("")
 	cfg.Server.Privacy.Consent.PolicyURL = "//evil.example/policy"
 	cfg.Server.Privacy.Consent.ShowUntilAcknowledged = false
-	cfg.Server.Privacy.Cookies.Essential.Enabled = false
+	cfg.Server.Privacy.Consent.ButtonsAccept = strings.Repeat("a", 41)
 	cfg.Server.Privacy.Retention.Period = PrivacyPeriod{LocalizedPageBody: LocalizedPageBody{Plain: strings.Repeat("x", 2001), Has: true}}
 	warnings := validatePrivacy(cfg)
 	if len(warnings) != 4 {
 		t.Fatalf("validatePrivacy() warnings = %v, want 4 invalid-setting warnings", warnings)
 	}
-	if cfg.Server.Privacy.Consent.PolicyURL != "/server/privacy" || !cfg.Server.Privacy.Consent.ShowUntilAcknowledged || !cfg.Server.Privacy.Cookies.Essential.Enabled || cfg.Server.Privacy.Retention.Period.Resolve("en") != "" {
+	warningText := strings.Join(warnings, "\n")
+	for _, key := range []string{"privacy.consent.policy_url", "privacy.consent.show_until_acknowledged", "privacy.consent.buttons_accept", "privacy.retention.period"} {
+		if !strings.Contains(warningText, key) {
+			t.Errorf("privacy validation warnings missing canonical key %q: %s", key, warningText)
+		}
+	}
+	if strings.Contains(warningText, "server.privacy.") {
+		t.Errorf("privacy validation warnings used runtime paths instead of config keys: %s", warningText)
+	}
+	if cfg.Server.Privacy.Consent.PolicyURL != "/server/privacy" || !cfg.Server.Privacy.Consent.ShowUntilAcknowledged || cfg.Server.Privacy.Consent.ButtonsAccept != "I Agree" || cfg.Server.Privacy.Retention.Period.Resolve("en") != "" {
 		t.Fatalf("privacy values after validation = %+v", cfg.Server.Privacy)
 	}
 }
@@ -1944,11 +2219,22 @@ func TestValidateURLDetectionDefaultsAndInvalidValues(t *testing.T) {
 	}
 }
 
-func TestSaveRejectsInvalidPrivacySettings(t *testing.T) {
+func TestSavePersistsOptionalCookieCategorySettings(t *testing.T) {
 	cfg := Default("")
-	cfg.Server.Privacy.Cookies.Essential.Enabled = false
-	if err := Save(filepath.Join(t.TempDir(), "server.yml"), cfg); err == nil || !strings.Contains(err.Error(), "server.privacy.cookies.essential.enabled") {
-		t.Fatalf("Save() error = %v, want essential-cookie validation error", err)
+	cfg.Server.Privacy.Cookies.PreferencesEnabled = false
+	cfg.Server.Privacy.Cookies.AnalyticsEnabled = false
+	path := filepath.Join(t.TempDir(), "server.yml")
+	if err := Save(path, cfg); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"preferences_enabled: false", "analytics_enabled: false"} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("saved config missing %q", want)
+		}
 	}
 }
 
@@ -1959,8 +2245,8 @@ func TestLoadPrivacyBooleanSettings(t *testing.T) {
 		value string
 		want  bool
 	}{
-		{name: "invalid analytics boolean uses default", key: "cookies.analytics.enabled", value: `"false"`, want: true},
-		{name: "essential cookie cannot be disabled", key: "cookies.essential.enabled", value: "false", want: true},
+		{name: "invalid analytics boolean uses default", key: "cookies.analytics_enabled", value: `"false"`, want: true},
+		{name: "preferences category can be disabled", key: "cookies.preferences_enabled", value: "false", want: false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -1986,9 +2272,9 @@ func TestLoadPrivacyBooleanSettings(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Load() error = %v", err)
 			}
-			got := cfg.Server.Privacy.Cookies.Analytics.Enabled
-			if test.key == "cookies.essential.enabled" {
-				got = cfg.Server.Privacy.Cookies.Essential.Enabled
+			got := cfg.Server.Privacy.Cookies.AnalyticsEnabled
+			if test.key == "cookies.preferences_enabled" {
+				got = cfg.Server.Privacy.Cookies.PreferencesEnabled
 			}
 			if got != test.want {
 				t.Errorf("setting = %v, want %v", got, test.want)

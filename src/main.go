@@ -660,7 +660,7 @@ func run(args []string) int {
 	}
 	if err := config.EnforcePrivatePaths(p.Config, p.Data); err != nil {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
-		return 1
+		return 78
 	}
 	if err := config.MigrateBrandingAssets(p.Config, p.Data); err != nil {
 		fmt.Fprintln(os.Stderr, cliWarning(binaryName, "branding asset migration could not finish: "+err.Error()))
@@ -796,8 +796,8 @@ func run(args []string) int {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 		return 1
 	}
-	databaseURL := cfg.Server.Database.URL
-	if !strings.EqualFold(cfg.Server.Database.Driver, "libsql") {
+	databaseURL := cfg.Server.Database.ConnectionURL()
+	if strings.EqualFold(cfg.Server.Database.Driver, "sqlite") {
 		resolved, resolveErr := db.ResolveSQLiteLocation(databaseURL, p.DB)
 		if resolveErr != nil {
 			fmt.Fprintln(os.Stderr, resolveErr.Error())
@@ -856,10 +856,6 @@ func run(args []string) int {
 	}
 	if !config.DatabaseConnectionURLValid(cfg) {
 		fmt.Fprintln(os.Stderr, cliTF("cli.startup.database_connection_failed", map[string]string{"binary_name": binaryName}))
-		return 1
-	}
-	if err := config.ValidateContactCaptcha(cfg); err != nil {
-		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 		return 1
 	}
 	if earlyPortWarning != "" {
@@ -986,7 +982,7 @@ func run(args []string) int {
 	}
 	recoveryInterval, _ := config.ParseDuration(cfg.Server.Maintenance.SelfHealing.RetryInterval, 30*time.Second)
 	maxRecoveryAttempts := cfg.Server.Maintenance.SelfHealing.MaxAttempts
-	if strings.EqualFold(cfg.Server.Database.Driver, "libsql") {
+	if cfg.Server.Database.IsRemote() {
 		cacheCfg := cfg.Server.Database.Cache
 		if cacheCfg.Path == "" {
 			cacheCfg.Path = filepath.Join(p.Data, "db", "cache.db")
@@ -1001,9 +997,6 @@ func run(args []string) int {
 			interval, _ := config.ParseDuration(cacheCfg.SyncInterval, 30*time.Second)
 			maxAge, _ := config.ParseDuration(cacheCfg.MaxAge, time.Hour)
 			sqlDB, err = db.OpenWithCacheRecoveryKey(databaseURL, db.DefaultPool(), appMetrics, cacheCfg.Path, interval, maxAge, recoveryInterval, maxRecoveryAttempts, tokenKey, cfg.Server.Database.Token)
-		}
-		if err != nil {
-			sqlDB, err = db.Open(databaseURL, db.DefaultPool(), appMetrics, cfg.Server.Database.Token)
 		}
 	} else {
 		sqlDB, err = db.Open(databaseURL, db.DefaultPool(), appMetrics, cfg.Server.Database.Token)

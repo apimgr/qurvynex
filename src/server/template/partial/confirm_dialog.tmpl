@@ -5,9 +5,7 @@
 <input type="hidden" name="choice" value="save">
 <section class="section-card" aria-labelledby="consent-preferences-title">
 <h2 class="section-card-title" id="consent-preferences-title">{{t .Base.Lang "cookie_consent.preferences_title"}}</h2>
-<div class="form-group"><label><input type="checkbox" checked disabled> {{t .Base.Lang "cookie_consent.essential"}} &mdash; {{.Base.CookieEssentialDescription}}</label></div>
-{{if .Base.CookiePreferencesEnabled}}<div class="form-group"><label><input type="checkbox" name="consent_preferences" value="on"{{if .Base.ConsentPreferences}} checked{{end}}> {{t .Base.Lang "cookie_consent.preferences"}} &mdash; {{.Base.CookiePreferencesDescription}}</label></div>{{end}}
-{{if .Base.CookieAnalyticsEnabled}}<div class="form-group"><label><input type="checkbox" name="consent_analytics" value="on"{{if .Base.ConsentAnalytics}} checked{{end}}> {{t .Base.Lang "cookie_consent.analytics"}} &mdash; {{.Base.CookieAnalyticsDescription}}</label></div>{{end}}
+{{template "public/cookie-preference-fields" .}}
 <div class="modal-actions"><button type="button" class="btn btn-secondary" data-js-action="close-dialog">{{t .Base.Lang "common.cancel"}}</button><button type="submit" class="btn btn-primary">{{t .Base.Lang "cookie_consent.save_preferences"}}</button></div>
 </section>
 </form>

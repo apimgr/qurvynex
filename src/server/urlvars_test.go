@@ -81,6 +81,7 @@ func TestResolveClientIPPriorityHeaders(t *testing.T) {
 }
 
 func TestGetURLVarsUntrustedPeerUsesRequestDefaults(t *testing.T) {
+	t.Setenv("DOMAIN", "example.com")
 	r := NewProxyResolver(nil)
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.RemoteAddr = "8.8.8.8:1234"
@@ -100,6 +101,7 @@ func TestGetURLVarsUntrustedPeerUsesRequestDefaults(t *testing.T) {
 }
 
 func TestGetURLVarsTrustedPeerHonorsForwardedHeaders(t *testing.T) {
+	t.Setenv("DOMAIN", "public.example.com")
 	r := NewProxyResolver(nil)
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.RemoteAddr = "127.0.0.1:1234"
@@ -120,7 +122,23 @@ func TestGetURLVarsTrustedPeerHonorsForwardedHeaders(t *testing.T) {
 	}
 }
 
+func TestGetURLVarsAllowsOnlyOwnIdentityWhenDomainIsUnset(t *testing.T) {
+	t.Setenv("DOMAIN", "")
+	r := NewProxyResolver(nil)
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	request.RemoteAddr = "8.8.8.8:1234"
+	request.Host = "localhost"
+	if _, host, _ := r.GetURLVars(request); host != "localhost" {
+		t.Fatalf("own loopback hostname resolved as %q, want localhost", host)
+	}
+	request.Host = "attacker.example.net"
+	if _, host, _ := r.GetURLVars(request); host != "" {
+		t.Fatalf("untrusted request Host resolved as %q, want no request host", host)
+	}
+}
+
 func TestBuildURLStripsDefaultPort(t *testing.T) {
+	t.Setenv("DOMAIN", "example.com")
 	r := NewProxyResolver(nil)
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.RemoteAddr = "127.0.0.1:1234"
@@ -136,6 +154,7 @@ func TestBuildURLStripsDefaultPort(t *testing.T) {
 }
 
 func TestBuildURLKeepsNonDefaultPort(t *testing.T) {
+	t.Setenv("DOMAIN", "example.com")
 	r := NewProxyResolver(nil)
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.RemoteAddr = "127.0.0.1:1234"
@@ -270,13 +289,13 @@ func TestGetURLVarsRejectsHostOutsideConfiguredDomain(t *testing.T) {
 	}
 }
 
-func TestValidResolvedHostRejectsLoopbackAndMalformedValues(t *testing.T) {
-	for _, host := range []string{"localhost", "127.0.0.1", "bad host", "example.com/path", "-bad.example"} {
+func TestValidResolvedHostSeparatesSyntaxFromTrust(t *testing.T) {
+	for _, host := range []string{"bad host", "example.com/path", "-bad.example"} {
 		if validResolvedHost(host) {
 			t.Errorf("validResolvedHost(%q) = true, want false", host)
 		}
 	}
-	for _, host := range []string{"example.com", "192.0.2.4", "2001:db8::4"} {
+	for _, host := range []string{"localhost", "127.0.0.1", "example.com", "192.0.2.4", "2001:db8::4"} {
 		if !validResolvedHost(host) {
 			t.Errorf("validResolvedHost(%q) = false, want true", host)
 		}

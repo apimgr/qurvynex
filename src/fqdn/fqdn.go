@@ -24,6 +24,8 @@ var publicIPv6 atomic.Value
 var domainLogMu sync.Mutex
 var loggedDomainEntries = make(map[string]struct{})
 
+type trustedPeerContextKey struct{}
+
 var publicIPLookupURLs = []string{
 	"http://ifcfg.us",
 	"http://ifconfig.co/ip",
@@ -141,21 +143,146 @@ func GetFQDN(projectName string, devMode bool) string {
 	return GlobalIPv4()
 }
 
-// GetHostFromRequest resolves a request host before falling back to static
-// host sources. Callers must only use proxy headers from trusted proxies.
+// WithTrustedPeer marks a request whose original TCP peer passed trusted-proxy
+// validation. Forwarding headers are ignored unless this marker is present.
+func WithTrustedPeer(r *http.Request) *http.Request {
+	if r == nil {
+		return nil
+	}
+	return r.WithContext(context.WithValue(r.Context(), trustedPeerContextKey{}, true))
+}
+
+// GetHostFromRequest resolves trusted forwarding headers, then an allowed
+// request Host, before falling back to static host sources.
 func GetHostFromRequest(r *http.Request, projectName string, devMode bool) string {
 	if r != nil {
-		for _, header := range []string{"X-Forwarded-Host", "X-Real-Host", "X-Original-Host"} {
-			value := strings.TrimSpace(strings.Split(r.Header.Get(header), ",")[0])
-			if host, _, err := net.SplitHostPort(value); err == nil {
-				value = host
+		if trusted, _ := r.Context().Value(trustedPeerContextKey{}).(bool); trusted {
+			for _, header := range []string{"X-Forwarded-Host", "X-Real-Host", "X-Original-Host"} {
+				if value := requestHostValue(r.Header.Get(header)); allowedRequestHost(value, devMode, projectName) {
+					return value
+				}
 			}
-			if IsValidHost(value, devMode, projectName) {
-				return value
-			}
+		}
+		if host := requestHostValue(r.Host); allowedRequestHost(host, devMode, projectName) {
+			return host
 		}
 	}
 	return GetFQDN(projectName, devMode)
+}
+
+func requestHostValue(value string) string {
+	value = strings.TrimSpace(strings.Split(value, ",")[0])
+	if host, _, err := net.SplitHostPort(value); err == nil {
+		value = host
+	}
+	return strings.TrimSuffix(strings.ToLower(value), ".")
+}
+
+func allowedRequestHost(host string, devMode bool, projectName string) bool {
+	if !validRequestHostname(host, devMode, projectName) {
+		return false
+	}
+	domains := GetAllDomains()
+	for _, allowed := range domains {
+		if strings.EqualFold(host, allowed) {
+			return true
+		}
+	}
+	if len(domains) >= 2 {
+		base := effectiveBase(domains[0])
+		if base != "" {
+			allSameBase := true
+			for _, allowed := range domains[1:] {
+				if effectiveBase(allowed) != base {
+					allSameBase = false
+					break
+				}
+			}
+			if allSameBase && !strings.EqualFold(host, base) && effectiveBase(host) == base {
+				return true
+			}
+		}
+	}
+	return IsOwnIdentityHost(host)
+}
+
+func validRequestHostname(host string, devMode bool, projectName string) bool {
+	if ip := net.ParseIP(strings.Trim(host, "[]")); ip != nil {
+		return true
+	}
+	if IsValidHost(host, devMode, projectName) {
+		return true
+	}
+	if host == "" || len(host) > 253 || strings.ContainsAny(host, "/\\@?#\x00\r\n\t ") || strings.HasSuffix(host, ".") {
+		return false
+	}
+	for _, label := range strings.Split(host, ".") {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, r := range label {
+			isASCIIAlphaNumeric := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'
+			if !isASCIIAlphaNumeric && r != '-' {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// IsOwnIdentityHost reports whether host names this node itself without relying
+// on request-controlled data.
+func IsOwnIdentityHost(host string) bool {
+	host = strings.TrimSuffix(strings.ToLower(strings.Trim(strings.TrimSpace(host), "[]")), ".")
+	if host == "localhost" {
+		return true
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		if ip.IsLoopback() {
+			return true
+		}
+		interfaces, err := net.Interfaces()
+		if err != nil {
+			return false
+		}
+		for _, networkInterface := range interfaces {
+			addresses, err := networkInterface.Addrs()
+			if err != nil {
+				continue
+			}
+			for _, address := range addresses {
+				var interfaceIP net.IP
+				switch typed := address.(type) {
+				case *net.IPNet:
+					interfaceIP = typed.IP
+				case *net.IPAddr:
+					interfaceIP = typed.IP
+				default:
+					interfaceIP, _, _ = net.ParseCIDR(address.String())
+				}
+				if interfaceIP == nil {
+					interfaceIP = net.ParseIP(address.String())
+				}
+				if interfaceIP != nil && interfaceIP.Equal(ip) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	hostname, err := os.Hostname()
+	if err != nil {
+		return false
+	}
+	return strings.EqualFold(host, strings.TrimSuffix(strings.TrimSpace(hostname), "."))
+}
+
+func effectiveBase(host string) string {
+	base, err := publicsuffix.EffectiveTLDPlusOne(host)
+	if err != nil {
+		return ""
+	}
+	return base
 }
 
 // IsValidHost accepts DNS names with a public suffix. In development mode it

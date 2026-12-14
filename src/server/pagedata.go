@@ -226,7 +226,7 @@ func (fd *frontendDeps) newPageData(r *http.Request, csrfToken, title, descripti
 		resolver = NewProxyResolver(nil)
 	}
 	overlay := resolver.IsOverlay(r)
-	consent := readConsent(r).Analytics && cfg.Server.Privacy.Cookies.Analytics.Enabled && !EssentialCookiesOnly(r)
+	consent := readConsent(r).Analytics && cfg.Server.Privacy.Cookies.AnalyticsEnabled && !EssentialCookiesOnly(r)
 	consentState := readConsent(r)
 	consentVariant := "none"
 	if hasConsentCookie(r) {
@@ -359,13 +359,13 @@ func (fd *frontendDeps) newPageData(r *http.Request, csrfToken, title, descripti
 		ConsentPolicyText:            defaultString(cfg.Server.Privacy.Consent.PolicyText, i18n.Translate(lang, "privacy.consent.policy_label")),
 		ConsentPreferencesText:       defaultString(cfg.Server.Privacy.Consent.PreferencesText, i18n.Translate(lang, "privacy.consent.preferences")),
 		ConsentShowPreferences:       cfg.Server.Privacy.Consent.ShowPreferences,
-		CookiePreferencesEnabled:     cfg.Server.Privacy.Cookies.Preferences.Enabled,
-		CookieAnalyticsEnabled:       cfg.Server.Privacy.Cookies.Analytics.Enabled,
-		ConsentDeclineLabel:          defaultString(cfg.Server.Privacy.Consent.Buttons.Decline, i18n.Translate(lang, "privacy.consent.decline")),
-		ConsentAcceptLabel:           defaultString(cfg.Server.Privacy.Consent.Buttons.Accept, i18n.Translate(lang, "privacy.consent.accept")),
-		CookieEssentialDescription:   defaultString(cfg.Server.Privacy.Cookies.Essential.Description, i18n.Translate(lang, "cookie_consent.essential_description")),
-		CookiePreferencesDescription: defaultString(cfg.Server.Privacy.Cookies.Preferences.Description, i18n.Translate(lang, "cookie_consent.preference_description")),
-		CookieAnalyticsDescription:   defaultString(cfg.Server.Privacy.GetAnalyticsDescription(), i18n.Translate(lang, "cookie_consent.analytics_description")),
+		CookiePreferencesEnabled:     cfg.Server.Privacy.Cookies.PreferencesEnabled,
+		CookieAnalyticsEnabled:       cfg.Server.Privacy.Cookies.AnalyticsEnabled,
+		ConsentDeclineLabel:          defaultString(cfg.Server.Privacy.Consent.ButtonsDecline, i18n.Translate(lang, "privacy.consent.decline")),
+		ConsentAcceptLabel:           defaultString(cfg.Server.Privacy.Consent.ButtonsAccept, i18n.Translate(lang, "privacy.consent.accept")),
+		CookieEssentialDescription:   i18n.Translate(lang, "privacy.cookies.essential"),
+		CookiePreferencesDescription: i18n.Translate(lang, "privacy.cookies.preferences"),
+		CookieAnalyticsDescription:   cfg.Server.Privacy.GetAnalyticsDescription(lang),
 		CCPAEnabled:                  cfg.Server.Privacy.Data.Sold,
 		Announcements:                announcements,
 	}

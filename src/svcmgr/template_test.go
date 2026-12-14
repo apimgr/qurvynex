@@ -100,6 +100,7 @@ func TestOpenRCScript(t *testing.T) {
 		`command="/usr/local/bin/shortner"`,
 		"No command_user: the binary starts as root and drops privileges after setup.",
 		`pidfile="/var/run/apimgr-shortner.pid"`,
+		`retry="SIGTERM/60/SIGKILL/5"`,
 		"command_background=true",
 		`output_log="/var/log/apimgr/shortner/server.log"`,
 		`error_log="/var/log/apimgr/shortner/error.log"`,

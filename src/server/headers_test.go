@@ -110,6 +110,7 @@ func TestRequestIsTLS(t *testing.T) {
 // (rather than through the middleware) to check specific header values,
 // including the HSTS overlay-host exemption and the report headers.
 func TestSecurityHeadersApplySetsExpectedMatrix(t *testing.T) {
+	t.Setenv("DOMAIN", "example.com")
 	cfg := config.Default(":memory:")
 	resolver := NewProxyResolver(nil)
 	hd := newHeaderDeps(cfg, resolver)

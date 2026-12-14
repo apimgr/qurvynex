@@ -19,7 +19,7 @@
 <div class="form-group"><label class="form-group-label" for="preferences-lang">{{t .Base.Lang "common.select_language"}}</label>
 <select class="input" id="preferences-lang" name="lang"><option value="auto" lang="{{.Base.Lang}}"{{if .State.LangAutomatic}} selected{{end}}>{{tf .Base.Lang "common.language_automatic" "language" .State.LangName}}</option>{{range .Base.AvailableLanguages}}<option value="{{.Code}}" lang="{{.Code}}"{{if and (not $.State.LangAutomatic) (eq .Code $.State.Lang)}} selected{{end}}>{{.NativeName}}</option>{{end}}</select></div></section>
 <section class="section-card" aria-labelledby="preferences-privacy"><h2 class="section-card-title" id="preferences-privacy">{{t .Base.Lang "privacy.cookie_policy"}}</h2>
-<p><strong>{{t .Base.Lang "cookie_consent.essential"}}</strong> — {{t .Base.Lang "cookie_consent.essential_description"}}</p>
+<p><strong>{{t .Base.Lang "cookie_consent.essential"}}</strong> — {{t .Base.Lang "privacy.cookies.essential"}}</p>
 {{if .Base.CookiePreferencesEnabled}}<input type="hidden" name="consent_preferences" value="off"><label><input type="checkbox" name="consent_preferences" value="on"{{if .Preferences}} checked{{end}}> {{t .Base.Lang "privacy.preference_cookies"}}</label>{{end}}
 {{if .Base.CookieAnalyticsEnabled}}<input type="hidden" name="consent_analytics" value="off"><label><input type="checkbox" name="consent_analytics" value="on"{{if .Analytics}} checked{{end}}> {{t .Base.Lang "privacy.analytics_cookies"}}</label>{{end}}
 {{if .ShowCCPA}}<input type="hidden" name="ccpa_opt_out" value="off"><label><input type="checkbox" name="ccpa_opt_out" value="on"{{if .CCPA}} checked{{end}}> {{t .Base.Lang "ccpa.do_not_sell"}}</label>{{end}}

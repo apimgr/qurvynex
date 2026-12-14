@@ -73,9 +73,14 @@ func (fd *frontendDeps) securityReportStatusHandler(w http.ResponseWriter, r *ht
 		sendError(w, r, apperr.New(apperr.CodeGone))
 		return
 	}
-	// Atomically consume the daily view before rendering so parallel requests
-	// cannot reuse the same one-shot token window.
-	allowed, err := db.TryTouchSecurityReportView(r.Context(), fd.ld.sqlDB, trackingID, now, reportViewInterval)
+	var allowed bool
+	if requestWasHEAD(r) {
+		allowed, err = db.CanTouchSecurityReportView(r.Context(), fd.ld.sqlDB, trackingID, now, reportViewInterval)
+	} else {
+		// Atomically consume the daily view before rendering so parallel requests
+		// cannot reuse the same one-shot token window.
+		allowed, err = db.TryTouchSecurityReportView(r.Context(), fd.ld.sqlDB, trackingID, now, reportViewInterval)
+	}
 	if err != nil {
 		sendError(w, r, apperr.Wrap(apperr.CodeServerError, err))
 		return

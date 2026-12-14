@@ -244,8 +244,10 @@ defaults to 50,000 connections and 24 hours. Use
 `SHORTNER_PERF_CONNECTIONS`, `SHORTNER_PERF_IDLE_TIMEOUT`,
 `SHORTNER_PERF_MEMORY`, `SHORTNER_PERF_CPUS`,
 `SHORTNER_PERF_GENERATOR_MEMORY`, and `SHORTNER_PERF_GENERATOR_CPUS` to size
-the explicit run; reduced soak loads are diagnostic and do not satisfy
-capacity acceptance.
+the explicit run. `SHORTNER_PERF_GOGC` sets the server container's Go GC
+target for a diagnostic run and defaults to Go's standard value of `100`; the
+selected value is included in the report. Reduced soak loads are diagnostic
+and do not satisfy capacity acceptance.
 
 ## Linting
 

@@ -18,6 +18,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/apimgr/shortner/src/common/i18n"
 	"github.com/apimgr/shortner/src/paths"
 	"github.com/apimgr/shortner/src/security"
 )
@@ -40,6 +41,7 @@ type Config struct {
 	firstRun              bool
 	secretsUnreadable     bool
 	serverTokenInvalid    bool
+	outputEmojiInvalid    bool
 	warningLocations      map[string]SettingLocation
 	saveSnapshot          []byte
 	saveLocations         map[string]SettingLocation
@@ -106,7 +108,7 @@ type Server struct {
 	Listen    string `yaml:"address"`
 	Port      string `yaml:"port"`
 	Daemonize bool   `yaml:"daemonize"`
-	PIDFile   bool   `yaml:"pidfile"`
+	PIDFile   bool   `yaml:"pid"`
 	BaseURL   string `yaml:"baseurl"`
 	// APIVersion is the version segment of /api/{api_version}/ routes. The
 	// router itself accepts any segment (AI.md PART 14 route naming); this
@@ -784,19 +786,13 @@ type Tracking struct {
 	URL  string `yaml:"url"`
 }
 
-// GetAnalyticsDescription returns the configured description and the current
-// sold-status suffix shown on the privacy page.
-func (p Privacy) GetAnalyticsDescription() string {
-	description := p.Cookies.Analytics.Description
-	suffix := p.Cookies.Analytics.DescriptionSuffixNotSold
+// GetAnalyticsDescription returns the translated analytics description and
+// the suffix matching the current sold-status setting.
+func (p Privacy) GetAnalyticsDescription(lang string) string {
+	description := i18n.Translate(lang, "privacy.cookies.analytics")
+	suffix := i18n.Translate(lang, "privacy.cookies.analytics_suffix_not_sold")
 	if p.Data.Sold {
-		suffix = p.Cookies.Analytics.DescriptionSuffixSold
-	}
-	if description == "" {
-		return suffix
-	}
-	if suffix == "" {
-		return description
+		suffix = i18n.Translate(lang, "privacy.cookies.analytics_suffix_sold")
 	}
 	return description + " " + suffix
 }
@@ -818,47 +814,31 @@ type PrivacyDataShare struct {
 // PrivacyConsent holds `server.privacy.consent`, the cookie-consent banner
 // text, per AI.md PART 16 "Cookie Consent Banner" -> "Implementation".
 type PrivacyConsent struct {
-	Message               string                `yaml:"message"`
-	MessageIfSold         string                `yaml:"message_if_sold"`
-	ShowUntilAcknowledged bool                  `yaml:"show_until_acknowledged"`
-	PolicyText            string                `yaml:"policy_text"`
-	PolicyURL             string                `yaml:"policy_url"`
-	PolicyVersion         string                `yaml:"policy_version"`
-	Buttons               PrivacyConsentButtons `yaml:"buttons"`
-	ShowPreferences       bool                  `yaml:"show_preferences"`
-	PreferencesText       string                `yaml:"preferences_text"`
-}
-
-// PrivacyConsentButtons holds the consent banner's button labels.
-type PrivacyConsentButtons struct {
-	Decline string `yaml:"decline"`
-	Accept  string `yaml:"accept"`
+	Message               string `yaml:"message"`
+	MessageIfSold         string `yaml:"message_if_sold"`
+	ShowUntilAcknowledged bool   `yaml:"show_until_acknowledged"`
+	PolicyText            string `yaml:"policy_text"`
+	PolicyURL             string `yaml:"policy_url"`
+	PolicyVersion         string `yaml:"policy_version"`
+	ButtonsDecline        string `yaml:"buttons_decline"`
+	ButtonsAccept         string `yaml:"buttons_accept"`
+	ShowPreferences       bool   `yaml:"show_preferences"`
+	PreferencesText       string `yaml:"preferences_text"`
 }
 
 // GetConsentMessage returns MessageIfSold when Data.Sold is true, else
 // Message, per AI.md PART 16 "Dynamic Message Selection".
 func (p Privacy) GetConsentMessage() string {
-	if p.Data.Sold && p.Consent.MessageIfSold != "" {
+	if p.Data.Sold {
 		return p.Consent.MessageIfSold
 	}
 	return p.Consent.Message
 }
 
-// PrivacyCookies holds `server.privacy.cookies`.
+// PrivacyCookies controls which optional cookie categories are offered.
 type PrivacyCookies struct {
-	Essential   PrivacyCookieCategory `yaml:"essential"`
-	Preferences PrivacyCookieCategory `yaml:"preferences"`
-	Analytics   PrivacyCookieCategory `yaml:"analytics"`
-}
-
-// PrivacyCookieCategory describes one cookie category shown in the
-// consent-preferences dialog and the privacy policy's Cookie Policy
-// section.
-type PrivacyCookieCategory struct {
-	Enabled                  bool   `yaml:"enabled"`
-	Description              string `yaml:"description"`
-	DescriptionSuffixNotSold string `yaml:"description_suffix_not_sold"`
-	DescriptionSuffixSold    string `yaml:"description_suffix_sold"`
+	PreferencesEnabled bool `yaml:"preferences_enabled"`
+	AnalyticsEnabled   bool `yaml:"analytics_enabled"`
 }
 
 // PrivacyRetention holds `server.privacy.retention`.
@@ -1001,14 +981,22 @@ type LetsEncryptTLS struct {
 
 // Database holds the `server.database` block.
 type Database struct {
-	// Driver is "sqlite" (default, pure Go modernc.org/sqlite) or "libsql".
-	Driver string        `yaml:"driver"`
-	URL    string        `yaml:"url"`
-	Token  string        `yaml:"token"`
-	Cache  DatabaseCache `yaml:"cache"`
+	Driver   string        `yaml:"driver"`
+	URL      string        `yaml:"url"`
+	Token    string        `yaml:"token"`
+	Host     string        `yaml:"host"`
+	Port     string        `yaml:"port"`
+	Name     string        `yaml:"name"`
+	Username string        `yaml:"username"`
+	Password string        `yaml:"password"`
+	SSLMode  string        `yaml:"sslmode"`
+	SSLCA    string        `yaml:"ssl_ca"`
+	SSLCert  string        `yaml:"ssl_cert"`
+	SSLKey   string        `yaml:"ssl_key"`
+	Cache    DatabaseCache `yaml:"cache"`
 }
 
-// DatabaseCache configures the always-on local mirror for remote libSQL.
+// DatabaseCache configures the always-on local mirror for remote databases.
 type DatabaseCache struct {
 	Path         string `yaml:"path"`
 	SyncInterval string `yaml:"sync_interval"`
@@ -1224,9 +1212,12 @@ func Default(dbPath string) *Config {
 				LogChanges: true, LiveReload: true,
 			},
 			Database: Database{
-				Driver: "sqlite",
-				URL:    dbPath,
-				Cache:  DatabaseCache{SyncInterval: "30s", MaxAge: "1h"},
+				Driver:   "sqlite",
+				URL:      dbPath,
+				Host:     "localhost",
+				Name:     "shortner",
+				Username: "shortner",
+				Cache:    DatabaseCache{SyncInterval: "30s", MaxAge: "1h"},
 			},
 			Maintenance: Maintenance{
 				SelfHealing: SelfHealingConfig{RetryInterval: "30s", MaxAttempts: 0},
@@ -1385,28 +1376,14 @@ func Default(dbPath string) *Config {
 					PolicyURL:             "/server/privacy",
 					PolicyText:            "Privacy Policy",
 					PolicyVersion:         "1",
-					Buttons: PrivacyConsentButtons{
-						Decline: "Decline",
-						Accept:  "Accept",
-					},
-					ShowPreferences: true,
-					PreferencesText: "Manage Preferences",
+					ButtonsDecline:        "Decline",
+					ButtonsAccept:         "I Agree",
+					ShowPreferences:       true,
+					PreferencesText:       "Manage Preferences",
 				},
 				Cookies: PrivacyCookies{
-					Essential: PrivacyCookieCategory{
-						Enabled:     true,
-						Description: "Required for the site to function. Includes the owner cookie, security tokens (CSRF) and the consent cookie itself. The theme and language preferences are NOT essential: they are the separate consent-controlled category below. These cookies are strictly necessary and cannot be disabled.",
-					},
-					Preferences: PrivacyCookieCategory{
-						Enabled:     true,
-						Description: "Remember your settings such as theme (dark/light), language, and UI preferences. Without it nothing is saved and the defaults apply on each visit.",
-					},
-					Analytics: PrivacyCookieCategory{
-						Enabled:                  true,
-						Description:              "Help us understand how visitors use our site to improve the experience.",
-						DescriptionSuffixNotSold: "Analytics data is anonymized and never sold.",
-						DescriptionSuffixSold:    "Analytics data may be shared with third parties.",
-					},
+					PreferencesEnabled: true,
+					AnalyticsEnabled:   true,
 				},
 				Retention: PrivacyRetention{
 					ExportAvailable:   true,
@@ -2061,7 +2038,7 @@ func EnforcePrivatePaths(configDir string, dataDirs ...string) error {
 	if err := os.MkdirAll(configDir, 0o700); err != nil {
 		return fmt.Errorf("config: create private directory %s: %w", configDir, err)
 	}
-	if err := os.Chmod(configDir, 0o700); err != nil {
+	if err := enforcePrivateMode(configDir, 0o700); err != nil {
 		return fmt.Errorf("config: secure private directory %s: %w", configDir, err)
 	}
 	privateRoots := make([]string, 0, 8)
@@ -2075,7 +2052,7 @@ func EnforcePrivatePaths(configDir string, dataDirs ...string) error {
 	for _, name := range []string{"server.d", "yaml.d"} {
 		root := filepath.Join(configDir, name)
 		if _, err := os.Lstat(root); err == nil {
-			if err := os.Chmod(root, 0o700); err != nil {
+			if err := enforcePrivateMode(root, 0o700); err != nil {
 				return fmt.Errorf("config: secure private directory %s: %w", root, err)
 			}
 			privateRoots = append(privateRoots, root)
@@ -2102,7 +2079,7 @@ func EnforcePrivatePaths(configDir string, dataDirs ...string) error {
 		} else if err != nil {
 			return fmt.Errorf("config: inspect private file %s: %w", path, err)
 		}
-		if err := os.Chmod(path, 0o600); err != nil {
+		if err := enforcePrivateMode(path, 0o600); err != nil {
 			return fmt.Errorf("config: secure private file %s: %w", path, err)
 		}
 	}
@@ -2146,7 +2123,7 @@ func enforcePrivateTree(root string) error {
 		if info.IsDir() {
 			perm = 0o700
 		}
-		return os.Chmod(path, perm)
+		return enforcePrivateMode(path, perm)
 	})
 }
 
@@ -2216,12 +2193,13 @@ func PeekServerDefaultLanguage(path string) string {
 
 type startupProbe struct {
 	Server struct {
-		Address   *string `yaml:"address"`
-		Listen    *string `yaml:"listen"`
-		Port      *string `yaml:"port"`
-		Daemonize *bool   `yaml:"daemonize"`
-		PIDFile   *bool   `yaml:"pidfile"`
-		I18N      struct {
+		Address       *string `yaml:"address"`
+		Listen        *string `yaml:"listen"`
+		Port          *string `yaml:"port"`
+		Daemonize     *bool   `yaml:"daemonize"`
+		PIDFile       *bool   `yaml:"pid"`
+		LegacyPIDFile *bool   `yaml:"pidfile"`
+		I18N          struct {
 			DefaultLanguage *string `yaml:"default_language"`
 		} `yaml:"i18n"`
 		Logs struct {
@@ -2269,6 +2247,8 @@ func peekServerStartupProbe(path string) startupProbe {
 		}
 		if overlay.Server.PIDFile != nil {
 			probe.Server.PIDFile = overlay.Server.PIDFile
+		} else if overlay.Server.LegacyPIDFile != nil {
+			probe.Server.PIDFile = overlay.Server.LegacyPIDFile
 		}
 		if overlay.Server.I18N.DefaultLanguage != nil {
 			probe.Server.I18N.DefaultLanguage = overlay.Server.I18N.DefaultLanguage
@@ -2350,7 +2330,7 @@ func Save(path string, cfg *Config) (resultErr error) {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return fmt.Errorf("config: create dir for %s: %w", path, err)
 	}
-	if cfg.Server.Token != "" || cfg.Server.Security.EncryptionKey != "" || cfg.Server.Database.Token != "" || cfg.Server.Cache.Password != "" || cfg.Server.Notifications.Email.SMTP.Password != "" || cfg.Server.Backup.EncryptionPassword != "" || cfg.Server.Metrics.Auth.Tokens.Prometheus != "" || cfg.Server.Metrics.Auth.Tokens.Grafana != "" || cfg.Server.Metrics.Auth.Tokens.Loki != "" || cfg.Server.Logs.Remote.Loki.Auth.BearerToken != "" || cfg.Server.Logs.Remote.Loki.Auth.Username != "" || cfg.Server.Logs.Remote.Loki.Auth.Password != "" || cfg.Data.CVE.APIKey != "" || len(cfg.Server.TLS.LetsEncrypt.DNSCredentials) > 0 || hasWebhookCredentials(cfg) || hasPersistedWebhookCredentials(path) || hasPersistedRemoteLokiCredentials(path) || ((!cfg.databaseURLEnv || cfg.databaseURLSeeded) && connectionHasCredentials(cfg.Server.Database.URL)) || ((!cfg.cacheURLEnv || cfg.cacheURLSeeded) && connectionHasCredentials(cfg.Server.Cache.URL)) {
+	if cfg.Server.Token != "" || cfg.Server.Security.EncryptionKey != "" || cfg.Server.Database.Token != "" || cfg.Server.Database.Password != "" || cfg.Server.Cache.Password != "" || cfg.Server.Notifications.Email.SMTP.Password != "" || cfg.Server.Backup.EncryptionPassword != "" || cfg.Server.Metrics.Auth.Tokens.Prometheus != "" || cfg.Server.Metrics.Auth.Tokens.Grafana != "" || cfg.Server.Metrics.Auth.Tokens.Loki != "" || cfg.Server.Logs.Remote.Loki.Auth.BearerToken != "" || cfg.Server.Logs.Remote.Loki.Auth.Username != "" || cfg.Server.Logs.Remote.Loki.Auth.Password != "" || cfg.Data.CVE.APIKey != "" || len(cfg.Server.TLS.LetsEncrypt.DNSCredentials) > 0 || hasWebhookCredentials(cfg) || hasPersistedWebhookCredentials(path) || hasPersistedRemoteLokiCredentials(path) || ((!cfg.databaseURLEnv || cfg.databaseURLSeeded) && connectionHasCredentials(cfg.Server.Database.URL)) || ((!cfg.cacheURLEnv || cfg.cacheURLSeeded) && connectionHasCredentials(cfg.Server.Cache.URL)) {
 		if err := SaveSecrets(path, cfg); err != nil {
 			return err
 		}
@@ -2363,6 +2343,7 @@ func Save(path string, cfg *Config) (resultErr error) {
 	fileConfig.Server.Security.EncryptionKey = ""
 	fileConfig.Server.Backup.EncryptionPassword = ""
 	fileConfig.Server.Database.Token = ""
+	fileConfig.Server.Database.Password = ""
 	fileConfig.Server.Cache.Password = ""
 	fileConfig.Server.Notifications.Email.SMTP.Password = ""
 	fileConfig.Server.Metrics.Auth.Tokens.Prometheus = ""
@@ -2541,6 +2522,14 @@ func saveSecretsFile(configPath, targetPath string, cfg *Config) error {
 			database = map[string]any{}
 		}
 		database["token"] = cfg.Server.Database.Token
+		server["database"] = database
+	}
+	if cfg.Server.Database.Password != "" {
+		database, _ := server["database"].(map[string]any)
+		if database == nil {
+			database = map[string]any{}
+		}
+		database["password"] = cfg.Server.Database.Password
 		server["database"] = database
 	}
 	cacheSecrets, _ := server["cache"].(map[string]any)
@@ -2807,6 +2796,7 @@ func clearConfigSecrets(cfg *Config) {
 	cfg.Server.Token = ""
 	cfg.Server.Security.EncryptionKey = ""
 	cfg.Server.Database.Token = ""
+	cfg.Server.Database.Password = ""
 	if connectionHasCredentials(cfg.Server.Database.URL) {
 		cfg.Server.Database.URL = ""
 	}
@@ -2980,6 +2970,9 @@ func (cfg *Config) HealthDegradedReasons() []string {
 	}
 	if cfg.secretsUnreadable {
 		reasons = append(reasons, "secrets_unreadable")
+	}
+	if legacyDNSProviderConflict.Load() {
+		reasons = append(reasons, "config_conflict")
 	}
 	return reasons
 }

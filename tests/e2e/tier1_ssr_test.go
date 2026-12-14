@@ -91,6 +91,8 @@ func TestTier1ServerSideRendering(t *testing.T) {
 		t.Fatalf("build Arabic SSR request: %v", err)
 	}
 	arabicRequest.Header.Set("Accept-Language", "ar")
+	arabicRequest.Header.Set("Accept", "text/html")
+	arabicRequest.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64)")
 	arabicResponse, err := client.Do(arabicRequest)
 	if err != nil {
 		t.Fatalf("request Arabic SSR page: %v", err)
@@ -98,7 +100,7 @@ func TestTier1ServerSideRendering(t *testing.T) {
 	arabicHTML, err := io.ReadAll(arabicResponse.Body)
 	_ = arabicResponse.Body.Close()
 	if err != nil {
-		t.Fatalf("read Arabic SSR page: %v", err)
+		t.Fatalf("read Arabic SSR page: %v (status %d, headers %v, bytes %d)", err, arabicResponse.StatusCode, arabicResponse.Header, len(arabicHTML))
 	}
 	if arabicResponse.StatusCode != http.StatusOK || !strings.Contains(string(arabicHTML), `lang="ar" dir="rtl"`) {
 		t.Errorf("Arabic page status=%d did not render lang=ar and dir=rtl", arabicResponse.StatusCode)

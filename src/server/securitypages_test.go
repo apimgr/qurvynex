@@ -196,6 +196,7 @@ func TestDpoHandlerRendersWhenLGPDEnabled(t *testing.T) {
 // TestSecurityContactEmailFallsBackToFQDN proves the configured security
 // contact is used before the security@{fqdn} fallback.
 func TestSecurityContactEmailFallsBackToFQDN(t *testing.T) {
+	t.Setenv("DOMAIN", "shortner.example")
 	fd := testSecurityFrontendDeps(t)
 	req := htmlRequest(http.MethodGet, "/server/security", nil)
 	req.Host = "shortner.example"

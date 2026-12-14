@@ -13,6 +13,7 @@ import (
 )
 
 func TestFeedHandlersSharePublicLinksAndConditionalCaching(t *testing.T) {
+	t.Setenv("DOMAIN", "example.com")
 	ld, sqlDB := testLinkDeps(t)
 	slug, _ := createTestLink(t, ld)
 	deps := &sitemapDeps{cfg: config.Default(""), resolver: ld.resolver, startTime: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), sqlDB: sqlDB}

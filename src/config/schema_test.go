@@ -50,6 +50,8 @@ privacy:
     policy_text: "Privacy information"
     policy_url: /server/privacy
     policy_version: v2
+    buttons_decline: "No thanks"
+    buttons_accept: "I Agree"
 notify:
   email:
     smtp_host: smtp.example.test
@@ -90,7 +92,7 @@ notify:
 	if loki := cfg.Server.Logs.Remote.Loki; !loki.Enabled || loki.PushURL != "https://logs.example/api/push" || loki.TenantID != "north" || loki.Auth.BearerToken != "push-token" {
 		t.Fatalf("canonical Loki config = %+v", loki)
 	}
-	if consent := cfg.Server.Privacy.Consent; consent.PolicyText != "Privacy information" || consent.PolicyURL != "/server/privacy" || consent.PolicyVersion != "v2" {
+	if consent := cfg.Server.Privacy.Consent; consent.PolicyText != "Privacy information" || consent.PolicyURL != "/server/privacy" || consent.PolicyVersion != "v2" || consent.ButtonsDecline != "No thanks" || consent.ButtonsAccept != "I Agree" {
 		t.Fatalf("canonical privacy consent policy = %+v", consent)
 	}
 	if cfg.Server.Limits.MaxBodySize != "2MB" || cfg.Server.RateLimit.Read.Requests != 90 {
@@ -153,5 +155,47 @@ notify:
 		if strings.Contains(string(encoded), "\n  "+path) {
 			t.Errorf("serialized config retains legacy server section %q:\n%s", path, encoded)
 		}
+	}
+}
+
+func TestOutputPreferencesAcceptBooleanSpellings(t *testing.T) {
+	for _, test := range []struct {
+		value string
+		want  bool
+	}{
+		{"oui", true},
+		{"enabled", true},
+		{"niet", false},
+		{"disabled", false},
+	} {
+		t.Run(test.value, func(t *testing.T) {
+			cfg := Default("")
+			input := "output:\n  color: " + test.value + "\n  emoji: " + test.value + "\n"
+			if err := yaml.Unmarshal([]byte(input), cfg); err != nil {
+				t.Fatalf("decode output preferences: %v", err)
+			}
+			Validate(cfg)
+			want := "no"
+			if test.want {
+				want = "yes"
+			}
+			if cfg.Output.Color != want || cfg.Output.Emoji == nil || *cfg.Output.Emoji != test.want {
+				t.Fatalf("output preferences = (%q, %v), want (%q, %t)", cfg.Output.Color, cfg.Output.Emoji, want, test.want)
+			}
+		})
+	}
+}
+
+func TestInvalidOutputEmojiIsIgnoredAndWarned(t *testing.T) {
+	cfg := Default("")
+	if err := yaml.Unmarshal([]byte("output:\n  emoji: maybe\n"), cfg); err != nil {
+		t.Fatalf("decode invalid output emoji: %v", err)
+	}
+	warnings := Validate(cfg)
+	if cfg.Output.Emoji != nil {
+		t.Fatalf("invalid output.emoji was not ignored: %v", *cfg.Output.Emoji)
+	}
+	if len(warnings) == 0 || !strings.Contains(strings.Join(warnings, "\n"), "output.emoji") {
+		t.Fatalf("warnings = %v, want invalid output.emoji warning", warnings)
 	}
 }

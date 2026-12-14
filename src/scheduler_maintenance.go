@@ -29,7 +29,7 @@ func runSchedulerHistoryMaintenance(binaryName string, p paths.Paths, taskID str
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 		return 1
 	}
-	sqlDB, err := db.Open(cfg.Server.Database.URL, db.DefaultPool(), nil, cfg.Server.Database.Token)
+	sqlDB, err := db.Open(cfg.Server.Database.ConnectionURL(), db.DefaultPool(), nil, cfg.Server.Database.Token)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 		return 1

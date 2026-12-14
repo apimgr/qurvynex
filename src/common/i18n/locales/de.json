@@ -228,9 +228,12 @@
     "status_value": "Status: {value}",
     "restart_required": "Neustart erforderlich",
     "shutting_down": "Wird heruntergefahren",
-    "degraded_reasons": "Gründe für die Beeinträchtigung",
-    "reason_server_token_invalid": "Das Betreiber-Token ist ungültig; die Betreiberanmeldung ist nicht verfügbar.",
-    "reason_secrets_unreadable": "Die Geheimnisdatei ist nicht lesbar; konfigurierte Geheimnisse sind nicht verfügbar.",
+    "degraded_reasons_title": "Gründe für den beeinträchtigten Status",
+    "degraded_reasons": {
+      "server_token_invalid": "Das Betreiber-Token ist ungültig; die Betreiberauthentifizierung ist nicht verfügbar.",
+      "secrets_unreadable": "Die Geheimnisdatei ist nicht lesbar; konfigurierte Geheimnisse sind nicht verfügbar.",
+      "config_conflict": "Alte Konfigurationsaliase widersprechen sich; die Migration wurde übersprungen."
+    },
     "section": {
       "version": "Version",
       "runtime": "Laufzeitumgebung",
@@ -415,7 +418,7 @@
     "when_shared": "Wann Daten weitergegeben werden können",
     "data_retention": "Speicherdauer",
     "retention": {
-      "period": "Von Ihnen erstellte Ressourcen bleiben bis zum Ablauf oder bis zur Löschung mit Ihrem Inhabertoken bestehen. Einstellungen werden nur in Browser-Cookies gespeichert. Betriebsprotokolle und Klickdatensätze mit Client-IP-Adressen unterliegen der vom Betreiber festgelegten Aufbewahrungsfrist."
+      "period": "Von Ihnen erstellte Ressourcen bleiben bis zum Ablauf oder bis zur Löschung mit Ihrem Inhabertoken bestehen. Einstellungen werden nur in Browser-Cookies gespeichert. Betriebsprotokolle werden bis zu 30 Tage aufbewahrt. Anonymisierte Analysedaten können bis zu 12 Monate gespeichert werden."
     },
     "operator_extension": "Weitere Datenschutzhinweise",
     "your_rights": "Ihre Rechte",
@@ -454,7 +457,14 @@
     },
     "analytics_note": "Vollständige clearnet-IP-Adressen werden in serverseitigen Klickdatensätzen für Untersuchungen durch Betreiber gespeichert und in öffentlichen Statistiken ausgelassen.",
     "gpc_notice": "Global Privacy Control was received. This request is treated as an opt-out of sale or sharing and behavioral profiling.",
-    "dnt_notice": "Do Not Track was received and honored for this request."
+    "dnt_notice": "Do Not Track was received and honored for this request.",
+    "cookies": {
+      "essential": "Für den Betrieb der Website erforderlich: das Eigentümer-Cookie, Sicherheitstoken und das Einwilligungs-Cookie.",
+      "preferences": "Merken sich Ihre Einstellungen wie Design, Sprache und Oberflächenpräferenzen.",
+      "analytics": "Helfen uns zu verstehen, wie Besucher die Website nutzen.",
+      "analytics_suffix_not_sold": "Analysedaten werden anonymisiert und niemals verkauft.",
+      "analytics_suffix_sold": "Analysedaten können mit Dritten geteilt werden."
+    }
   },
   "ccpa": {
     "title": "Datenschutzrechte in Kalifornien (CCPA)",
@@ -624,9 +634,6 @@
     "essential": "Notwendig",
     "preferences": "Präferenzen",
     "analytics": "Analyse",
-    "essential_description": "Für den Betrieb der Website erforderlich. Diese können nicht deaktiviert werden.",
-    "preference_description": "Merken sich Ihre Einstellungen wie Design, Sprache und Oberflächenpräferenzen.",
-    "analytics_description": "Helfen uns zu verstehen, wie die Website genutzt wird.",
     "save_preferences": "Einstellungen speichern"
   },
   "footer": {

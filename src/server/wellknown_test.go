@@ -14,6 +14,7 @@ import (
 // testWellKnownDeps builds a wellKnownDeps with an isolated config directory.
 func testWellKnownDeps(t *testing.T) *wellKnownDeps {
 	t.Helper()
+	t.Setenv("DOMAIN", "example.com")
 	cfg := config.Default(":memory:")
 	return &wellKnownDeps{
 		cfg:           cfg,

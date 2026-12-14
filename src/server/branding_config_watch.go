@@ -38,17 +38,30 @@ func (s *Server) startBrandingConfigWatcher(configPath, dbPath string) {
 			if signature == lastSignature || signature == lastFailed {
 				continue
 			}
-			loaded, err := config.Load(configPath, dbPath)
-			if err != nil {
-				lastFailed = signature
-				s.logBrandingConfigReloadError()
+			if err := config.CheckPrivateConfigPermissions(configPath); err != nil {
+				lastFailed = brandingConfigSignature(configPath, s.dataDir)
+				s.logConfigReloadRejected(nil)
 				continue
 			}
-			for _, warning := range config.ValidateBranding(loaded) {
-				s.logBrandingConfigWarning(warning)
+			rejectedKeys, validationErr := config.ValidateConfigReloadFiles(configPath)
+			if validationErr != nil {
+				lastFailed = brandingConfigSignature(configPath, s.dataDir)
+				s.logConfigReloadRejected(rejectedKeys)
+				continue
+			}
+			loaded, err := config.Load(configPath, dbPath)
+			if err != nil {
+				lastFailed = brandingConfigSignature(configPath, s.dataDir)
+				s.logConfigReloadRejected(nil)
+				continue
+			}
+			if previous := s.brandingState.load(nil); previous != nil {
+				if keys := config.ChangedConfigKeys(previous.Config, loaded); len(keys) > 0 {
+					s.logConfigFileChanged(keys)
+				}
 			}
 			s.applyReloadedConfig(loaded)
-			lastSignature, lastFailed = signature, ""
+			lastSignature, lastFailed = brandingConfigSignature(configPath, s.dataDir), ""
 		}
 	}()
 }
@@ -62,6 +75,9 @@ func (s *Server) applyReloadedConfig(loaded *config.Config) {
 			s.healthDeps.setDegradedReason("secrets_unreadable", true)
 		}
 		return
+	}
+	for _, warning := range config.Validate(loaded) {
+		s.logBrandingConfigWarning(warning)
 	}
 	if s.healthDeps != nil {
 		s.healthDeps.setDegradedReason("secrets_unreadable", false)
@@ -80,6 +96,9 @@ func (s *Server) applyReloadedConfig(loaded *config.Config) {
 		previousConfig = previous.Config
 	}
 	s.brandingState.store(loaded)
+	if s.contactDeps != nil && (previousConfig == nil || !reflect.DeepEqual(previousConfig.Server.Pages.Contact.Antispam, loaded.Server.Pages.Contact.Antispam)) {
+		s.contactDeps.setContactAntispam(loaded.Server.Pages.Contact.Antispam)
+	}
 	if s.healthDeps != nil && previousConfig != nil && !reflect.DeepEqual(previousConfig.Server.Scheduler, loaded.Server.Scheduler) {
 		if reloader, ok := s.healthDeps.scheduler.(interface {
 			ReloadConfig(context.Context, config.Scheduler) error
@@ -231,6 +250,13 @@ func brandingConfigSignature(configPath, dataDir string) string {
 	paths := []string{configPath}
 	paths = append(paths, filepath.Join(filepath.Dir(configPath), "secrets.yml"))
 	dropDir := filepath.Join(filepath.Dir(configPath), "server.d")
+	if _, err := os.Stat(dropDir); os.IsNotExist(err) {
+		legacyDir := filepath.Join(filepath.Dir(configPath), "yaml.d")
+		if _, legacyErr := os.Stat(legacyDir); legacyErr == nil {
+			dropDir = legacyDir
+		}
+	}
+	paths = append(paths, dropDir)
 	entries, err := os.ReadDir(dropDir)
 	if err == nil {
 		sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
@@ -260,19 +286,35 @@ func brandingConfigSignature(configPath, dataDir string) string {
 			continue
 		}
 		_, _ = h.Write([]byte(info.ModTime().UTC().Format(time.RFC3339Nano)))
+		_, _ = h.Write([]byte(info.Mode().Perm().String()))
 		_, _ = h.Write([]byte{byte(info.Size()), byte(info.Size() >> 8), byte(info.Size() >> 16), byte(info.Size() >> 24)})
 	}
 	return string(h.Sum(nil))
 }
 
-func (s *Server) logBrandingConfigReloadError() {
+func (s *Server) logConfigReloadRejected(rejectedKeys []string) {
+	if s.contactDeps == nil || s.contactDeps.audit == nil {
+		return
+	}
+	if rejectedKeys == nil {
+		rejectedKeys = []string{}
+	}
+	_ = s.contactDeps.audit.Write(applog.Entry{
+		Time: time.Now().UTC(), Event: "config.reload_rejected", Category: "system",
+		Severity: applog.SeverityWarn,
+		Details:  map[string]any{"rejected_keys": rejectedKeys, "source": "config_file"},
+		Result:   applog.ResultFailure,
+	})
+}
+
+func (s *Server) logConfigFileChanged(changedKeys []string) {
 	if s.contactDeps == nil || s.contactDeps.audit == nil {
 		return
 	}
 	_ = s.contactDeps.audit.Write(applog.Entry{
-		Time: time.Now().UTC(), Event: "config.reload_failed", Category: "system",
-		Severity: applog.SeverityWarn,
-		Details:  map[string]any{"area": "branding", "error_category": "read_or_parse"},
-		Result:   applog.ResultFailure,
+		Time: time.Now().UTC(), Event: "config.file_changed", Category: "system",
+		Severity: applog.SeverityInfo,
+		Details:  map[string]any{"changed_keys": changedKeys, "source": "config_file"},
+		Result:   applog.ResultSuccess,
 	})
 }

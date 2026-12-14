@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// readCache is a local, disposable replica. Remote libSQL remains authoritative.
+// readCache is a local disposable mirror of a remote database.
 type readCache struct {
 	db                 *sql.DB
 	writer             *sql.DB
@@ -57,7 +57,7 @@ type readCache struct {
 	conflictHook       func(table, rowKey, localStamp, remoteStamp string)
 }
 
-var cacheTables = []string{"server_stats", "server_stats_hourly", "owners", "links", "clicks", "api_tokens", "token_view_nonces", "captcha_challenges", "app_secrets", "scheduler_tasks", "scheduler_history", "backups", "security_reports", "security_thanks", "pgp_keys", "server_state", "audit_log"}
+var cacheTables = []string{"ip_blocks", "server_stats", "server_stats_hourly", "owners", "links", "clicks", "api_tokens", "token_view_nonces", "captcha_challenges", "app_secrets", "scheduler_tasks", "scheduler_history", "backups", "security_reports", "security_thanks", "pgp_keys", "server_state", "update_check_state", "audit_log"}
 
 var excludedCacheTables = []string{}
 
@@ -118,23 +118,84 @@ func (c *readCache) reader(ctx context.Context, remote *sql.DB) *sql.DB {
 		current := c.remoteStore
 		c.remoteMu.Unlock()
 		if current != nil {
-			return current.r
+			return c.remoteOrMirror(ctx, current.r)
 		}
+	}
+	if c.offline.Load() {
+		if c.usable.Load() {
+			return c.db
+		}
+		return remote
 	}
 	if c.dirty.Load() {
 		if remote == c.db && c.root != nil {
-			return c.root.r
+			return c.remoteOrMirror(ctx, c.root.r)
 		}
-		return remote
+		return c.remoteOrMirror(ctx, remote)
 	}
-	if c.offline.Load() || remote == c.db {
+	if remote == c.db {
 		return c.db
 	}
 	stale := time.Since(time.Unix(0, c.lastSync.Load())) > c.maxAge
-	if stale && !c.remoteUnavailable.Load() {
+	if !stale || c.root == nil {
+		return c.db
+	}
+	if c.syncing.Load() {
+		return remote
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	refreshCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	err := c.syncRemote(refreshCtx, c.root)
+	cancel()
+	if err != nil {
+		if ctx.Err() != nil {
+			return remote
+		}
+		pingCtx, pingCancel := context.WithTimeout(ctx, 5*time.Second)
+		pingErr := c.root.r.PingContext(pingCtx)
+		pingCancel()
+		if pingErr != nil {
+			c.setOffline(pingErr)
+		}
+		if c.remoteUnavailable.Load() && c.usable.Load() {
+			return c.db
+		}
+		return remote
+	}
+	if c.remoteUnavailable.Load() && c.usable.Load() {
+		return c.db
+	}
+	if c.dirty.Load() {
 		return remote
 	}
 	return c.db
+}
+
+func (c *readCache) remoteOrMirror(ctx context.Context, remote *sql.DB) *sql.DB {
+	if c.remoteUnavailable.Load() {
+		if c.usable.Load() {
+			return c.db
+		}
+		return remote
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	} else if ctx.Err() != nil {
+		return remote
+	}
+	pingCtx, cancel := context.WithTimeout(ctx, time.Second)
+	err := remote.PingContext(pingCtx)
+	cancel()
+	if err == nil {
+		return remote
+	}
+	c.setOffline(err)
+	if c.usable.Load() {
+		return c.db
+	}
+	return remote
 }
 
 func (c *readCache) requestSync() {
@@ -236,7 +297,7 @@ func (c *readCache) setOffline(err error) {
 		c.offlineSince.Store(time.Now().UTC().Unix())
 	}
 	c.offline.Store(true)
-	if c.root != nil {
+	if c.root != nil && c.usable.Load() {
 		c.root.route.Store(&Store{w: c.writer, r: c.db, cache: c})
 	}
 	if !wasOffline {

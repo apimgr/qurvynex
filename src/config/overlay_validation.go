@@ -14,6 +14,8 @@ var quotedEntryPattern = regexp.MustCompile(`entry "([^"]*)"`)
 var indexedEntryPattern = regexp.MustCompile(`entry ([0-9]+)`)
 
 func validateConfigLayer(lower, overlay []byte, file string) ([]byte, map[string]SettingLocation) {
+	overlay = removeNullConfigValues(overlay)
+	overlay = removeInvalidOutputEmoji(overlay, file)
 	locations := settingLocations(overlay, file)
 	for range 128 {
 		candidate, err := mergeYAML(lower, overlay)
@@ -73,6 +75,78 @@ func validateConfigLayer(lower, overlay []byte, file string) ([]byte, map[string
 		}
 	}
 	return overlay, settingLocations(overlay, file)
+}
+
+func removeNullConfigValues(overlay []byte) []byte {
+	document, err := parseConfigDocument(overlay)
+	if err != nil || len(document.Content) == 0 {
+		return overlay
+	}
+	if !removeNullMappingValues(document.Content[0]) {
+		return overlay
+	}
+	updated, err := yaml.Marshal(document)
+	if err != nil {
+		return overlay
+	}
+	return updated
+}
+
+func removeNullMappingValues(node *yaml.Node) bool {
+	if node == nil {
+		return false
+	}
+	changed := false
+	switch node.Kind {
+	case yaml.MappingNode:
+		for index := 0; index+1 < len(node.Content); {
+			value := node.Content[index+1]
+			if value.Tag == "!!null" {
+				node.Content = append(node.Content[:index], node.Content[index+2:]...)
+				changed = true
+				continue
+			}
+			if removeNullMappingValues(value) {
+				changed = true
+			}
+			index += 2
+		}
+	case yaml.SequenceNode:
+		for _, child := range node.Content {
+			if removeNullMappingValues(child) {
+				changed = true
+			}
+		}
+	}
+	return changed
+}
+
+func removeInvalidOutputEmoji(overlay []byte, file string) []byte {
+	document, err := parseConfigDocument(overlay)
+	if err != nil || len(document.Content) == 0 {
+		return overlay
+	}
+	root := document.Content[0]
+	output := yamlMapEntry(root, "output")
+	emoji := yamlMapEntry(output, "emoji")
+	if emoji == nil {
+		return overlay
+	}
+	line := emoji.Line
+	if emoji.Tag != "!!null" && emoji.Kind == yaml.ScalarNode {
+		if _, parseErr := ParseBool(emoji.Value, false); parseErr == nil {
+			return overlay
+		}
+		logLayerFallback(file, line, "output.emoji")
+	} else if emoji.Tag != "!!null" {
+		logLayerFallback(file, line, "output.emoji")
+	}
+	removeYAMLPath(root, "output.emoji")
+	updated, err := yaml.Marshal(document)
+	if err != nil {
+		return overlay
+	}
+	return updated
 }
 
 func invalidTypedLayerPath(overlay []byte, file string) (string, int) {

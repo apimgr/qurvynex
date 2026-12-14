@@ -281,11 +281,12 @@ func (r *ProxyResolver) GetURLVars(req *http.Request) (proto, fqdn, port string)
 
 func validResolvedHost(host string) bool {
 	host = strings.TrimSuffix(strings.TrimSpace(host), ".")
-	if host == "" || strings.EqualFold(host, "localhost") || len(host) > 253 || strings.ContainsAny(host, " /\\@?#") {
+	host = strings.Trim(host, "[]")
+	if host == "" || len(host) > 253 || strings.ContainsAny(host, " /\\@?#") {
 		return false
 	}
 	if net.ParseIP(host) != nil {
-		return !net.ParseIP(host).IsLoopback()
+		return true
 	}
 	for _, label := range strings.Split(host, ".") {
 		if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
@@ -309,17 +310,22 @@ func validBaseURLCharacter(char rune) bool {
 }
 
 func (r *ProxyResolver) requestHostAllowed(host string) bool {
-	r.domainLearning.mu.RLock()
-	devMode, projectName := r.domainLearning.devMode, r.domainLearning.projectName
-	r.domainLearning.mu.RUnlock()
-	if !fqdn.IsValidHost(host, devMode, projectName) {
+	if !validResolvedHost(host) {
 		return false
 	}
 	domains := fqdn.GetAllDomains()
-	if len(domains) == 0 {
+	if r.domainLearning.AllowsHost(host, domains) {
 		return true
 	}
-	return r.domainLearning.AllowsHost(host, domains)
+	r.overlayMu.RLock()
+	for _, overlayHost := range r.overlayHosts {
+		if strings.EqualFold(host, overlayHost) {
+			r.overlayMu.RUnlock()
+			return true
+		}
+	}
+	r.overlayMu.RUnlock()
+	return fqdn.IsOwnIdentityHost(host)
 }
 
 // splitHostPort splits a "host" or "host:port" value into its parts. If

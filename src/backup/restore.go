@@ -6,6 +6,7 @@ import (
 	"crypto/cipher"
 	"crypto/rand"
 	"crypto/subtle"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -76,11 +77,8 @@ func Authorize(env AuthEnv) Authorization {
 	}
 }
 
-// DatabaseEmpty reports whether the SQLite database at dbPath is a
-// first-run database — absent, zero-length, or carrying no application
-// tables. An unreadable or unopenable database is reported as not empty:
-// refusing to treat an unknown database as disposable is the safe default
-// for a destructive operation.
+// DatabaseEmpty reports whether the database contains protected application
+// data. Server-owned bookkeeping rows do not prevent first-run restore.
 func DatabaseEmpty(dbPath string) bool {
 	info, err := os.Stat(dbPath)
 	if err != nil {
@@ -98,24 +96,31 @@ func DatabaseEmpty(dbPath string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	var count int
-	err = handle.Read(ctx).QueryRowContext(ctx,
-		"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").Scan(&count)
+	empty := databaseRowsEmpty(ctx, handle.Read(ctx))
 	closeErr := handle.Close()
-	if err != nil || closeErr != nil {
+	if closeErr != nil {
 		return false
 	}
-	return count == 0
+	return empty
 }
 
-// DatabaseEmptyHandle reports whether a configured database has any
-// persisted application state. Query failures fail closed.
+// DatabaseEmptyHandle applies the same protected-data check to a configured
+// SQLite or libSQL database. Query failures fail closed.
 func DatabaseEmptyHandle(handle db.Handle) bool {
 	if handle == nil {
 		return false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	return databaseRowsEmpty(ctx, handle)
+}
+
+type databaseQuery interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func databaseRowsEmpty(ctx context.Context, handle databaseQuery) bool {
 	rows, err := handle.QueryContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'`)
 	if err != nil {
 		return false
@@ -133,12 +138,34 @@ func DatabaseEmptyHandle(handle db.Handle) bool {
 		return false
 	}
 	for _, table := range tables {
+		canonical := strings.TrimPrefix(table, "srv_")
+		if serverOwnedRestoreTable(canonical) {
+			continue
+		}
 		var count int
-		if err := handle.QueryRowContext(ctx, `SELECT COUNT(*) FROM "`+table+`"`).Scan(&count); err != nil || count != 0 {
+		query := `SELECT COUNT(*) FROM "` + table + `"`
+		if canonical == "owners" {
+			query += ` WHERE id <> 'system'`
+		}
+		if canonical == "ip_blocks" {
+			query += ` WHERE auto_blocked = 0`
+		}
+		if err := handle.QueryRowContext(ctx, query).Scan(&count); err != nil || count != 0 {
 			return false
 		}
 	}
 	return true
+}
+
+func serverOwnedRestoreTable(table string) bool {
+	switch table {
+	case "app_secrets", "audit_log", "backups", "captcha_challenges", "pgp_keys", "rate_limits",
+		"scheduler_history", "scheduler_tasks", "server_state", "server_stats", "server_stats_hourly",
+		"token_view_nonces", "update_check_state":
+		return true
+	default:
+		return false
+	}
 }
 
 func safeDatabaseIdentifier(name string) bool {

@@ -4,8 +4,10 @@ Self-hosted URL shortener with an API, a JavaScript-optional web
 interface, and privacy-preserving per-link click analytics.
 
 `shortner` is a single static Go binary with no runtime dependencies. It
-ships its own HTTP server, SQLite database, task scheduler, metrics
-exporter, backup system, GeoIP lookup, email notifier, and self-updater.
+ships its own HTTP server, SQLite database by default, task scheduler,
+metrics exporter, backup system, GeoIP lookup, email notifier, and
+self-updater. Remote libSQL, PostgreSQL, MySQL/MariaDB, and MSSQL databases
+are also supported, with a local SQLite mirror for availability.
 Point it at a directory and run it — it creates its own configuration,
 generates its own operator token, and starts serving.
 

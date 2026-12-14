@@ -11,15 +11,8 @@ import (
 	"github.com/apimgr/shortner/src/mode"
 )
 
-func dualPortRedirectMiddleware(httpsPort, binaryName string, next http.Handler) http.Handler {
+func dualPortRedirectMiddleware(httpsPort, binaryName string, resolver *ProxyResolver, next http.Handler) http.Handler {
 	primaryHost := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(fqdn.GetDisplayHost(binaryName, mode.IsAppModeDev()))), ".")
-	allowedHosts := map[string]struct{}{primaryHost: {}}
-	for _, domain := range fqdn.GetAllDomains() {
-		domain = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(domain)), ".")
-		if domain != "" {
-			allowedHosts[domain] = struct{}{}
-		}
-	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/.well-known/acme-challenge/") || remoteIsLoopback(r.RemoteAddr) {
 			next.ServeHTTP(w, r)
@@ -35,7 +28,9 @@ func dualPortRedirectMiddleware(httpsPort, binaryName string, next http.Handler)
 			requestHost = parsed
 		}
 		requestHost = strings.TrimSuffix(strings.ToLower(strings.Trim(requestHost, "[]")), ".")
-		if _, ok := allowedHosts[requestHost]; ok && requestHost != "" {
+		if requestHost != "" && resolver != nil && resolver.requestHostAllowed(requestHost) {
+			host = requestHost
+		} else if requestHost != "" && requestHost == primaryHost {
 			host = requestHost
 		}
 		if net.ParseIP(host) != nil && strings.Contains(host, ":") {

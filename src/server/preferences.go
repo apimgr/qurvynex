@@ -72,7 +72,7 @@ func (fd *frontendDeps) renderPreferences(w http.ResponseWriter, r *http.Request
 		state.LangName = i18n.MetaFor(lang).NativeName
 	}
 	consent := readConsent(r)
-	if !fd.cfg.Server.Privacy.Cookies.Preferences.Enabled {
+	if !fd.cfg.Server.Privacy.Cookies.PreferencesEnabled {
 		consent.Preferences = false
 	}
 	data := preferencePageData{
@@ -103,12 +103,12 @@ func (fd *frontendDeps) savePreferences(w http.ResponseWriter, r *http.Request) 
 	values := cloneValues(r.Form)
 	secureRequest := preferenceRequest(r, fd.resolver)
 	if r.FormValue("consent_form") == "1" {
-		secureRequest = preferenceRequestWithPreferenceConsent(secureRequest, lastValue(values, "consent_preferences") == "on" && fd.cfg.Server.Privacy.Cookies.Preferences.Enabled)
+		secureRequest = preferenceRequestWithPreferenceConsent(secureRequest, lastValue(values, "consent_preferences") == "on" && fd.cfg.Server.Privacy.Cookies.PreferencesEnabled)
 	}
 	if !isThemeOnlyPost(values) {
 		result := applyPreferences(w, secureRequest, values, fd.defaultLanguage())
 		if r.FormValue("consent_form") == "1" {
-			fd.applyConsentPreferences(w, secureRequest, values, fd.cfg.Server.Privacy.Cookies.Analytics.Enabled, fd.cfg.Server.Privacy.Data.Sold)
+			fd.applyConsentPreferences(w, secureRequest, values, fd.cfg.Server.Privacy.Cookies.AnalyticsEnabled, fd.cfg.Server.Privacy.Data.Sold)
 		}
 		if result.ConsentRequired {
 			w.Header().Set("Cache-Control", "no-store")
@@ -499,7 +499,7 @@ func hasCCPAOptOut(r *http.Request) bool {
 func (fd *frontendDeps) applyConsentPreferences(w http.ResponseWriter, r *http.Request, values url.Values, analyticsEnabled, ccpaEnabled bool) {
 	previous := readConsent(r)
 	previousSet := hasConsentCookie(r)
-	choice := consentChoice{Essential: true, Preferences: lastValue(values, "consent_preferences") == "on" && fd.cfg.Server.Privacy.Cookies.Preferences.Enabled, Analytics: lastValue(values, "consent_analytics") == "on" && analyticsEnabled, Timestamp: time.Now().Unix()}
+	choice := consentChoice{Essential: true, Preferences: lastValue(values, "consent_preferences") == "on" && fd.cfg.Server.Privacy.Cookies.PreferencesEnabled, Analytics: lastValue(values, "consent_analytics") == "on" && analyticsEnabled, Timestamp: time.Now().Unix()}
 	if EssentialCookiesOnly(r) {
 		choice.Preferences = false
 		choice.Analytics = false

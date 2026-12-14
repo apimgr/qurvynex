@@ -50,7 +50,7 @@ func TestTrackingMarkupRequiresConsentAndNonOverlay(t *testing.T) {
 func TestTrackingNoscriptFollowsToastAndDialogs(t *testing.T) {
 	fd, _ := testFrontendDeps(t)
 	fd.cfg.Server.Tracking = config.Tracking{Type: "simple"}
-	fd.cfg.Server.Privacy.Cookies.Analytics.Enabled = true
+	fd.cfg.Server.Privacy.Cookies.AnalyticsEnabled = true
 	consent, err := json.Marshal(consentChoice{Essential: true, Analytics: true})
 	if err != nil {
 		t.Fatal(err)

@@ -541,7 +541,8 @@ const privacyDataSecurityText = `**How we protect your data:**
 func (fd *frontendDeps) privacyHandler(w http.ResponseWriter, r *http.Request) {
 	priv := fd.cfg.Server.Privacy
 	tracking := fd.cfg.Server.Tracking
-	retentionPeriod := priv.Retention.Period.Resolve(langFromContext(r))
+	lang := langFromContext(r)
+	retentionPeriod := priv.Retention.Period.Resolve(lang)
 	if retentionPeriod == "" {
 		retentionPeriod = t(r, "privacy.retention.period")
 	}
@@ -555,12 +556,12 @@ func (fd *frontendDeps) privacyHandler(w http.ResponseWriter, r *http.Request) {
 		DataSecurity:   sanitize.RenderMarkdown(translatedPrivacyText(r, "privacy.default_data_security", privacyDataSecurityText)+privacyTransportDisclosure(r), r.Host),
 		DataUsage:      sanitize.RenderMarkdown(privacyUsageContent(r, priv.Data.Sold), r.Host),
 
-		CookieEssentialEnabled:       priv.Cookies.Essential.Enabled,
-		CookieEssentialDescription:   priv.Cookies.Essential.Description,
-		CookiePreferencesEnabled:     priv.Cookies.Preferences.Enabled,
-		CookiePreferencesDescription: priv.Cookies.Preferences.Description,
-		CookieAnalyticsEnabled:       priv.Cookies.Analytics.Enabled,
-		CookieAnalyticsDescription:   priv.GetAnalyticsDescription(),
+		CookieEssentialEnabled:       true,
+		CookieEssentialDescription:   i18n.Translate(lang, "privacy.cookies.essential"),
+		CookiePreferencesEnabled:     priv.Cookies.PreferencesEnabled,
+		CookiePreferencesDescription: i18n.Translate(lang, "privacy.cookies.preferences"),
+		CookieAnalyticsEnabled:       priv.Cookies.AnalyticsEnabled,
+		CookieAnalyticsDescription:   priv.GetAnalyticsDescription(lang),
 		TrackingEnabled:              tracking.Type != "" && tracking.Type != "none",
 		TrackingTypeName:             trackingTypeName(tracking.Type),
 
@@ -1274,15 +1275,15 @@ func (fd *frontendDeps) consentHandler(w http.ResponseWriter, r *http.Request) {
 	choiceAction := r.FormValue("choice")
 	switch choiceAction {
 	case "accept":
-		choice.Preferences = fd.cfg.Server.Privacy.Cookies.Preferences.Enabled
-		choice.Analytics = fd.cfg.Server.Privacy.Cookies.Analytics.Enabled
+		choice.Preferences = fd.cfg.Server.Privacy.Cookies.PreferencesEnabled
+		choice.Analytics = fd.cfg.Server.Privacy.Cookies.AnalyticsEnabled
 	case "decline":
 	case "save":
 		// Every boolean source goes through config.IsTruthy, per AI.md
 		// PART 5 "Boolean Parsing" — an unchecked box submits nothing,
 		// which parses as false.
-		choice.Preferences = config.IsTruthy(r.FormValue("consent_preferences")) && fd.cfg.Server.Privacy.Cookies.Preferences.Enabled
-		choice.Analytics = config.IsTruthy(r.FormValue("consent_analytics")) && fd.cfg.Server.Privacy.Cookies.Analytics.Enabled
+		choice.Preferences = config.IsTruthy(r.FormValue("consent_preferences")) && fd.cfg.Server.Privacy.Cookies.PreferencesEnabled
+		choice.Analytics = config.IsTruthy(r.FormValue("consent_analytics")) && fd.cfg.Server.Privacy.Cookies.AnalyticsEnabled
 	default:
 		http.Error(w, t(r, "errors.bad_request"), http.StatusBadRequest)
 		return

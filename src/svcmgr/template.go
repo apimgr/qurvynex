@@ -90,6 +90,7 @@ func openrcScript(p Params) string {
 	b.WriteString("# No command_user: the binary starts as root and drops privileges after setup.\n")
 	b.WriteString("# The supervisor PID is separate from the server PID file.\n")
 	b.WriteString("pidfile=\"" + filepath.Join("/var/run", p.InternalOrg+"-"+p.InternalName+".pid") + "\"\n")
+	b.WriteString("retry=\"SIGTERM/60/SIGKILL/5\"\n")
 	b.WriteString("command_background=true\n")
 	b.WriteString("output_log=\"" + filepath.Join(p.LogDir, "server.log") + "\"\n")
 	b.WriteString("error_log=\"" + filepath.Join(p.LogDir, "error.log") + "\"\n")

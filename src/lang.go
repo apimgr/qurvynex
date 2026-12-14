@@ -20,7 +20,7 @@ import (
 // config file) are known.
 var cliLang = i18n.DefaultLanguage
 
-var cliConfigSettingPattern = regexp.MustCompile(`\b((?:server|web|data|cli)(?:\.[A-Za-z0-9_-]+)+)\b`)
+var cliConfigSettingPattern = regexp.MustCompile(`\b((?:server|web|data|cli|limit|output)(?:\.[A-Za-z0-9_-]+)+)\b`)
 
 // setCLILanguage applies AI.md PART 30's priority chain: the --lang flag
 // wins, then the config file's language, then LC_ALL/LANG, then English.

@@ -167,6 +167,44 @@ func withoutCountTokens(tokens []string) []string {
 	return out
 }
 
+func TestPrivacyRetentionDisclosureIncludesSpecifiedPeriods(t *testing.T) {
+	wants := map[string][]string{
+		"ar": {"30 يومًا", "12 شهرًا", "التحليلات مجهولة الهوية"},
+		"de": {"30 Tage", "12 Monate", "Anonymisierte Analysedaten"},
+		"en": {"30 days", "12 months", "Anonymized analytics data"},
+		"es": {"30 días", "12 meses", "datos analíticos anonimizados"},
+		"fr": {"30 jours", "12 mois", "données analytiques anonymisées"},
+		"it": {"30 giorni", "12 mesi", "dati analitici anonimizzati"},
+		"ja": {"30日", "12か月", "匿名化された分析データ"},
+		"zh": {"30 天", "12 个月", "匿名化分析数据"},
+	}
+	for language, fragments := range wants {
+		text := Translate(language, "privacy.retention.period")
+		for _, fragment := range fragments {
+			if !strings.Contains(text, fragment) {
+				t.Errorf("privacy.retention.period for %s = %q, missing %q", language, text, fragment)
+			}
+		}
+	}
+}
+
+func TestPrivacyCookieDescriptionsExistInEveryLocale(t *testing.T) {
+	keys := []string{
+		"privacy.cookies.essential",
+		"privacy.cookies.preferences",
+		"privacy.cookies.analytics",
+		"privacy.cookies.analytics_suffix_sold",
+		"privacy.cookies.analytics_suffix_not_sold",
+	}
+	for _, code := range Codes() {
+		for _, key := range keys {
+			if value := catalog[code][key]; value == "" || value == key {
+				t.Errorf("locale %q key %q = %q, want a translated description", code, key, value)
+			}
+		}
+	}
+}
+
 // TestLocalepluralCategories checks each plural message against its
 // registry-defined CLDR categories. An explicit zero category is optional.
 func TestLocalepluralCategories(t *testing.T) {

@@ -278,7 +278,7 @@ func TestTier3ServerPageCrawl(t *testing.T) {
 
 func TestTier3ToastAccessibilityStackingAndDismissal(t *testing.T) {
 	ctx, browserErrs := browserContext(t)
-	var checks map[string]bool
+	var accessible, closeWorks, stacked, queuePromoted, cleared bool
 	err := chromedp.Run(ctx,
 		chromedp.Navigate(browserBaseURL+"/"),
 		chromedp.WaitVisible("#toast-container", chromedp.ByQuery),
@@ -289,19 +289,33 @@ func TestTier3ToastAccessibilityStackingAndDismissal(t *testing.T) {
 				first.querySelector(".toast-message").textContent === "A successful action" &&
 				first.querySelector(".toast-close").getAttribute("aria-label") !== "";
 			first.querySelector(".toast-close").click();
-			const closeWorks = !document.querySelector(".toast");
+			return accessible;
+		})()`, &accessible),
+		chromedp.Poll(`document.querySelectorAll("#toast-container .toast").length === 0`, nil, chromedp.WithPollingTimeout(time.Second)),
+		chromedp.Evaluate(`!document.querySelector(".toast")`, &closeWorks),
+		chromedp.Evaluate(`(() => {
 			const ids = [];
 			for (let i = 0; i < 6; i++) ids.push(window.showToast("queued " + i, "success", 0));
 			const stacked = document.querySelectorAll("#toast-container .toast").length === 5;
 			window.dismissToast(ids[0]);
+			return stacked;
+		})()`, &stacked),
+		chromedp.Poll(`document.querySelectorAll("#toast-container .toast").length === 5 &&
+			document.querySelector("#toast-container .toast-message")?.textContent === "queued 5"`, nil, chromedp.WithPollingTimeout(time.Second)),
+		chromedp.Evaluate(`(() => {
 			const queuePromoted = document.querySelectorAll("#toast-container .toast").length === 5 &&
 				document.querySelector("#toast-container .toast-message").textContent === "queued 5";
 			window.dismissAllToasts();
-			return {accessible, closeWorks, stacked, queuePromoted, cleared: !document.querySelector(".toast")};
-		})()`, &checks),
+			return queuePromoted;
+		})()`, &queuePromoted),
+		chromedp.Evaluate(`!document.querySelector(".toast")`, &cleared),
 	)
 	if err != nil {
 		t.Fatalf("running toast checks in browser: %v", err)
+	}
+	checks := map[string]bool{
+		"accessible": accessible, "closeWorks": closeWorks, "stacked": stacked,
+		"queuePromoted": queuePromoted, "cleared": cleared,
 	}
 	for name, ok := range checks {
 		if !ok {
@@ -325,11 +339,11 @@ func TestTier3APIDocsInteractions(t *testing.T) {
 		emulation.SetDeviceMetricsOverride(375, 812, 1, false),
 		chromedp.Navigate(browserBaseURL+"/server/docs/swagger"),
 		chromedp.WaitVisible("#openapi-status", chromedp.ByQuery),
-		chromedp.Poll(`document.querySelector(".api-operation") !== null`, nil, chromedp.WithPollingTimeout(10*time.Second)),
-		chromedp.Evaluate(`([...document.querySelectorAll(".api-operation")]
+		chromedp.Poll(`document.querySelector("#openapi-operations details") !== null`, nil, chromedp.WithPollingTimeout(10*time.Second)),
+		chromedp.Evaluate(`([...document.querySelectorAll("#openapi-operations details")]
 			.some(item => item.querySelector("summary").textContent.includes("GET /api/healthz")))`, &healthOperationFound),
 		chromedp.Evaluate(`(() => {
-			const operation = [...document.querySelectorAll(".api-operation")]
+			const operation = [...document.querySelectorAll("#openapi-operations details")]
 				.find(item => item.querySelector("summary").textContent.includes("GET /api/healthz"));
 			if (!operation) return false;
 			operation.open = true;
@@ -337,13 +351,13 @@ func TestTier3APIDocsInteractions(t *testing.T) {
 			return true;
 		})()`, &submitted),
 		chromedp.Poll(`(() => {
-			const operation = [...document.querySelectorAll(".api-operation")]
+			const operation = [...document.querySelectorAll("#openapi-operations details")]
 				.find(item => item.querySelector("summary").textContent.includes("GET /api/healthz"));
-			return operation?.querySelector(".api-operation-status")?.textContent.includes("HTTP 200") || false;
+			return operation?.querySelector(".status")?.textContent.includes("HTTP 200") || false;
 		})()`, nil, chromedp.WithPollingTimeout(10*time.Second)),
-		chromedp.Evaluate(`(() => [...document.querySelectorAll(".api-operation")]
+		chromedp.Evaluate(`(() => [...document.querySelectorAll("#openapi-operations details")]
 			.find(item => item.querySelector("summary").textContent.includes("GET /api/healthz"))
-			?.querySelector(".api-operation-result")?.textContent || "")()`, &result),
+			?.querySelector(".code-block")?.textContent || "")()`, &result),
 		chromedp.Evaluate(`document.documentElement.scrollWidth <= window.innerWidth`, &noHorizontalOverflow),
 	)
 	if err != nil {
@@ -351,7 +365,7 @@ func TestTier3APIDocsInteractions(t *testing.T) {
 			url: document.querySelector("[data-openapi-url]")?.dataset.openapiUrl,
 			version: document.querySelector("[data-openapi-url]")?.dataset.apiVersion,
 			status: document.querySelector("#openapi-status")?.textContent,
-			operations: document.querySelectorAll(".api-operation").length,
+			operations: document.querySelectorAll("#openapi-operations details").length,
 			topLevelKeys: (() => {
 				try { return Object.keys(JSON.parse(document.querySelector("#openapi-document")?.textContent || "{}")); }
 				catch { return []; }
@@ -392,7 +406,7 @@ func TestTier3APIDocsInteractions(t *testing.T) {
 					}
 				}))
 				: nativeFetch(input, init);
-			const operation = [...document.querySelectorAll(".api-operation")]
+			const operation = [...document.querySelectorAll("#openapi-operations details")]
 				.find(item => item.querySelector("summary").textContent.includes("GET /cli/binaries/{name}"));
 			if (!operation) return false;
 			operation.open = true;
@@ -401,15 +415,15 @@ func TestTier3APIDocsInteractions(t *testing.T) {
 			return true;
 		})()`, &binaryDownloadOK),
 		chromedp.Poll(`(() => {
-			const operation = [...document.querySelectorAll(".api-operation")]
+			const operation = [...document.querySelectorAll("#openapi-operations details")]
 				.find(item => item.querySelector("summary").textContent.includes("GET /cli/binaries/{name}"));
-			const link = operation?.querySelector(".api-operation-result a");
+			const link = operation?.querySelector(".code-block a");
 			return link?.download === "shortner-cli-linux-amd64" || false;
 		})()`, nil, chromedp.WithPollingTimeout(10*time.Second)),
 		chromedp.Evaluate(`(() => {
-			const operation = [...document.querySelectorAll(".api-operation")]
+			const operation = [...document.querySelectorAll("#openapi-operations details")]
 				.find(item => item.querySelector("summary").textContent.includes("GET /cli/binaries/{name}"));
-			const link = operation?.querySelector(".api-operation-result a");
+			const link = operation?.querySelector(".code-block a");
 			return link?.download === "shortner-cli-linux-amd64" && link.href.startsWith("blob:");
 		})()`, &binaryDownloadOK),
 	)

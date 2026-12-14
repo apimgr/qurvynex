@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/apimgr/shortner/src/common/i18n"
 	"github.com/apimgr/shortner/src/config"
 )
 
@@ -44,6 +45,7 @@ func TestSecurityPolicyAPIHandlerUsesDefaultAndConfiguredPolicy(t *testing.T) {
 }
 
 func TestDPOAPIHandlerAlwaysReturnsFallbackShape(t *testing.T) {
+	t.Setenv("DOMAIN", "example.test")
 	fd := testSecurityFrontendDeps(t)
 	fd.cfg.Server.Contact.DPO.Name = "Privacy Officer"
 	fd.cfg.Server.Contact.General.Email = "privacy@example.test"
@@ -94,8 +96,12 @@ func TestPrivacyAPIHandlerIncludesDynamicDisclosureContract(t *testing.T) {
 	fd.cfg.Server.Privacy.Data.Sharing = []config.PrivacyDataShare{{Condition: "analytics", When: "With consent", Data: "Aggregate usage"}}
 	fd.cfg.Server.Privacy.Retention.ExportAvailable = true
 	fd.cfg.Server.Privacy.Retention.DeletionAvailable = true
-	fd.cfg.Server.Privacy.Cookies.Analytics.Description = "Analytics details"
-	fd.cfg.Server.Privacy.Cookies.Analytics.DescriptionSuffixSold = "May be shared."
+	fd.cfg.Server.Privacy.Cookies.PreferencesEnabled = false
+	fd.cfg.Server.Privacy.Cookies.AnalyticsEnabled = false
+	fd.cfg.Server.Branding.Content.Privacy = config.OperatorPageContent{
+		Format: "html",
+		Body:   config.LocalizedPageBody{Plain: "<p>Additional privacy details.</p><script>alert(1)</script>", Has: true},
+	}
 	fd.cfg.Server.Privacy.Retention.Period = config.PrivacyPeriod{LocalizedPageBody: config.LocalizedPageBody{Plain: "Operator retention period"}}
 	fd.cfg.Server.Tracking.Type = "matomo"
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/server/privacy", nil)
@@ -115,7 +121,7 @@ func TestPrivacyAPIHandlerIncludesDynamicDisclosureContract(t *testing.T) {
 	if !response.OK {
 		t.Fatalf("response = %s, want ok", rec.Body.String())
 	}
-	for _, key := range []string{"summary", "cookies", "data", "tracking", "retention", "third_party", "ccpa", "content"} {
+	for _, key := range []string{"summary", "cookies", "data", "tracking", "retention", "third_party", "ccpa", "content", "extension"} {
 		if _, ok := response.Data[key]; !ok {
 			t.Errorf("privacy response missing %q", key)
 		}
@@ -132,9 +138,20 @@ func TestPrivacyAPIHandlerIncludesDynamicDisclosureContract(t *testing.T) {
 		t.Errorf("content = %#v, want built-in disclosure and request-aware TLS details", content)
 	}
 	cookies := response.Data["cookies"].(map[string]any)
+	essential := cookies["essential"].(map[string]any)
+	if essential["enabled"] != true || essential["description"] == "" {
+		t.Errorf("essential cookie disclosure = %#v, want a fixed enabled localized category", essential)
+	}
+	preferences := cookies["preferences"].(map[string]any)
+	if preferences["enabled"] != false || preferences["description"] == "" {
+		t.Errorf("preferences cookie disclosure = %#v, want localized description and disabled category", preferences)
+	}
 	analytics := cookies["analytics"].(map[string]any)
-	if analytics["description"] != "Analytics details May be shared." {
-		t.Errorf("analytics description = %#v, want sold-status suffix", analytics["description"])
+	if analytics["description"] != "Help us understand how visitors use the site. Analytics data may be shared with third parties." || analytics["enabled"] != false {
+		t.Errorf("analytics = %#v, want translated sold-status description and disabled category", analytics)
+	}
+	if extension, ok := response.Data["extension"].(string); !ok || !strings.Contains(extension, "<p>Additional privacy details.</p>") || strings.Contains(extension, "<script") {
+		t.Errorf("extension = %#v, want sanitized operator extension", response.Data["extension"])
 	}
 	retention := response.Data["retention"].(map[string]any)
 	if retention["period"] != "Operator retention period" {
@@ -143,6 +160,29 @@ func TestPrivacyAPIHandlerIncludesDynamicDisclosureContract(t *testing.T) {
 	tracking := response.Data["tracking"].(map[string]any)
 	if tracking["enabled"] != true || tracking["type"] != "matomo" || tracking["type_name"] != "Matomo" {
 		t.Errorf("tracking = %#v, want configured Matomo provider", tracking)
+	}
+}
+
+func TestPrivacyAPIHandlerUsesLocalizedConsentMessageFallback(t *testing.T) {
+	fd := testSecurityFrontendDeps(t)
+	fd.cfg.Server.Privacy.Data.Sold = true
+	fd.cfg.Server.Privacy.Consent.MessageIfSold = ""
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/server/privacy", nil)
+	req.Header.Set("Accept-Language", "fr")
+	rec := httptest.NewRecorder()
+	fd.privacyAPIHandler(rec, req)
+	var response struct {
+		Data struct {
+			Content struct {
+				ConsentMessage string `json:"consent_message"`
+			} `json:"content"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := response.Data.Content.ConsentMessage, i18n.Translate("fr", "privacy.consent.message"); got != want {
+		t.Fatalf("consent_message = %q, want translated fallback %q", got, want)
 	}
 }
 

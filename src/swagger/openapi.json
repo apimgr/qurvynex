@@ -1717,10 +1717,34 @@
                 "type": "object"
               },
               "essential": {
-                "type": "boolean"
+                "properties": {
+                  "description": {
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "description"
+                ],
+                "type": "object"
               },
               "preferences": {
-                "type": "boolean"
+                "properties": {
+                  "description": {
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "description"
+                ],
+                "type": "object"
               }
             },
             "required": [
@@ -1733,7 +1757,26 @@
           "data": {
             "properties": {
               "sharing": {
-                "type": "boolean"
+                "items": {
+                  "properties": {
+                    "condition": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "string"
+                    },
+                    "when": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "condition",
+                    "when",
+                    "data"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
               },
               "sold": {
                 "type": "boolean"
@@ -1748,6 +1791,9 @@
               "sharing"
             ],
             "type": "object"
+          },
+          "extension": {
+            "type": "string"
           },
           "retention": {
             "properties": {
@@ -1791,7 +1837,27 @@
             "properties": {
               "services": {
                 "items": {
-                  "type": "string"
+                  "properties": {
+                    "data_sent": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "policy_url": {
+                      "type": "string"
+                    },
+                    "purpose": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "purpose",
+                    "data_sent",
+                    "policy_url"
+                  ],
+                  "type": "object"
                 },
                 "type": "array"
               }
@@ -1833,7 +1899,8 @@
           "retention",
           "third_party",
           "ccpa",
-          "content"
+          "content",
+          "extension"
         ],
         "type": "object"
       },

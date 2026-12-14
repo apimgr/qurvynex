@@ -89,7 +89,7 @@ func (fd *frontendDeps) trackingScriptHandler(w http.ResponseWriter, r *http.Req
 	if current := fd.branding.load(cfg); current != nil && current.Config != nil {
 		cfg = current.Config
 	}
-	if (fd.resolver != nil && fd.resolver.IsOverlay(r)) || !readConsent(r).Analytics || !cfg.Server.Privacy.Cookies.Analytics.Enabled {
+	if (fd.resolver != nil && fd.resolver.IsOverlay(r)) || !readConsent(r).Analytics || !cfg.Server.Privacy.Cookies.AnalyticsEnabled {
 		http.NotFound(w, r)
 		return
 	}

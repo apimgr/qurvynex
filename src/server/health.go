@@ -356,14 +356,14 @@ func (h *healthDeps) cacheHealth(ctx context.Context) string {
 func healthDatabaseIdentity(cfg *config.Config) (string, string) {
 	driver := "sqlite"
 	if cfg != nil && strings.TrimSpace(cfg.Server.Database.Driver) != "" {
-		driver = strings.ToLower(strings.TrimSpace(cfg.Server.Database.Driver))
+		driver = cfg.Server.Database.NormalizedDriver()
 	} else if cfg != nil && strings.HasPrefix(strings.ToLower(strings.TrimSpace(cfg.Server.Database.URL)), "libsql://") {
 		driver = "libsql"
 	}
-	if driver != "libsql" {
+	if driver == "sqlite" || driver == "sqlite2" || driver == "sqlite3" {
 		return "sqlite", "local"
 	}
-	return "libsql", "remote"
+	return driver, "remote"
 }
 
 func (h *healthDeps) schedulerHealth() string {
@@ -868,7 +868,7 @@ func formatHealthFrontendText(resp HealthResponse, requests ...*http.Request) st
 	fmt.Fprintf(&b, "%s:    %s\n", i18n.Translate(lang, "health.status"), healthValueLabel(lang, resp.Status))
 	if resp.Status == "degraded" {
 		for _, reason := range resp.DegradedReasons {
-			fmt.Fprintf(&b, "%s: %s\n", i18n.Translate(lang, "health.degraded_reasons"), i18n.Translate(lang, "health.reason_"+reason))
+			fmt.Fprintf(&b, "%s: %s\n", i18n.Translate(lang, "health.degraded_reasons_title"), i18n.Translate(lang, "health.degraded_reasons."+reason))
 		}
 	}
 	fmt.Fprintf(&b, "%s:   %s\n", i18n.Translate(lang, "health.version"), resp.Version)

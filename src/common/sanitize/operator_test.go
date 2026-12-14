@@ -45,3 +45,10 @@ func TestLoadOperatorContentEnforcesSizeLimit(t *testing.T) {
 		t.Fatal("oversized operator content should be rejected")
 	}
 }
+
+func TestSanitizeOperatorHTMLRelevelsFromShallowestHeading(t *testing.T) {
+	got := string(SanitizeOperatorHTML("<h2>Overview</h2><h4>Detail</h4><h6>Deep detail</h6>", "about"))
+	if !strings.Contains(got, "<h3>Overview</h3>") || !strings.Contains(got, "<h4>Detail</h4>") || !strings.Contains(got, "<h5>Deep detail</h5>") {
+		t.Fatalf("operator HTML headings were not re-leveled: %q", got)
+	}
+}

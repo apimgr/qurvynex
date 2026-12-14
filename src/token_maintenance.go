@@ -51,7 +51,7 @@ func runTokenMaintenance(binaryName string, resolved paths.Paths, args []string)
 			fmt.Fprintln(os.Stderr, cliConfigWarning(binaryName, warning))
 		}
 	}
-	sqlDB, err := db.Open(cfg.Server.Database.URL, db.DefaultPool(), nil)
+	sqlDB, err := db.Open(cfg.Server.Database.ConnectionURL(), db.DefaultPool(), nil)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 		return 1

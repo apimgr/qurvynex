@@ -62,6 +62,14 @@ func ApplyConnectionEnvironment(cfg *Config) []string {
 			derived = "libsql"
 		case "file", "sqlite", "sqlite2", "sqlite3":
 			derived = "sqlite"
+		case "postgres", "postgresql":
+			derived = "postgres"
+		case "mysql":
+			derived = "mysql"
+		case "mariadb":
+			derived = "mysql"
+		case "mssql", "sqlserver":
+			derived = "mssql"
 		}
 		if derived != "" {
 			if explicit := strings.TrimSpace(os.Getenv("DATABASE_DRIVER")); cfg.firstRun && os.Getenv("DATABASE_URL") == "" && explicit != "" && !strings.EqualFold(explicit, derived) {
@@ -78,6 +86,12 @@ func ApplyConnectionEnvironment(cfg *Config) []string {
 	} else if explicit := strings.TrimSpace(os.Getenv("DATABASE_DRIVER")); !cfg.firstRun && explicit != "" && !strings.EqualFold(explicit, cfg.Server.Database.Driver) {
 		warnings = append(warnings, "DATABASE_DRIVER differs from the saved database driver and was ignored")
 	}
+	if !cfg.databaseURLConfigured && strings.TrimSpace(cfg.Server.Database.Host) != "" &&
+		isRemoteDatabaseDriver(cfg.Server.Database.Driver) &&
+		!cfg.databaseURLSeeded && !cfg.databaseURLEnv &&
+		!hasExplicitDatabaseConnectionString(cfg.Server.Database.URL) {
+		cfg.Server.Database.URL = ""
+	}
 	cacheScheme := strings.ToLower(connectionScheme(cfg.Server.Cache.URL))
 	switch cacheScheme {
 	case "redis", "rediss":
@@ -93,6 +107,12 @@ func ApplyConnectionEnvironment(cfg *Config) []string {
 	if query := connectionQuery(cfg.Server.Cache.URL); strings.EqualFold(query.Get("tls"), "true") || strings.EqualFold(query.Get("sslmode"), "require") || strings.EqualFold(query.Get("sslmode"), "verify-full") || strings.EqualFold(query.Get("encrypt"), "true") {
 		cfg.Server.Cache.TLS = true
 	}
+	if cfg.Server.Cache.TLSCA != "" || cfg.Server.Cache.TLSCert != "" || cfg.Server.Cache.TLSKey != "" {
+		cfg.Server.Cache.TLS = true
+	}
+	if cfg.Server.Cache.TLSCA != "" {
+		cfg.Server.Cache.TLSSkipVerify = false
+	}
 	if value, present := connectionQuery(cfg.Server.Cache.URL)["tls_skip_verify"]; present && len(value) > 0 {
 		cfg.Server.Cache.TLSSkipVerify = !strings.EqualFold(value[0], "false")
 	}
@@ -102,6 +122,18 @@ func ApplyConnectionEnvironment(cfg *Config) []string {
 		}
 	}
 	return warnings
+}
+
+func hasExplicitDatabaseConnectionString(raw string) bool {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return false
+	}
+	if connectionScheme(value) != "" {
+		return true
+	}
+	lower := strings.ToLower(value)
+	return strings.HasPrefix(lower, "host=") || strings.HasPrefix(lower, "server=")
 }
 
 func seedDatabaseFields(cfg *Config) []string {
@@ -142,8 +174,16 @@ func seedDatabaseFields(cfg *Config) []string {
 	case "turso":
 		driver = "libsql"
 	}
-	if driver != "" && driver != "sqlite" && driver != "libsql" {
-		return []string{"DB_TYPE is unsupported; use sqlite or libsql"}
+	switch driver {
+	case "pgsql", "postgresql":
+		driver = "postgres"
+	case "mariadb":
+		driver = "mysql"
+	case "turso":
+		driver = "libsql"
+	}
+	if driver != "" && driver != "sqlite" && driver != "libsql" && driver != "postgres" && driver != "mysql" && driver != "mssql" {
+		return []string{"DB_TYPE is unsupported; use sqlite, libsql, postgres, mysql, or mssql"}
 	}
 	if driver != "" {
 		cfg.Server.Database.Driver = driver
@@ -167,7 +207,28 @@ func seedDatabaseFields(cfg *Config) []string {
 				return []string{"DB_HOST must be an absolute SQLite path"}
 			}
 			cfg.databaseURLSeeded = true
+		case "postgres", "mysql", "mssql":
+			cfg.Server.Database.Host = host
 		}
+	}
+	if value := strings.TrimSpace(os.Getenv("DB_PORT")); value != "" {
+		cfg.Server.Database.Port = value
+	}
+	if value := os.Getenv("DB_NAME"); value != "" {
+		cfg.Server.Database.Name = value
+	}
+	if value := os.Getenv("DB_USER"); value != "" {
+		cfg.Server.Database.Username = value
+	}
+	if value := os.Getenv("DB_PASSWORD"); value != "" {
+		if driver == "libsql" || driver == "sqlite" {
+			return []string{"DB_PASSWORD is not used by sqlite or libsql"}
+		}
+		cfg.Server.Database.Password = value
+	}
+	if value := os.Getenv("DB_TYPE"); value != "" {
+		cfg.Server.Database.Driver = driver
+		cfg.databaseDriverSeeded = true
 	}
 	if token := os.Getenv("DB_TOKEN"); token != "" && driver == "libsql" {
 		cfg.Server.Database.Token = token
@@ -178,16 +239,207 @@ func seedDatabaseFields(cfg *Config) []string {
 	if driver == "libsql" && host == "" {
 		return []string{"DB_HOST is required for DB_TYPE=libsql"}
 	}
-	var ignored []string
-	for _, name := range []string{"DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD"} {
-		if strings.TrimSpace(os.Getenv(name)) != "" {
-			ignored = append(ignored, name)
+	return nil
+}
+
+// ConnectionURL constructs a driver-native URL from separate database fields.
+func (database Database) ConnectionURL() string {
+	if strings.TrimSpace(database.URL) != "" {
+		return database.mysqlURLWithTLS(database.URL)
+	}
+	driver := database.NormalizedDriver()
+	host := strings.TrimSpace(database.Host)
+	if host == "" || driver == "" || driver == "sqlite" || driver == "libsql" {
+		return database.URL
+	}
+	userinfo := ""
+	if database.Username != "" {
+		user := url.User(database.Username)
+		if database.Password != "" {
+			user = url.UserPassword(database.Username, database.Password)
+		}
+		userinfo = user.String() + "@"
+	}
+	port := strings.TrimSpace(database.Port)
+	isUnixSocket := strings.HasPrefix(strings.ToLower(host), "unix://")
+	if port != "" && !isUnixSocket {
+		host = net.JoinHostPort(strings.Trim(host, "[]"), port)
+	}
+	name := strings.TrimPrefix(strings.TrimSpace(database.Name), "/")
+	if isUnixSocket {
+		socket := strings.TrimPrefix(host, "unix://")
+		switch driver {
+		case "postgres", "postgresql", "pgsql":
+			fields := []string{"host=" + quoteLibPQValue(socket)}
+			if port != "" {
+				fields = append(fields, "port="+quoteLibPQValue(port))
+			}
+			if name != "" {
+				fields = append(fields, "dbname="+quoteLibPQValue(name))
+			}
+			if database.Username != "" {
+				fields = append(fields, "user="+quoteLibPQValue(database.Username))
+			}
+			if database.Password != "" {
+				fields = append(fields, "password="+quoteLibPQValue(database.Password))
+			}
+			if database.SSLMode != "" {
+				fields = append(fields, "sslmode="+quoteLibPQValue(database.SSLMode))
+			}
+			return strings.Join(fields, " ")
+		case "mysql", "mariadb":
+			credentials := ""
+			if database.Username != "" {
+				credentials = database.Username
+				if database.Password != "" {
+					credentials += ":" + database.Password
+				}
+				credentials += "@"
+			}
+			dsn := credentials + "unix(" + socket + ")/" + name
+			if tlsMode := mysqlTLSMode(database.SSLMode); tlsMode != "" {
+				dsn += "?tls=" + url.QueryEscape(tlsMode)
+			}
+			return dsn
 		}
 	}
-	if len(ignored) > 0 {
-		return []string{"ignored unsupported database settings: " + strings.Join(ignored, ", ")}
+	switch driver {
+	case "postgres", "postgresql", "pgsql":
+		u := url.URL{Scheme: "postgres", User: nil, Host: host, Path: "/" + name}
+		if userinfo != "" {
+			parsed, _ := url.Parse("postgres://" + userinfo + host)
+			u.User = parsed.User
+		}
+		query := u.Query()
+		if database.SSLMode != "" {
+			query.Set("sslmode", database.SSLMode)
+		}
+		u.RawQuery = query.Encode()
+		return u.String()
+	case "mysql", "mariadb":
+		u := url.URL{Scheme: "mysql", User: nil, Host: host, Path: "/" + name}
+		if userinfo != "" {
+			parsed, _ := url.Parse("mysql://" + userinfo + host)
+			u.User = parsed.User
+		}
+		if tlsMode := mysqlTLSMode(database.SSLMode); tlsMode != "" {
+			query := u.Query()
+			query.Set("tls", tlsMode)
+			u.RawQuery = query.Encode()
+		}
+		return u.String()
+	case "mssql", "sqlserver":
+		u := url.URL{Scheme: "sqlserver", Host: host}
+		if userinfo != "" {
+			parsed, _ := url.Parse("sqlserver://" + userinfo + host)
+			u.User = parsed.User
+		}
+		query := u.Query()
+		query.Set("database", name)
+		if database.SSLMode != "" {
+			query.Set("encrypt", map[string]string{"disable": "disable", "require": "true", "verify-ca": "true", "verify-full": "true", "prefer": "true"}[database.SSLMode])
+		}
+		u.RawQuery = query.Encode()
+		return u.String()
+	default:
+		return ""
 	}
-	return nil
+}
+
+func (database Database) mysqlURLWithTLS(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return raw
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "mysql" && scheme != "mariadb" {
+		return raw
+	}
+	u.Scheme = "mysql"
+	query := u.Query()
+	if _, hasTLS := query["tls"]; hasTLS {
+		return u.String()
+	}
+	if values, hasSSL := query["ssl"]; hasSSL && len(values) > 0 {
+		query.Set("tls", mysqlSSLQueryMode(values[len(values)-1]))
+		query.Del("ssl")
+	} else if values, hasSSLMode := query["sslmode"]; hasSSLMode && len(values) > 0 {
+		query.Set("tls", mysqlTLSMode(values[len(values)-1]))
+		query.Del("sslmode")
+	} else if database.SSLMode != "" {
+		query.Set("tls", mysqlTLSMode(database.SSLMode))
+	}
+	u.RawQuery = query.Encode()
+	return u.String()
+}
+
+func mysqlTLSMode(mode string) string {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "disable":
+		return "false"
+	case "prefer":
+		return "preferred"
+	case "require":
+		return "skip-verify"
+	case "verify-ca", "verify-full":
+		return "true"
+	default:
+		return ""
+	}
+}
+
+func mysqlSSLQueryMode(mode string) string {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "false", "disabled":
+		return "false"
+	case "optional", "preferred":
+		return "preferred"
+	case "true", "required":
+		return "skip-verify"
+	default:
+		return mode
+	}
+}
+
+func quoteLibPQValue(value string) string {
+	value = strings.ReplaceAll(value, `\`, `\\`)
+	value = strings.ReplaceAll(value, `'`, `\'`)
+	return `'` + value + `'`
+}
+
+// NormalizedDriver returns the canonical database engine name used by the
+// database layer and health responses.
+func (database Database) NormalizedDriver() string {
+	switch strings.ToLower(strings.TrimSpace(database.Driver)) {
+	case "sqlite2", "sqlite3":
+		return "sqlite"
+	case "turso":
+		return "libsql"
+	case "pgsql", "postgresql", "pgx":
+		return "postgres"
+	case "mariadb":
+		return "mysql"
+	case "sqlserver":
+		return "mssql"
+	default:
+		if strings.TrimSpace(database.Driver) == "" {
+			return "sqlite"
+		}
+		return strings.ToLower(strings.TrimSpace(database.Driver))
+	}
+}
+
+// IsRemote reports whether the configured database is one of the supported
+// remote engines.
+func (database Database) IsRemote() bool { return isRemoteDatabaseDriver(database.Driver) }
+
+func isRemoteDatabaseDriver(driver string) bool {
+	switch strings.ToLower(strings.TrimSpace(driver)) {
+	case "libsql", "turso", "postgres", "postgresql", "pgsql", "mysql", "mariadb", "mssql", "sqlserver":
+		return true
+	default:
+		return false
+	}
 }
 
 func seedCacheFields(cfg *Config) []string {
@@ -264,7 +516,10 @@ func changedInitOnlyConnectionVariables(cfg *Config) []string {
 	var warnings []string
 	checks := []struct{ name, current string }{
 		{"DB_TYPE", cfg.Server.Database.Driver}, {"DATABASE_DRIVER", cfg.Server.Database.Driver},
-		{"DB_HOST", cfg.Server.Database.URL}, {"DB_TOKEN", cfg.Server.Database.Token},
+		{"DB_HOST", cfg.Server.Database.Host},
+		{"DB_PORT", cfg.Server.Database.Port}, {"DB_NAME", cfg.Server.Database.Name},
+		{"DB_USER", cfg.Server.Database.Username}, {"DB_PASSWORD", cfg.Server.Database.Password},
+		{"DB_TOKEN", cfg.Server.Database.Token},
 		{"CACHE_TYPE", cfg.Server.Cache.Type}, {"CACHE_HOST", cfg.Server.Cache.Host},
 		{"CACHE_PORT", strconv.Itoa(cfg.Server.Cache.Port)}, {"CACHE_DB", strconv.Itoa(cfg.Server.Cache.DB)},
 		{"CACHE_USER", cfg.Server.Cache.Username}, {"CACHE_PASSWORD", cfg.Server.Cache.Password},
@@ -285,11 +540,13 @@ func ValidateConnectionSettings(cfg *Config) []string {
 	}
 	warnings := []string{}
 	databaseURL := strings.TrimSpace(cfg.Server.Database.URL)
-	if looksLikeUnsupportedConnectionString(databaseURL) {
+	if databaseURL == "" && isRemoteDatabaseDriver(cfg.Server.Database.Driver) && strings.TrimSpace(cfg.Server.Database.Host) != "" {
+		// Separate remote fields are a complete supported connection form.
+	} else if looksLikeUnsupportedConnectionString(databaseURL) {
 		warnings = append(warnings, "invalid server.database.url; use the URL form")
 	} else if scheme := strings.ToLower(connectionScheme(databaseURL)); scheme != "" {
 		switch scheme {
-		case "libsql", "https":
+		case "libsql", "https", "postgres", "postgresql", "mysql", "mariadb", "mssql", "sqlserver":
 		case "http":
 			u, _ := url.Parse(databaseURL)
 			if u == nil || !privateConnectionHost(u.Hostname()) {

@@ -228,9 +228,12 @@
     "status_value": "ステータス：{value}",
     "restart_required": "再起動が必要",
     "shutting_down": "シャットダウン中",
-    "degraded_reasons": "劣化の理由",
-    "reason_server_token_invalid": "オペレータートークンが無効なため、オペレーター認証を利用できません。",
-    "reason_secrets_unreadable": "シークレットファイルを読み取れないため、設定済みのシークレットを利用できません。",
+    "degraded_reasons_title": "縮退状態の理由",
+    "degraded_reasons": {
+      "server_token_invalid": "オペレータートークンが無効なため、オペレーター認証を利用できません。",
+      "secrets_unreadable": "シークレットファイルを読み取れないため、設定済みのシークレットを利用できません。",
+      "config_conflict": "旧設定エイリアスが競合しているため、移行をスキップしました。"
+    },
     "section": {
       "version": "バージョン",
       "runtime": "実行環境",
@@ -415,7 +418,7 @@
     "when_shared": "データが共有される場合",
     "data_retention": "データの保持",
     "retention": {
-      "period": "作成したリソースは、有効期限が切れるか、所有者トークンで削除するまで保持されます。設定はブラウザー Cookie にのみ保存されます。クライアント IP を含む運用ログとクリック記録は、運営者が設定した保存期間に従います。"
+      "period": "作成したリソースは、有効期限が切れるか、所有者トークンで削除するまで保持されます。設定はブラウザー Cookie にのみ保存されます。運用ログは最長30日間保持されます。匿名化された分析データは最長12か月間保持される場合があります。"
     },
     "operator_extension": "追加のプライバシー情報",
     "your_rights": "お客様の権利",
@@ -454,7 +457,14 @@
     },
     "analytics_note": "Clearnet の完全なクライアント IP は運営者の調査用にサーバー側のクリック記録へ保存され、公開統計には含まれません。",
     "gpc_notice": "Global Privacy Control was received. This request is treated as an opt-out of sale or sharing and behavioral profiling.",
-    "dnt_notice": "Do Not Track was received and honored for this request."
+    "dnt_notice": "Do Not Track was received and honored for this request.",
+    "cookies": {
+      "essential": "サイトの動作に必要です。所有者 Cookie、セキュリティトークン、同意 Cookie が含まれます。",
+      "preferences": "テーマ、言語、インターフェースの設定などを記憶します。",
+      "analytics": "訪問者がサイトをどのように利用しているかを把握するために役立ちます。",
+      "analytics_suffix_not_sold": "分析データは匿名化され、販売されることはありません。",
+      "analytics_suffix_sold": "分析データは第三者と共有される場合があります。"
+    }
   },
   "ccpa": {
     "title": "カリフォルニア州プライバシー権（CCPA）",
@@ -624,9 +634,6 @@
     "essential": "必須",
     "preferences": "設定",
     "analytics": "解析",
-    "essential_description": "サイトの動作に必要です。これらは無効にできません。",
-    "preference_description": "テーマ、言語、インターフェースの設定などを記憶します。",
-    "analytics_description": "サイトの利用状況を把握するために役立ちます。",
     "save_preferences": "設定を保存"
   },
   "footer": {

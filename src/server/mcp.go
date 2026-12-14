@@ -314,6 +314,13 @@ func mcpOriginAllowed(fd *frontendDeps, r *http.Request, raw string) bool {
 			if host == "" {
 				continue
 			}
+			hostname, _ := splitHostPort(host)
+			if hostname == "" {
+				hostname = host
+			}
+			if !fd.resolver.requestHostAllowed(hostname) {
+				continue
+			}
 			proto := strings.ToLower(strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0]))
 			if proto == "" {
 				proto = "https"
@@ -322,6 +329,9 @@ func mcpOriginAllowed(fd *frontendDeps, r *http.Request, raw string) bool {
 				return true
 			}
 		}
+	}
+	if fd.resolver.requestHostAllowed(u.Hostname()) && matchesListeners(u.Host) {
+		return true
 	}
 	domains := fd.resolver.KnownDomains()
 	if len(domains) > 0 {

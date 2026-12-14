@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"os"
 	"path/filepath"
@@ -45,6 +46,12 @@ func TestReadCacheSyncIsRemoteAuthoritative(t *testing.T) {
 	if _, err := remote.ExecContext(ctx, `INSERT INTO owners(id) VALUES(?)`, "remote-owner"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := remote.ExecContext(ctx, `INSERT INTO ip_blocks(ip,reason,blocked_at,expires_at) VALUES(?,?,?,?)`, "192.0.2.1", "test", 100, 200); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := remote.ExecContext(ctx, `INSERT INTO update_check_state(id,channel,current_version,latest_version,available,checked_at) VALUES(?,?,?,?,?,?)`, "server", "stable", "1.0.0", "1.1.0", 1, 300); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := local.ExecContext(ctx, `INSERT INTO owners(id) VALUES(?)`, "stale-owner"); err != nil {
 		t.Fatal(err)
 	}
@@ -58,6 +65,143 @@ func TestReadCacheSyncIsRemoteAuthoritative(t *testing.T) {
 	}
 	if err := local.r.QueryRowContext(ctx, `SELECT COUNT(*) FROM owners WHERE id='stale-owner'`).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("stale row count = %d, err = %v", count, err)
+	}
+	var reason string
+	if err := local.r.QueryRowContext(ctx, `SELECT reason FROM ip_blocks WHERE ip=?`, "192.0.2.1").Scan(&reason); err != nil || reason != "test" {
+		t.Fatalf("mirrored ip block reason = %q, err = %v", reason, err)
+	}
+	var latestVersion string
+	if err := local.r.QueryRowContext(ctx, `SELECT latest_version FROM update_check_state WHERE id=?`, "server").Scan(&latestVersion); err != nil || latestVersion != "1.1.0" {
+		t.Fatalf("mirrored update version = %q, err = %v", latestVersion, err)
+	}
+}
+
+func TestStaleMirrorReadFallsBackWhenRemoteFails(t *testing.T) {
+	ctx := context.Background()
+	remote, err := OpenSQLite(filepath.Join(t.TempDir(), "remote.db"), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = remote.Close() })
+	local, err := OpenSQLite(filepath.Join(t.TempDir(), "cache.db"), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = local.Close() })
+	for _, store := range []*Store{remote, local} {
+		if err := EnsureSchema(ctx, store); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := prepareMirrorJournal(ctx, local); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := remote.ExecContext(ctx, `INSERT INTO owners(id) VALUES(?)`, "cached-owner"); err != nil {
+		t.Fatal(err)
+	}
+	cache := &readCache{
+		db: local.r, writer: local.w, maxAge: time.Minute, root: remote,
+		stop: make(chan struct{}), done: make(chan struct{}),
+	}
+	close(cache.done)
+	remote.cache = cache
+	if err := cache.sync(ctx, remote.r); err != nil {
+		t.Fatal(err)
+	}
+	cache.usable.Store(true)
+	cache.lastSync.Store(time.Now().Add(-2 * time.Minute).UnixNano())
+	if err := remote.r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var owner string
+	if err := remote.Read(ctx).QueryRowContext(ctx, `SELECT id FROM owners`).Scan(&owner); err != nil {
+		t.Fatalf("stale read did not retry against the mirror: %v", err)
+	}
+	if owner != "cached-owner" {
+		t.Fatalf("mirror owner = %q, want cached-owner", owner)
+	}
+	if !cache.remoteUnavailable.Load() {
+		t.Fatal("failed remote probe did not switch the store to degraded mode")
+	}
+}
+
+func TestDirtyAndSyncingReadsFallBackWhenRemotePingFails(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		dirty      bool
+		syncing    bool
+		cacheReady bool
+	}{
+		{name: "dirty", dirty: true, cacheReady: true},
+		{name: "syncing", syncing: true, cacheReady: true},
+		{name: "unusable mirror", dirty: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := context.Background()
+			remote, err := OpenSQLite(filepath.Join(t.TempDir(), "remote.db"), 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = remote.Close() })
+			local, err := OpenSQLite(filepath.Join(t.TempDir(), "cache.db"), 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = local.Close() })
+			for _, store := range []*Store{remote, local} {
+				if err := EnsureSchema(ctx, store); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := prepareMirrorJournal(ctx, local); err != nil {
+				t.Fatal(err)
+			}
+			for _, store := range []*Store{remote, local} {
+				if _, err := store.ExecContext(ctx, `INSERT INTO owners(id) VALUES(?)`, "cached-owner"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cache := &readCache{
+				db: local.r, writer: local.w, root: remote,
+				stop: make(chan struct{}), done: make(chan struct{}),
+			}
+			close(cache.done)
+			cache.usable.Store(test.cacheReady)
+			cache.dirty.Store(test.dirty)
+			cache.syncing.Store(test.syncing)
+			if test.syncing {
+				cache.remoteStore = remote
+			}
+			remote.cache = cache
+			if err := remote.r.Close(); err != nil {
+				t.Fatal(err)
+			}
+
+			readDB := cache.reader(ctx, remote.r)
+			if test.cacheReady {
+				if readDB != local.r {
+					t.Fatal("read did not fall back to the usable mirror")
+				}
+				var owner string
+				if err := readDB.QueryRowContext(ctx, `SELECT id FROM owners`).Scan(&owner); err != nil || owner != "cached-owner" {
+					t.Fatalf("mirror read owner = %q, err = %v", owner, err)
+				}
+				if !cache.remoteUnavailable.Load() {
+					t.Fatal("failed remote ping did not switch the store to degraded mode")
+				}
+				return
+			}
+			if readDB != remote.r {
+				t.Fatal("read used an unusable mirror instead of preserving the remote error")
+			}
+			if remote.route.Load() != nil {
+				t.Fatal("unusable mirror changed the store route")
+			}
+			var owner string
+			if err := readDB.QueryRowContext(ctx, `SELECT id FROM owners`).Scan(&owner); err == nil {
+				t.Fatal("closed remote read unexpectedly succeeded")
+			}
+		})
 	}
 }
 
@@ -420,9 +564,11 @@ func TestRemoteWriteQueuesCacheRefreshAndBypassesDirtyCache(t *testing.T) {
 
 	c.dirty.Store(true)
 	c.offline.Store(true)
+	c.remoteUnavailable.Store(true)
+	c.usable.Store(true)
 	remote.route.Store(&Store{w: c.writer, r: c.db, readOnly: true, cache: c})
-	if got := remote.Read(ctx); got != remote.r {
-		t.Fatal("dirty cache was served in offline mode")
+	if got := remote.Read(ctx); got != local.r {
+		t.Fatal("degraded read did not use the usable local mirror")
 	}
 }
 
@@ -547,6 +693,7 @@ func TestRemoteSyncRestoresRoutingAfterDegradedWrite(t *testing.T) {
 	if err := c.sync(ctx, remote.r); err != nil {
 		t.Fatal(err)
 	}
+	c.usable.Store(true)
 	c.openRemote = func() (*Store, error) {
 		reopened, err := OpenSQLite(remotePath, 1)
 		if err != nil {
@@ -558,9 +705,12 @@ func TestRemoteSyncRestoresRoutingAfterDegradedWrite(t *testing.T) {
 		}
 		return reopened, nil
 	}
+	failedRemote := remote.r
+	remote.r = sql.OpenDB(unavailablePingConnector{})
+	if err := failedRemote.Close(); err != nil {
+		t.Fatal(err)
+	}
 	go c.loop(remote, 100*time.Millisecond)
-	_ = remote.w.Close()
-	_ = remote.r.Close()
 	offlineDeadline := time.Now().Add(5 * time.Second)
 	for (remote.current() == remote || !c.remoteUnavailable.Load()) && time.Now().Before(offlineDeadline) {
 		time.Sleep(10 * time.Millisecond)
@@ -595,6 +745,40 @@ func TestRemoteSyncRestoresRoutingAfterDegradedWrite(t *testing.T) {
 	if err := remote.Close(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+type unavailablePingConnector struct{}
+
+func (unavailablePingConnector) Connect(context.Context) (driver.Conn, error) {
+	return unavailablePingConn{}, nil
+}
+
+func (unavailablePingConnector) Driver() driver.Driver { return unavailablePingDriver{} }
+
+type unavailablePingDriver struct{}
+
+func (unavailablePingDriver) Open(string) (driver.Conn, error) {
+	return unavailablePingConn{}, nil
+}
+
+type unavailablePingConn struct{}
+
+func (unavailablePingConn) Prepare(string) (driver.Stmt, error) {
+	return nil, driver.ErrBadConn
+}
+
+func (unavailablePingConn) Close() error { return nil }
+
+func (unavailablePingConn) Begin() (driver.Tx, error) { return nil, driver.ErrBadConn }
+
+func (unavailablePingConn) Ping(context.Context) error { return driver.ErrBadConn }
+
+func (unavailablePingConn) QueryContext(context.Context, string, []driver.NamedValue) (driver.Rows, error) {
+	return nil, driver.ErrBadConn
+}
+
+func (unavailablePingConn) ExecContext(context.Context, string, []driver.NamedValue) (driver.Result, error) {
+	return nil, driver.ErrBadConn
 }
 
 func waitForCachedOwner(t *testing.T, cache *sql.DB, id string) {

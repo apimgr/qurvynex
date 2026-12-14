@@ -28,8 +28,8 @@
 <section class="section-card" id="cookie-preferences" aria-labelledby="privacy-cookies">
 <h2 class="section-card-title" id="privacy-cookies">{{t $lang "privacy.cookie_policy"}}</h2>
 <ul>
-{{if .CookieEssentialEnabled}}<li><strong>{{t $lang "cookie_consent.essential"}}</strong> &mdash; {{.CookieEssentialDescription}}</li>{{end}}
-{{if .CookiePreferencesEnabled}}<li><strong>{{t $lang "cookie_consent.preferences"}}</strong> &mdash; {{.CookiePreferencesDescription}}</li>{{end}}
+<li><strong>{{t $lang "cookie_consent.essential"}}</strong> &mdash; {{t $lang "privacy.cookies.essential"}}</li>
+{{if .CookiePreferencesEnabled}}<li><strong>{{t $lang "cookie_consent.preferences"}}</strong> &mdash; {{t $lang "privacy.cookies.preferences"}}</li>{{end}}
 {{if and .TrackingEnabled .CookieAnalyticsEnabled}}<li><strong>{{t $lang "cookie_consent.analytics"}}</strong> &mdash; {{.CookieAnalyticsDescription}}</li>{{end}}
 </ul>
 {{if .TrackingEnabled}}<p>{{t $lang "privacy.analytics_provider"}} <strong>{{.TrackingTypeName}}</strong>.</p>{{else}}<p>{{t $lang "privacy.no_analytics"}}</p>{{end}}
@@ -45,6 +45,14 @@
 <button type="submit" class="btn btn-primary btn-sm">{{.Base.ConsentAcceptLabel}}</button>
 </form>
 </div>
+<h3 class="section-card-title" id="privacy-cookie-preferences-title">{{t $lang "cookie_consent.preferences_title"}}</h3>
+<form method="POST" action="{{path "/server/consent"}}" aria-labelledby="privacy-cookie-preferences-title">
+<input type="hidden" name="csrf_token" value="{{.Base.CSRFToken}}">
+<input type="hidden" name="choice" value="save">
+<input type="hidden" name="return_to" value="/server/privacy#cookie-preferences">
+{{template "public/cookie-preference-fields" .}}
+<div class="form-actions"><button type="submit" class="btn btn-primary">{{t $lang "cookie_consent.save_preferences"}}</button></div>
+</form>
 <a href="{{path "/server/privacy#cookie-preferences"}}" class="policy-link" data-js-cookie-preferences>{{t $lang "privacy.manage_cookies"}}</a>
 </section>
 

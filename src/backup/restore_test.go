@@ -117,14 +117,87 @@ func TestDatabaseEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
-	if _, err := handle.Exec("CREATE TABLE links (id INTEGER PRIMARY KEY)"); err != nil {
-		t.Fatalf("create: %v", err)
+	for _, statement := range []string{
+		"CREATE TABLE links (id INTEGER PRIMARY KEY)",
+		"CREATE TABLE owners (id TEXT PRIMARY KEY)",
+		"CREATE TABLE app_secrets (name TEXT PRIMARY KEY, value TEXT NOT NULL)",
+		"CREATE TABLE rate_limits (key TEXT PRIMARY KEY, count INTEGER NOT NULL)",
+		"CREATE TABLE audit_log (id INTEGER PRIMARY KEY, event TEXT NOT NULL)",
+		"INSERT INTO owners(id) VALUES ('system')",
+		"INSERT INTO app_secrets(name, value) VALUES ('installation_secret', 'generated')",
+		"INSERT INTO rate_limits(key, count) VALUES ('ip:127.0.0.1', 1)",
+		"INSERT INTO audit_log(id, event) VALUES (1, 'startup')",
+	} {
+		if _, err := handle.Exec(statement); err != nil {
+			t.Fatalf("execute %q: %v", statement, err)
+		}
+	}
+	if err := handle.Close(); err != nil {
+		t.Fatalf("close populated database: %v", err)
+	}
+	if !DatabaseEmpty(populated) {
+		t.Error("server-owned rows and the seeded system owner must not prevent an empty-database restore")
+	}
+
+	handle, err = sql.Open("sqlite", "file:"+populated)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	if _, err := handle.Exec("INSERT INTO links(id) VALUES (1)"); err != nil {
+		t.Fatalf("insert link row: %v", err)
 	}
 	if err := handle.Close(); err != nil {
 		t.Fatalf("close populated database: %v", err)
 	}
 	if DatabaseEmpty(populated) {
-		t.Error("a database with application tables should not count as empty")
+		t.Error("a project resource row must make the database non-empty")
+	}
+
+	prefixed := filepath.Join(dir, "prefixed.db")
+	handle, err = sql.Open("sqlite", "file:"+prefixed)
+	if err != nil {
+		t.Fatalf("open prefixed database: %v", err)
+	}
+	for _, statement := range []string{
+		"CREATE TABLE srv_owners (id TEXT PRIMARY KEY)",
+		"CREATE TABLE srv_app_secrets (name TEXT PRIMARY KEY, value TEXT NOT NULL)",
+		"CREATE TABLE srv_links (id INTEGER PRIMARY KEY)",
+		"INSERT INTO srv_owners(id) VALUES ('system')",
+		"INSERT INTO srv_app_secrets(name, value) VALUES ('installation_secret', 'generated')",
+	} {
+		if _, err := handle.Exec(statement); err != nil {
+			t.Fatalf("execute %q: %v", statement, err)
+		}
+	}
+	if err := handle.Close(); err != nil {
+		t.Fatalf("close prefixed database: %v", err)
+	}
+	if !DatabaseEmpty(prefixed) {
+		t.Fatal("prefixed server-owned rows and the seeded system owner must not prevent restore")
+	}
+	handle, err = sql.Open("sqlite", "file:"+prefixed)
+	if err != nil {
+		t.Fatalf("reopen prefixed database: %v", err)
+	}
+	if _, err := handle.Exec("INSERT INTO srv_links(id) VALUES (1)"); err != nil {
+		t.Fatalf("insert prefixed link row: %v", err)
+	}
+	if err := handle.Close(); err != nil {
+		t.Fatalf("close prefixed database after link insert: %v", err)
+	}
+	if DatabaseEmpty(prefixed) {
+		t.Fatal("a prefixed project resource row must make the database non-empty")
+	}
+
+	remoteHandle, err := sql.Open("sqlite", "file:"+populated)
+	if err != nil {
+		t.Fatalf("open handle: %v", err)
+	}
+	if DatabaseEmptyHandle(remoteHandle) {
+		t.Error("DatabaseEmptyHandle accepted a project resource row")
+	}
+	if err := remoteHandle.Close(); err != nil {
+		t.Fatalf("close handle: %v", err)
 	}
 
 	// An unreadable/corrupt database must NOT be treated as disposable.

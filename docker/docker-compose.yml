@@ -21,9 +21,9 @@ services:
       PORT: 80
       TZ: ${TZ:-America/New_York}
       CACHE_URL: valkey://shortner-cache:6379
-      # For remote libsql/Turso: set DATABASE_DRIVER and DATABASE_URL
-      # DATABASE_DRIVER: libsql
-      # DATABASE_URL: libsql://your-db.turso.io?authToken={token}
+      # For remote databases: set DB_TYPE and the DB_HOST/DB_* connection fields
+      # DB_TYPE: postgres
+      # DB_HOST: database.example.test
     volumes:
       - '${CONFIG_PATH:-./volumes/config}:/config:z'
       - '${DATA_PATH:-./volumes/data}:/data:z'

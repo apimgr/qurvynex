@@ -42,6 +42,7 @@ func (s *recordingSecuritySender) SendRawWithAttachments(to []string, subject, b
 }
 
 func TestNotifySecurityReportSendsOneMaintainerNoticeAndMinimalAcknowledgment(t *testing.T) {
+	t.Setenv("DOMAIN", "example.test")
 	cfg := config.Default("")
 	cfg.Server.Contact.Security.Email = "security@example.test"
 	cfg.Server.Contact.General.Email = "contact@example.test"

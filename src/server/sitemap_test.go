@@ -18,6 +18,7 @@ import (
 )
 
 func TestSitemapRoutesServePublicPages(t *testing.T) {
+	t.Setenv("DOMAIN", "example.com")
 	cfg := config.Default(":memory:")
 	sd := &sitemapDeps{cfg: cfg, resolver: NewProxyResolver(nil), startTime: time.Date(2026, 10, 9, 0, 0, 0, 0, time.UTC)}
 	r := chi.NewRouter()
@@ -102,6 +103,7 @@ func TestBrandingAssetHandlerServesConfiguredImageAndRejectsTraversal(t *testing
 }
 
 func TestSitemapIncludesLiveLinkAndStatsResource(t *testing.T) {
+	t.Setenv("DOMAIN", "example.com")
 	sqlDB, err := db.Open(filepath.Join(t.TempDir(), "server.db"), db.DefaultPool(), nil)
 	if err != nil {
 		t.Fatalf("db.Open() error = %v", err)

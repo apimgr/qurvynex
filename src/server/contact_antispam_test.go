@@ -62,6 +62,7 @@ func TestContactReviewTokenBindsFieldsAndAge(t *testing.T) {
 }
 
 func TestContactOriginRequiresSameSiteContext(t *testing.T) {
+	t.Setenv("DOMAIN", "example.test")
 	fd := &frontendDeps{resolver: NewProxyResolver(nil)}
 	request := httptest.NewRequest("POST", "http://example.test/server/contact", nil)
 	if fd.contactOriginValid(request) {

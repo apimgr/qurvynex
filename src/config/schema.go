@@ -1,6 +1,7 @@
 package config
 
 import (
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -41,6 +42,28 @@ var configSections = [][2]string{
 
 func (c *Config) UnmarshalYAML(node *yaml.Node) error {
 	canonical := cloneYAMLNode(node)
+	if output := yamlMapEntry(canonical, "output"); output != nil {
+		if emoji := yamlMapEntry(output, "emoji"); emoji != nil {
+			if emoji.Tag == "!!null" {
+				removeYAMLPath(canonical, "output.emoji")
+			} else {
+				value, err := ParseBool(emoji.Value, false)
+				if err != nil {
+					c.outputEmojiInvalid = true
+					for index := 0; index+1 < len(output.Content); index += 2 {
+						if output.Content[index].Value == "emoji" {
+							output.Content = append(output.Content[:index], output.Content[index+2:]...)
+							break
+						}
+					}
+				} else if emoji.Tag != "!!null" {
+					c.outputEmojiInvalid = false
+					emoji.Tag = "!!bool"
+					emoji.Value = strconv.FormatBool(value)
+				}
+			}
+		}
+	}
 	moveCanonicalSectionsToServer(canonical)
 	return canonical.Decode((*configAlias)(c))
 }

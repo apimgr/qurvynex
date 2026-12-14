@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"html/template"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/microcosm-cc/bluemonday"
@@ -51,8 +52,13 @@ func relevelHeadings(content, requestHost string) string {
 	if err != nil {
 		return content
 	}
+	shallowest := 7
 	for _, fragment := range fragments {
-		relevelPageHeadings(fragment)
+		findShallowestHeading(fragment, &shallowest)
+	}
+	lastHeadingLevel := 0
+	for _, fragment := range fragments {
+		relevelPageHeadings(fragment, shallowest, &lastHeadingLevel)
 		addExternalLinkRel(fragment, requestHost)
 	}
 	var output bytes.Buffer
@@ -64,14 +70,38 @@ func relevelHeadings(content, requestHost string) string {
 	return output.String()
 }
 
-func relevelPageHeadings(root *html.Node) {
-	if root.Type == html.ElementNode && (root.Data == "h1" || root.Data == "h2") {
-		root.Data = "h3"
-		root.DataAtom = atom.H3
+func findShallowestHeading(root *html.Node, shallowest *int) {
+	if level := headingLevel(root); level > 0 && level < *shallowest {
+		*shallowest = level
 	}
 	for child := root.FirstChild; child != nil; child = child.NextSibling {
-		relevelPageHeadings(child)
+		findShallowestHeading(child, shallowest)
 	}
+}
+
+func relevelPageHeadings(root *html.Node, shallowest int, lastLevel *int) {
+	if level := headingLevel(root); level > 0 && shallowest <= 6 {
+		releveled := level - shallowest + 3
+		if *lastLevel > 0 && releveled > *lastLevel+1 {
+			releveled = *lastLevel + 1
+		}
+		if releveled > 6 {
+			releveled = 6
+		}
+		*lastLevel = releveled
+		root.Data = "h" + strconv.Itoa(releveled)
+		root.DataAtom = atom.Lookup([]byte(root.Data))
+	}
+	for child := root.FirstChild; child != nil; child = child.NextSibling {
+		relevelPageHeadings(child, shallowest, lastLevel)
+	}
+}
+
+func headingLevel(node *html.Node) int {
+	if node.Type != html.ElementNode || len(node.Data) != 2 || node.Data[0] != 'h' || node.Data[1] < '1' || node.Data[1] > '6' {
+		return 0
+	}
+	return int(node.Data[1] - '0')
 }
 
 func addExternalLinkRel(node *html.Node, requestHost string) {

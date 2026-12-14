@@ -384,7 +384,7 @@ func printPendingUpdate(p paths.Paths) {
 		fmt.Println(cliTF("cli.update.check_unknown", map[string]string{"checked": cliT("stats.never")}))
 		return
 	}
-	store, err := db.OpenAt(cfg.Server.Database.URL, p.DB, db.DefaultPool(), nil, cfg.Server.Database.Token)
+	store, err := db.OpenAt(cfg.Server.Database.ConnectionURL(), p.DB, db.DefaultPool(), nil, cfg.Server.Database.Token)
 	if err != nil {
 		fmt.Println(cliTF("cli.update.check_unknown", map[string]string{"checked": cliT("stats.never")}))
 		return

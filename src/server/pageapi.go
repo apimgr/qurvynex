@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/apimgr/shortner/src/apperr"
+	"github.com/apimgr/shortner/src/common/i18n"
 	"github.com/apimgr/shortner/src/pgp"
 	"github.com/apimgr/shortner/src/security"
 )
@@ -86,9 +87,14 @@ func (fd *frontendDeps) privacyAPIHandler(w http.ResponseWriter, r *http.Request
 	if retentionPeriod == "" {
 		retentionPeriod = t(r, "privacy.retention.period")
 	}
+	consentMessage := privacy.GetConsentMessage()
+	if consentMessage == "" {
+		consentMessage = t(r, "privacy.consent.message")
+	}
 	ccpaApplicable := privacy.Data.Sold
 	tracking := fd.cfg.Server.Tracking
 	trackingEnabled := tracking.Type != "" && tracking.Type != "none"
+	extension := string(fd.operatorHTML(r, "privacy", fd.operatorVariables(r)))
 	apperr.SendOK(w, map[string]any{
 		"title": t(r, "privacy.title"),
 		"summary": map[string]any{
@@ -97,11 +103,15 @@ func (fd *frontendDeps) privacyAPIHandler(w http.ResponseWriter, r *http.Request
 			"user_control":          true,
 		},
 		"cookies": map[string]any{
-			"essential":   privacy.Cookies.Essential,
-			"preferences": privacy.Cookies.Preferences,
+			"essential": map[string]any{
+				"enabled": true, "description": i18n.Translate(lang, "privacy.cookies.essential"),
+			},
+			"preferences": map[string]any{
+				"enabled": privacy.Cookies.PreferencesEnabled, "description": i18n.Translate(lang, "privacy.cookies.preferences"),
+			},
 			"analytics": map[string]any{
-				"enabled":     privacy.Cookies.Analytics.Enabled,
-				"description": privacy.GetAnalyticsDescription(),
+				"enabled":     privacy.Cookies.AnalyticsEnabled,
+				"description": privacy.GetAnalyticsDescription(lang),
 			},
 		},
 		"data": map[string]any{
@@ -121,11 +131,12 @@ func (fd *frontendDeps) privacyAPIHandler(w http.ResponseWriter, r *http.Request
 			"user_opted_out": hasCCPAOptOut(r),
 		},
 		"content": map[string]any{
-			"consent_message": privacy.GetConsentMessage(),
+			"consent_message": consentMessage,
 			"data_collection": translatedPrivacyText(r, "privacy.default_data_collection", privacyDataCollectionText),
 			"data_usage":      privacyUsageContent(r, privacy.Data.Sold),
 			"data_security":   translatedPrivacyText(r, "privacy.default_data_security", privacyDataSecurityText) + privacyTransportDisclosure(r),
 		},
+		"extension": extension,
 	})
 }
 

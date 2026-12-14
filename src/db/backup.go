@@ -83,7 +83,7 @@ func RecordBackupAt(ctx context.Context, dbPath string, record BackupMetadata) (
 }
 
 // RecordBackupOnHandle writes backup history through the active server
-// database, including a remote libSQL database.
+// database, including a remote database.
 func RecordBackupOnHandle(ctx context.Context, handle Handle, record BackupMetadata) error {
 	if handle == nil || record.Filename == "" || filepath.Base(record.Filename) != record.Filename || record.Filepath == "" || record.SizeBytes < 0 {
 		return fmt.Errorf("db: invalid backup metadata")

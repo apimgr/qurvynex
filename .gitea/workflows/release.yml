@@ -5,6 +5,7 @@ on:
     tags:
       - 'v*'
       - '[0-9]*.[0-9]*.[0-9]*'
+  workflow_dispatch: {}
 
 concurrency:
   group: release-${{ gitea.ref }}
@@ -209,7 +210,7 @@ jobs:
             echo "## Changes"
             git log --no-merges --format='- %s (%h)' "$RANGE"
             BREAKING="$(git log --no-merges --format='- %s (%h)' --grep='BREAKING CHANGE' "$RANGE")"
-            if [ -n "$BREAKING" ]; then echo; echo "## Breaking changes"; echo "$BREAKING"; fi
+            echo; echo "## Breaking changes"; echo "${BREAKING:-None.}"
           } > release-notes.md
 
       - name: Create Release

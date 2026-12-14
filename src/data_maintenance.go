@@ -92,7 +92,7 @@ func runDataMaintenance(binaryName string, p paths.Paths, args []string) (exitCo
 	if err := authorizeMaintenance(binaryName, cfg.Server.Token); err != nil {
 		return maintenanceError(binaryName, err)
 	}
-	h, err := db.Open(cfg.Server.Database.URL, db.DefaultPool(), nil)
+	h, err := db.Open(cfg.Server.Database.ConnectionURL(), db.DefaultPool(), nil)
 	if err != nil {
 		return maintenanceError(binaryName, err)
 	}
@@ -314,7 +314,7 @@ func runComplianceReport(binaryName string, p paths.Paths) (exitCode int) {
 	if err := authorizeMaintenance(binaryName, cfg.Server.Token); err != nil {
 		return maintenanceError(binaryName, err)
 	}
-	h, err := db.Open(cfg.Server.Database.URL, db.DefaultPool(), nil)
+	h, err := db.Open(cfg.Server.Database.ConnectionURL(), db.DefaultPool(), nil)
 	if err != nil {
 		return maintenanceError(binaryName, err)
 	}

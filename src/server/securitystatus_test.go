@@ -129,6 +129,38 @@ func TestSecurityReportStatusRendersReceivedState(t *testing.T) {
 	}
 }
 
+func TestSecurityReportStatusHEADDoesNotConsumeView(t *testing.T) {
+	fd := testSecurityFrontendDeps(t)
+	trackingID := seedReport(t, fd)
+	token := security.ReportToken(fd.installSecret, trackingID)
+	router := chi.NewRouter()
+	router.Get("/server/security/report/{tracking_id}", fd.securityReportStatusHandler)
+	handler := headMethodMiddleware(router)
+	target := "/server/security/report/" + trackingID + "?token=" + token
+
+	head := httptest.NewRecorder()
+	handler.ServeHTTP(head, httptest.NewRequest(http.MethodHead, target, nil))
+	if head.Code != http.StatusOK || head.Body.Len() != 0 {
+		t.Fatalf("HEAD status/body = %d/%q, want 200 and empty", head.Code, head.Body.String())
+	}
+	if len(head.Header().Values("Set-Cookie")) != 0 {
+		t.Fatalf("HEAD set cookies: %q", head.Header().Values("Set-Cookie"))
+	}
+	report, err := db.GetSecurityReport(context.Background(), fd.ld.sqlDB, trackingID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !report.LastViewedAt.IsZero() || !report.TokenLastUsed.IsZero() {
+		t.Fatalf("HEAD consumed view state: last_viewed_at=%v token_last_used=%v", report.LastViewedAt, report.TokenLastUsed)
+	}
+
+	get := httptest.NewRecorder()
+	handler.ServeHTTP(get, httptest.NewRequest(http.MethodGet, target, nil))
+	if get.Code != http.StatusOK {
+		t.Fatalf("GET after HEAD = %d, want 200", get.Code)
+	}
+}
+
 func TestSecurityReportStatusIsMountedOnFrontendRouter(t *testing.T) {
 	fd := testSecurityFrontendDeps(t)
 	trackingID := seedReport(t, fd)

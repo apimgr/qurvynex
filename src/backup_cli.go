@@ -40,7 +40,7 @@ func (e *backupEnv) openDatabase() error {
 	if e.database != nil {
 		return nil
 	}
-	store, err := db.OpenAt(e.cfg.Server.Database.URL, e.paths.DB, db.DefaultPool(), nil, e.cfg.Server.Database.Token)
+	store, err := db.OpenAt(e.cfg.Server.Database.ConnectionURL(), e.paths.DB, db.DefaultPool(), nil, e.cfg.Server.Database.Token)
 	if err != nil {
 		return err
 	}

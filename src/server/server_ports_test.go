@@ -158,7 +158,7 @@ func TestNewRejectsDualPortsWithoutTLS(t *testing.T) {
 func TestDualPortRedirectPreservesRequestAndRejectsForgedHost(t *testing.T) {
 	t.Setenv("DOMAIN", "short.example.com,alias.example.com")
 	called := false
-	handler := dualPortRedirectMiddleware("8443", "shortner", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := dualPortRedirectMiddleware("8443", "shortner", NewProxyResolver(nil), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		called = true
 		w.WriteHeader(http.StatusNoContent)
 	}))
@@ -183,13 +183,14 @@ func TestDualPortRedirectAllowsConfiguredHostAndBypassesACMEAndLoopback(t *testi
 		name, target, remote, wantLocation string
 	}{
 		{name: "configured host", target: "http://alias.example.com:8080/a", remote: "192.0.2.10:1234", wantLocation: "https://alias.example.com:8443/a"},
+		{name: "inferred wildcard host", target: "http://shop.example.com:8080/a", remote: "192.0.2.10:1234", wantLocation: "https://shop.example.com:8443/a"},
 		{name: "acme", target: "http://attacker.example/.well-known/acme-challenge/token", remote: "192.0.2.10:1234"},
 		{name: "loopback", target: "http://attacker.example/server/healthz", remote: "[::1]:1234"},
 		{name: "overlay host", target: "http://service.onion/server/healthz", remote: "192.0.2.10:1234"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			called := false
-			handler := dualPortRedirectMiddleware("8443", "shortner", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			handler := dualPortRedirectMiddleware("8443", "shortner", NewProxyResolver(nil), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				called = true
 				w.WriteHeader(http.StatusNoContent)
 			}))
@@ -213,7 +214,7 @@ func TestDualPortRedirectAllowsConfiguredHostAndBypassesACMEAndLoopback(t *testi
 func TestDualPortRedirectKeepsDetectedOverlayHTTP(t *testing.T) {
 	t.Setenv("DOMAIN", "short.example.com")
 	called := false
-	handler := dualPortRedirectMiddleware("8443", "shortner", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := dualPortRedirectMiddleware("8443", "shortner", NewProxyResolver(nil), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		called = true
 		w.WriteHeader(http.StatusNoContent)
 	}))

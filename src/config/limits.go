@@ -108,15 +108,26 @@ func ParseSize(s string, def int64) (int64, error) {
 // config never fails startup — it is logged and defaulted.
 func Validate(cfg *Config) []string {
 	warnings := ValidateBranding(cfg)
+	warnings = append(warnings, ValidateContactCaptcha(cfg)...)
+	if cfg.outputEmojiInvalid {
+		warnings = append(warnings, "invalid output.emoji; ignoring this configuration layer")
+		cfg.outputEmojiInvalid = false
+	}
 	warnings = append(warnings, validatePrivacy(cfg)...)
 	switch strings.ToLower(strings.TrimSpace(cfg.Output.Color)) {
 	case "", "auto":
 		cfg.Output.Color = "auto"
-	case "yes", "no":
-		cfg.Output.Color = strings.ToLower(strings.TrimSpace(cfg.Output.Color))
 	default:
-		warnings = append(warnings, "invalid output.color; using auto")
-		cfg.Output.Color = "auto"
+		if value, err := ParseBool(cfg.Output.Color, false); err == nil {
+			if value {
+				cfg.Output.Color = "yes"
+			} else {
+				cfg.Output.Color = "no"
+			}
+		} else {
+			warnings = append(warnings, "invalid output.color; using auto")
+			cfg.Output.Color = "auto"
+		}
 	}
 	if normalized, ok := normalizeBaseURL(cfg.Server.BaseURL); !ok {
 		warnings = append(warnings, "invalid server.baseurl, using default /")
@@ -282,11 +293,11 @@ func Validate(cfg *Config) []string {
 	}
 
 	if _, err := ParseSize(cfg.Server.Limits.MaxBodySize, 0); err != nil {
-		warnings = append(warnings, fmt.Sprintf("invalid server.limits.max_body_size %q, using default %q", cfg.Server.Limits.MaxBodySize, defaults.Server.Limits.MaxBodySize))
+		warnings = append(warnings, fmt.Sprintf("invalid limit.max_body_size %q, using default %q", cfg.Server.Limits.MaxBodySize, defaults.Server.Limits.MaxBodySize))
 		cfg.Server.Limits.MaxBodySize = defaults.Server.Limits.MaxBodySize
 	}
 	if cfg.Server.Limits.MaxActiveRequests < 1 || cfg.Server.Limits.MaxActiveRequests > 65536 {
-		warnings = append(warnings, fmt.Sprintf("invalid server.limits.max_active_requests %d, using CPU-scaled default %d", cfg.Server.Limits.MaxActiveRequests, defaultMaxActiveRequests()))
+		warnings = append(warnings, fmt.Sprintf("invalid limit.max_active_requests %d, using CPU-scaled default %d", cfg.Server.Limits.MaxActiveRequests, defaultMaxActiveRequests()))
 		cfg.Server.Limits.MaxActiveRequests = defaultMaxActiveRequests()
 	}
 	for name, field := range map[string]*string{
@@ -296,7 +307,7 @@ func Validate(cfg *Config) []string {
 	} {
 		if d, err := ParseDuration(*field, 0); err != nil || d <= 0 {
 			def := defaultTimeout(name, defaults)
-			warnings = append(warnings, fmt.Sprintf("invalid server.limits.%s %q, using default %q", name, *field, def))
+			warnings = append(warnings, fmt.Sprintf("invalid limit.%s %q, using default %q", name, *field, def))
 			*field = def
 		}
 	}
@@ -822,18 +833,24 @@ func hslToHex(hue, saturation, lightness float64) string {
 	return fmt.Sprintf("#%02X%02X%02X", int(math.Round((red+m)*255)), int(math.Round((green+m)*255)), int(math.Round((blue+m)*255)))
 }
 
-// ValidateContactCaptcha rejects an external CAPTCHA provider without both
-// required keys, which must fail startup instead of accepting unverified work.
-func ValidateContactCaptcha(cfg *Config) error {
+// ValidateContactCaptcha falls back to the built-in challenge when an
+// external provider or its required keys are invalid.
+func ValidateContactCaptcha(cfg *Config) []string {
 	provider := strings.ToLower(strings.TrimSpace(cfg.Server.Pages.Contact.Captcha))
 	if provider == "" || provider == "simple" {
 		return nil
 	}
 	if provider != "recaptcha" && provider != "hcaptcha" {
-		return fmt.Errorf("server.pages.contact.captcha must be simple, recaptcha, or hcaptcha")
+		cfg.Server.Pages.Contact.Captcha = "simple"
+		return []string{"invalid server.pages.contact.captcha; using simple"}
 	}
-	if strings.TrimSpace(cfg.Server.Pages.Contact.CaptchaSiteKey) == "" || strings.TrimSpace(cfg.Server.Pages.Contact.CaptchaSecretKey) == "" {
-		return fmt.Errorf("server.pages.contact.captcha requires server.pages.contact.captcha_site_key and server.pages.contact.captcha_secret_key")
+	if strings.TrimSpace(cfg.Server.Pages.Contact.CaptchaSiteKey) == "" {
+		cfg.Server.Pages.Contact.Captcha = "simple"
+		return []string{"invalid server.pages.contact.captcha (missing server.pages.contact.captcha_site_key); using simple"}
+	}
+	if strings.TrimSpace(cfg.Server.Pages.Contact.CaptchaSecretKey) == "" {
+		cfg.Server.Pages.Contact.Captcha = "simple"
+		return []string{"invalid server.pages.contact.captcha (missing server.pages.contact.captcha_secret_key); using simple"}
 	}
 	return nil
 }

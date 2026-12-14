@@ -132,7 +132,7 @@ func recordUpdateState(p paths.Paths, branch string, release *updater.Release) (
 	if err != nil {
 		return err
 	}
-	store, err := db.OpenAt(cfg.Server.Database.URL, p.DB, db.DefaultPool(), nil, cfg.Server.Database.Token)
+	store, err := db.OpenAt(cfg.Server.Database.ConnectionURL(), p.DB, db.DefaultPool(), nil, cfg.Server.Database.Token)
 	if err != nil {
 		return err
 	}

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math/rand"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,10 +17,11 @@ import (
 	"github.com/apimgr/shortner/src/metrics"
 )
 
-// Store owns the independent read and write pools for one SQLite file.
+// Store owns the independent read and write pools for a database.
 type Store struct {
 	w               *sql.DB
 	r               *sql.DB
+	dialect         sqlDialect
 	busyObserver    func(time.Duration, string)
 	readOnly        bool
 	cache           *readCache
@@ -28,6 +30,8 @@ type Store struct {
 	hookMu          sync.RWMutex
 	maintenanceHook func(bool, RecoveryStatus)
 }
+
+const sqlServerIntegrityCheck = "DBCC CHECKDB WITH NO_INFOMSGS, TABLERESULTS"
 
 func (s *Store) current() *Store {
 	if s == nil {
@@ -194,6 +198,42 @@ func (s *Store) CheckIntegrity(ctx context.Context) error {
 	if s == nil {
 		return errors.New("db: store unavailable")
 	}
+	switch s.dialect {
+	case dialectPostgres:
+		return nil
+	case dialectMySQL:
+		return s.checkMySQLIntegrity(ctx)
+	case dialectSQLServer:
+		rows, err := s.w.QueryContext(ctx, sqlServerIntegrityCheck)
+		if err != nil {
+			s.enterAnomaly()
+			return errors.Join(ErrDatabaseMaintenance, err)
+		}
+		foundError := false
+		for {
+			for rows.Next() {
+				foundError = true
+				break
+			}
+			if err := rows.Err(); err != nil {
+				_ = rows.Close()
+				s.enterAnomaly()
+				return errors.Join(ErrDatabaseMaintenance, err)
+			}
+			if !rows.NextResultSet() {
+				break
+			}
+		}
+		if err := rows.Close(); err != nil {
+			s.enterAnomaly()
+			return errors.Join(ErrDatabaseMaintenance, err)
+		}
+		if foundError {
+			s.enterAnomaly()
+			return ErrDatabaseMaintenance
+		}
+		return nil
+	}
 	rows, err := s.w.QueryContext(ctx, `PRAGMA integrity_check`)
 	if err != nil {
 		if IsDatabaseAnomaly(err) {
@@ -237,6 +277,56 @@ func (s *Store) CheckIntegrity(ctx context.Context) error {
 		return ErrDatabaseMaintenance
 	}
 	return nil
+}
+
+func (s *Store) checkMySQLIntegrity(ctx context.Context) error {
+	for _, statement := range mysqlIntegrityCheckStatements() {
+		rows, err := s.w.QueryContext(ctx, statement)
+		if err != nil {
+			s.enterAnomaly()
+			return errors.Join(ErrDatabaseMaintenance, err)
+		}
+		valid, found := true, false
+		for rows.Next() {
+			var tableName, operation, messageType, message string
+			if err := rows.Scan(&tableName, &operation, &messageType, &message); err != nil {
+				_ = rows.Close()
+				s.enterAnomaly()
+				return errors.Join(ErrDatabaseMaintenance, err)
+			}
+			found = true
+			if !mysqlCheckTableHealthy(messageType, message) {
+				valid = false
+			}
+		}
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			s.enterAnomaly()
+			return errors.Join(ErrDatabaseMaintenance, err)
+		}
+		if !found || !valid {
+			s.enterAnomaly()
+			return ErrDatabaseMaintenance
+		}
+	}
+	return nil
+}
+
+func mysqlIntegrityCheckStatements() []string {
+	schema := expectedSchema()
+	tables := make([]string, 0, len(schema))
+	for table := range schema {
+		tables = append(tables, table)
+	}
+	sort.Strings(tables)
+	statements := make([]string, 0, len(tables))
+	for _, table := range tables {
+		statements = append(statements, `CHECK TABLE `+quoteSQLIdentifier("srv_"+table))
+	}
+	return statements
+}
+
+func mysqlCheckTableHealthy(messageType, message string) bool {
+	return strings.EqualFold(messageType, "status") && strings.EqualFold(message, "OK")
 }
 
 // CacheUsable reports whether the local mirror has a successful snapshot.
@@ -441,7 +531,7 @@ func OpenReadOnlySQLite(path string, readers int) (*Store, error) {
 	r.SetMaxOpenConns(readers)
 	r.SetMaxIdleConns(readers)
 	r.SetConnMaxLifetime(0)
-	s := &Store{w: w, r: r, readOnly: true}
+	s := &Store{w: w, r: r, readOnly: true, dialect: dialectSQLite}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	for _, handle := range []*sql.DB{w, r} {
@@ -484,7 +574,7 @@ func openSQLiteWithDriver(path string, readers int, driverName string) (*Store, 
 	r.SetMaxOpenConns(readers)
 	r.SetMaxIdleConns(readers)
 	r.SetConnMaxLifetime(0)
-	s := &Store{w: w, r: r}
+	s := &Store{w: w, r: r, dialect: dialectSQLite}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	var mode string
@@ -686,7 +776,11 @@ func (s *Store) writeOnce(ctx context.Context, fn func(*sql.Tx) error) (writeErr
 
 // Checkpoint truncates the WAL after request draining.
 func (s *Store) Checkpoint(ctx context.Context) error {
-	return s.current().w.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(new(int), new(int), new(int))
+	current := s.current()
+	if current.dialect != "" && current.dialect != dialectSQLite {
+		return nil
+	}
+	return current.w.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(new(int), new(int), new(int))
 }
 
 // VacuumInto creates a consistent standalone snapshot through SQLite.

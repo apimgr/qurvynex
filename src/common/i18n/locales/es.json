@@ -228,9 +228,12 @@
     "status_value": "Estado: {value}",
     "restart_required": "Se requiere reiniciar",
     "shutting_down": "Apagando",
-    "degraded_reasons": "Motivos de degradación",
-    "reason_server_token_invalid": "El token de operador no es válido; la autenticación de operador no está disponible.",
-    "reason_secrets_unreadable": "El archivo de secretos no se puede leer; los secretos configurados no están disponibles.",
+    "degraded_reasons_title": "Motivos del estado degradado",
+    "degraded_reasons": {
+      "server_token_invalid": "El token del operador no es válido; la autenticación del operador no está disponible.",
+      "secrets_unreadable": "No se puede leer el archivo de secretos; los secretos configurados no están disponibles.",
+      "config_conflict": "Los alias de configuración antiguos entran en conflicto; se omitió la migración."
+    },
     "section": {
       "version": "Versión",
       "runtime": "Entorno de ejecución",
@@ -415,7 +418,7 @@
     "when_shared": "Cuándo pueden compartirse los datos",
     "data_retention": "Conservación de los datos",
     "retention": {
-      "period": "Los recursos que crea se conservan hasta que caducan o los elimina con su token de propietario. Las preferencias se guardan solo en las cookies del navegador. Los registros operativos y de clics que contienen IP de clientes siguen el plazo de conservación configurado por el operador."
+      "period": "Los recursos que crea se conservan hasta que caducan o los elimina con su token de propietario. Las preferencias se guardan solo en las cookies del navegador. Los registros operativos se conservan hasta 30 días. Los datos analíticos anonimizados pueden conservarse hasta 12 meses."
     },
     "operator_extension": "Información de privacidad adicional",
     "your_rights": "Sus derechos",
@@ -454,7 +457,14 @@
     },
     "analytics_note": "Las IP completas de clearnet se conservan en registros de clics del servidor para investigaciones del operador y se omiten de las estadísticas públicas.",
     "gpc_notice": "Global Privacy Control was received. This request is treated as an opt-out of sale or sharing and behavioral profiling.",
-    "dnt_notice": "Do Not Track was received and honored for this request."
+    "dnt_notice": "Do Not Track was received and honored for this request.",
+    "cookies": {
+      "essential": "Necesarias para que el sitio funcione: la cookie del propietario, los tokens de seguridad y la propia cookie de consentimiento.",
+      "preferences": "Recuerdan sus ajustes, como el tema, el idioma y las preferencias de la interfaz.",
+      "analytics": "Nos ayudan a entender cómo utilizan el sitio los visitantes.",
+      "analytics_suffix_not_sold": "Los datos analíticos se anonimizan y nunca se venden.",
+      "analytics_suffix_sold": "Los datos analíticos pueden compartirse con terceros."
+    }
   },
   "ccpa": {
     "title": "Derechos de privacidad de California (CCPA)",
@@ -624,9 +634,6 @@
     "essential": "Esenciales",
     "preferences": "Preferencias",
     "analytics": "Analítica",
-    "essential_description": "Necesarias para que el sitio funcione. No se pueden desactivar.",
-    "preference_description": "Recuerdan sus ajustes, como el tema, el idioma y las preferencias de la interfaz.",
-    "analytics_description": "Nos ayudan a entender cómo se usa el sitio.",
     "save_preferences": "Guardar preferencias"
   },
   "footer": {

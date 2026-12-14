@@ -228,9 +228,12 @@
     "status_value": "الحالة: {value}",
     "restart_required": "إعادة التشغيل مطلوبة",
     "shutting_down": "جارٍ إيقاف التشغيل",
-    "degraded_reasons": "أسباب التدهور",
-    "reason_server_token_invalid": "رمز المشغّل غير صالح؛ مصادقة المشغّل غير متاحة.",
-    "reason_secrets_unreadable": "تعذّرت قراءة ملف الأسرار؛ الأسرار المُعدّة غير متاحة.",
+    "degraded_reasons_title": "أسباب الحالة المتدهورة",
+    "degraded_reasons": {
+      "server_token_invalid": "رمز المشغّل غير صالح؛ مصادقة المشغّل غير متاحة.",
+      "secrets_unreadable": "ملف الأسرار غير قابل للقراءة؛ الأسرار المُعدّة غير متاحة.",
+      "config_conflict": "تتعارض أسماء الإعدادات القديمة؛ تم تخطي الترحيل."
+    },
     "section": {
       "version": "الإصدار",
       "runtime": "بيئة التشغيل",
@@ -415,7 +418,7 @@
     "when_shared": "متى قد تُشارَك البيانات",
     "data_retention": "الاحتفاظ بالبيانات",
     "retention": {
-      "period": "تُحتفظ بالموارد التي تنشئها حتى تنتهي صلاحيتها أو تحذفها باستخدام رمز المالك. تُخزَّن التفضيلات في ملفات تعريف الارتباط في متصفحك فقط. تخضع السجلات التشغيلية وسجلات النقر التي تتضمن عناوين IP لفترة الاحتفاظ التي يحددها المشغّل."
+      "period": "تُحتفظ بالموارد التي تنشئها حتى تنتهي صلاحيتها أو تحذفها باستخدام رمز المالك. تُخزَّن التفضيلات في ملفات تعريف الارتباط في متصفحك فقط. تُحتفظ بالسجلات التشغيلية لمدة تصل إلى 30 يومًا. وقد تُحتفظ ببيانات التحليلات مجهولة الهوية لمدة تصل إلى 12 شهرًا."
     },
     "operator_extension": "معلومات إضافية عن الخصوصية",
     "your_rights": "حقوقك",
@@ -454,7 +457,14 @@
     },
     "analytics_note": "تُحفظ عناوين IP الكاملة لعملاء clearnet في سجلات النقر على الخادم لأغراض تحقيقات المشغّل، ولا تظهر في الإحصاءات العامة。",
     "gpc_notice": "Global Privacy Control was received. This request is treated as an opt-out of sale or sharing and behavioral profiling.",
-    "dnt_notice": "Do Not Track was received and honored for this request."
+    "dnt_notice": "Do Not Track was received and honored for this request.",
+    "cookies": {
+      "essential": "ضرورية لعمل الموقع: ملف تعريف ارتباط المالك ورموز الأمان وملف الموافقة نفسه.",
+      "preferences": "تتذكر إعداداتك مثل المظهر واللغة وتفضيلات الواجهة.",
+      "analytics": "تساعدنا على فهم كيفية استخدام الزوار للموقع.",
+      "analytics_suffix_not_sold": "تُجهّل بيانات التحليلات ولا تُباع مطلقًا.",
+      "analytics_suffix_sold": "قد تتم مشاركة بيانات التحليلات مع أطراف ثالثة."
+    }
   },
   "ccpa": {
     "title": "حقوق الخصوصية في كاليفورنيا (CCPA)",
@@ -624,9 +634,6 @@
     "essential": "ضرورية",
     "preferences": "التفضيلات",
     "analytics": "التحليلات",
-    "essential_description": "مطلوبة لعمل الموقع. لا يمكن إيقافها.",
-    "preference_description": "تتذكّر إعداداتك مثل المظهر واللغة وتفضيلات الواجهة.",
-    "analytics_description": "تساعدنا على فهم كيفية استخدام الموقع.",
     "save_preferences": "حفظ التفضيلات"
   },
   "footer": {

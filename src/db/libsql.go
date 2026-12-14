@@ -117,7 +117,7 @@ func openLibSQL(rawURL string, pool Pool, separateAuthToken string) (*Store, err
 		w.SetConnMaxLifetime(pool.MaxLifetime)
 		r.SetConnMaxLifetime(pool.MaxLifetime)
 	}
-	store := &Store{w: w, r: r}
+	store := &Store{w: w, r: r, dialect: dialectLibSQL}
 	if err := w.Ping(); err != nil {
 		_ = store.Close()
 		return nil, errors.New("db: database connection failed")

@@ -72,8 +72,6 @@ type Server struct {
 	requestBodyLimit      *atomic.Int64
 	contactDeps           *frontendDeps
 	healthDeps            *healthDeps
-	contactWatcherCancel  context.CancelFunc
-	contactWatcherDone    chan struct{}
 	brandingWatcherCancel context.CancelFunc
 	brandingWatcherDone   chan struct{}
 	brandingState         *brandingStateStore
@@ -482,7 +480,7 @@ func New(opts Options) *Server {
 			s.servers = []*http.Server{s.httpServer}
 			break
 		}
-		httpHandler = dualPortRedirectMiddleware(ports[1], opts.BinaryName, httpHandler)
+		httpHandler = dualPortRedirectMiddleware(ports[1], opts.BinaryName, resolver, httpHandler)
 		s.httpServer = newHTTPServer(ports[0], httpHandler, nil)
 		s.servers = []*http.Server{s.httpServer, newHTTPServer(ports[1], appHandler, opts.TLSConfig)}
 	case len(ports) == 1 && ports[0] == "443" && opts.TLSConfig == nil:
@@ -515,8 +513,7 @@ func New(opts Options) *Server {
 		s.servers = append(s.servers, internalServer)
 	}
 	if opts.ContactConfigPath != "" {
-		s.startContactConfigWatcher(opts.ContactConfigPath, cfg.Server.Database.URL)
-		s.startBrandingConfigWatcher(opts.ContactConfigPath, cfg.Server.Database.URL)
+		s.startBrandingConfigWatcher(opts.ContactConfigPath, cfg.Server.Database.ConnectionURL())
 	}
 	return s
 }
@@ -989,10 +986,6 @@ func (s *Server) Shutdown() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	s.shutdownOverlays(ctx)
-	if s.contactWatcherCancel != nil {
-		s.contactWatcherCancel()
-		<-s.contactWatcherDone
-	}
 	if s.brandingWatcherCancel != nil {
 		s.brandingWatcherCancel()
 		<-s.brandingWatcherDone

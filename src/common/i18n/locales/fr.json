@@ -228,9 +228,12 @@
     "status_value": "État : {value}",
     "restart_required": "Redémarrage requis",
     "shutting_down": "Arrêt en cours",
-    "degraded_reasons": "Causes de dégradation",
-    "reason_server_token_invalid": "Le jeton opérateur est invalide ; l’authentification opérateur est indisponible.",
-    "reason_secrets_unreadable": "Le fichier de secrets est illisible ; les secrets configurés sont indisponibles.",
+    "degraded_reasons_title": "Causes de l’état dégradé",
+    "degraded_reasons": {
+      "server_token_invalid": "Le jeton opérateur est invalide ; l’authentification opérateur est indisponible.",
+      "secrets_unreadable": "Le fichier des secrets est illisible ; les secrets configurés sont indisponibles.",
+      "config_conflict": "Des alias de configuration hérités sont en conflit ; la migration a été ignorée."
+    },
     "section": {
       "version": "Version",
       "runtime": "Environnement d’exécution",
@@ -415,7 +418,7 @@
     "when_shared": "Cas dans lesquels les données peuvent être partagées",
     "data_retention": "Conservation des données",
     "retention": {
-      "period": "Les ressources créées sont conservées jusqu'à leur expiration ou leur suppression avec votre jeton de propriétaire. Les préférences sont stockées uniquement dans les cookies du navigateur. Les journaux opérationnels et les enregistrements de clics contenant des IP suivent la durée de conservation définie par l'opérateur."
+      "period": "Les ressources que vous créez sont conservées jusqu'à leur expiration ou jusqu'à leur suppression avec votre jeton de propriétaire. Les préférences sont stockées uniquement dans les cookies de votre navigateur. Les journaux opérationnels sont conservés pendant 30 jours au maximum. Les données analytiques anonymisées peuvent être conservées jusqu'à 12 mois."
     },
     "operator_extension": "Informations supplémentaires sur la confidentialité",
     "your_rights": "Vos droits",
@@ -454,7 +457,14 @@
     },
     "analytics_note": "Les adresses IP complètes du clearnet sont conservées dans les enregistrements de clics côté serveur pour les enquêtes de l'opérateur et omises des statistiques publiques.",
     "gpc_notice": "Global Privacy Control was received. This request is treated as an opt-out of sale or sharing and behavioral profiling.",
-    "dnt_notice": "Do Not Track was received and honored for this request."
+    "dnt_notice": "Do Not Track was received and honored for this request.",
+    "cookies": {
+      "essential": "Nécessaires au fonctionnement du site : le cookie du propriétaire, les jetons de sécurité et le cookie de consentement.",
+      "preferences": "Mémorisent vos réglages, tels que le thème, la langue et les préférences d’interface.",
+      "analytics": "Nous aident à comprendre comment les visiteurs utilisent le site.",
+      "analytics_suffix_not_sold": "Les données analytiques sont anonymisées et ne sont jamais vendues.",
+      "analytics_suffix_sold": "Les données analytiques peuvent être partagées avec des tiers."
+    }
   },
   "ccpa": {
     "title": "Droits à la vie privée en Californie (CCPA)",
@@ -624,9 +634,6 @@
     "essential": "Essentiels",
     "preferences": "Préférences",
     "analytics": "Mesure d'audience",
-    "essential_description": "Nécessaires au fonctionnement du site. Ils ne peuvent pas être désactivés.",
-    "preference_description": "Mémorisent vos réglages, tels que le thème, la langue et les préférences d'interface.",
-    "analytics_description": "Nous aident à comprendre comment le site est utilisé.",
     "save_preferences": "Enregistrer les préférences"
   },
   "footer": {

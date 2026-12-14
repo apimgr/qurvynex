@@ -405,6 +405,23 @@ func TryTouchSecurityReportView(ctx context.Context, sqlDB Handle, trackingID st
 	return rows == 1, nil
 }
 
+// CanTouchSecurityReportView reports whether a status-page view is available
+// without consuming the daily view allowance.
+func CanTouchSecurityReportView(ctx context.Context, sqlDB Handle, trackingID string, viewedAt time.Time, interval time.Duration) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	cutoffDate := viewedAt.UTC().Add(-interval).Format("2006-01-02")
+	var count int
+	err := sqlDB.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM security_reports WHERE tracking_id = ? AND (token_last_used IS NULL OR token_last_used <= ?)`,
+		trackingID, cutoffDate).Scan(&count)
+	if err != nil {
+		return false, HandleQueryError(err)
+	}
+	return count == 1, nil
+}
+
 // TouchSecurityReportView records the last time a researcher opened their
 // status page. This unconditional setter is intended for maintenance and tests;
 // request handlers should use TryTouchSecurityReportView.
