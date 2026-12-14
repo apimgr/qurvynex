@@ -107,7 +107,7 @@ effect; update the saved configuration instead.
 | Variable | First-run setting |
 |----------|-------------------|
 | `APPLICATION_NAME`, `APPLICATION_TAGLINE` | `branding.title`, `branding.tagline` |
-| `DATABASE_URL`, `DB_TYPE`, `DB_HOST`, `DB_TOKEN` | Initial database connection; the token is saved in `secrets.yml` |
+| `DATABASE_URL`, `DB_TYPE`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_TOKEN` | Initial database connection; password and token are saved in `secrets.yml` |
 | `DATABASE_DRIVER` | Deprecated alias for `DB_TYPE` |
 | `CACHE_URL`, `CACHE_TYPE`, `CACHE_HOST`, `CACHE_PORT`, `CACHE_DB`, `CACHE_USER`, `CACHE_PASSWORD` | Initial cache connection; the password is saved in `secrets.yml` |
 | `I2P_ENABLED` | First-run seed for `i2p.enabled` when no explicit value is configured |
@@ -118,10 +118,12 @@ in this guide are read. `DATABASE_URL` takes precedence over `DB_*`, and
 `CACHE_URL` takes precedence over `CACHE_*`; ignored variable names are
 reported without their values. After first run, connection variables are
 ignored and a differing value produces one warning naming the variable.
-SQLite and libSQL do not use database port, name, user, or password fields;
-`DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` are ignored with one
-warning. `DB_TOKEN` applies only to libSQL. `DB_HOST` may be a libSQL host or
-an absolute SQLite file path. A cache host defaults to Valkey, port `6379`,
+Remote database settings support PostgreSQL, MySQL/MariaDB, and SQL Server
+through `DB_TYPE`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and
+`DB_PASSWORD`. The password is stored in `secrets.yml`. SQLite and libSQL do
+not use database port, name, user, or password fields. `DB_TOKEN` applies
+only to libSQL. `DB_HOST` may be a remote host, a libSQL host, or an absolute
+SQLite file path. A cache host defaults to Valkey, port `6379`,
 and database `0`; without cache connection fields the built-in memory cache
 remains active. Command-scoped backup password variables are documented
 under Backup and Restore.
@@ -349,22 +351,22 @@ inventory.
 ### Database
 
 ```yaml
-db:
-  driver: "sqlite"
-  url: "{data_dir}/db/server.db"
-  cache:
-    path: "{data_dir}/db/cache.db"
-    sync_interval: "30s"
-    max_age: "1h"
+server:
+  database:
+    driver: "sqlite"
+    url: "{data_dir}/db/server.db"
+    cache:
+      path: "{data_dir}/db/cache.db"
+      sync_interval: "30s"
+      max_age: "1h"
 ```
 
-Supported drivers are `sqlite` (the default, stored at the configured local
-path) and `libsql` (a remote SQLite-compatible database). For libSQL, set
-`url` to a `libsql://`, `https://`, or private/loopback `http://` connection;
-keep its authentication token in `secrets.yml` as
-`db.token` or in the URL's `authToken` option. The remote schema
-uses the `srv_` prefix for server tables and indexes. Both drivers use pure Go;
-there is no CGO or system SQLite dependency.
+Supported drivers are `sqlite` (the default), `libsql`, `postgres`, `mysql`
+(`mariadb` alias), and `mssql`. Remote schemas use the `srv_` prefix for
+server tables and indexes. `url` takes precedence over the separate
+`host`, `port`, `name`, `username`, `password`, and `sslmode` fields. Keep
+database passwords and libSQL tokens in `secrets.yml`. All drivers use pure
+Go; there is no CGO or system SQLite dependency.
 
 The schema is created and updated automatically at startup with idempotent
 `CREATE TABLE IF NOT EXISTS`, additive column updates, and canonical scheduler
@@ -379,7 +381,7 @@ URLs with query options such as `mode=ro` or `_pragma` are rejected; connection
 pragmas and transaction mode are controlled by the server. `DATABASE_DIR` is
 read at every start and changes the location of the default `server.db` file.
 
-With remote libSQL, the server creates a local SQLite mirror at
+With a remote database, the server creates a local SQLite mirror at
 `{data_dir}/db/cache.db` by default, with `0700` directory and `0600` file
 permissions. `sync_interval` defaults to `30s`; `max_age` defaults to `1h`.
 The mirror includes every standard application table except rate-limit
@@ -1631,8 +1633,11 @@ The server configuration model exposes the following static YAML leaf keys. Dyna
 | `db.cache.max_age` | string | `1h` | No | Maximum age of a table snapshot before reads use the reachable remote database. |
 | `db.cache.path` | string | `{data_dir}/db/cache.db` | Yes | Filesystem path for the local SQLite mirror of a remote primary database. |
 | `db.cache.sync_interval` | string | `30s` | No | Time between background reconciliations of the local mirror with the remote primary. |
-| `db.driver` | string | `sqlite` | Yes | Driver is "sqlite" (default, pure Go modernc.org/sqlite) or "libsql". |
-| `db.token` | string | empty | Yes | Authentication token used to connect to a remote libsql database. |
+| `db.driver` | string | `sqlite` | Yes | `sqlite`, `libsql`, `postgres`, `mysql`/`mariadb`, or `mssql`. |
+| `db.host`, `db.port`, `db.name`, `db.username` | string | Driver-specific | Yes | Separate remote database connection fields; ignored when `db.url` is set. |
+| `db.password` | string | empty | Yes | Remote database password, stored in `secrets.yml`. |
+| `db.sslmode`, `db.ssl_ca`, `db.ssl_cert`, `db.ssl_key` | string | empty | Yes | Remote database TLS mode and certificate paths. |
+| `db.token` | string | empty | Yes | Authentication token used to connect to a remote libSQL database. |
 | `db.url` | string | `{data_dir}/db/server.db` (local SQLite) | Yes | Primary database URL or SQLite path. SQLite `file:` URLs resolve to a file path; query options are rejected. |
 
 #### Server Geoip

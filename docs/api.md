@@ -547,7 +547,8 @@ The API plain-text form flattens machine values, one `key: value` per line,
 in a fixed order: project, status, optional restart and maintenance fields,
 version and build, runtime and database identity, timestamp, features,
 checks, and stats. Frontend-route text is a translated human-readable layout.
-`db_type` is `sqlite` or `libsql`; `db_locality` is `local` or `remote` and
+`db_type` is `sqlite`, `libsql`, `postgres`, `mysql`, or `mssql`;
+`db_locality` is `local` or `remote` and
 never contains a hostname or IP. `features.cache.fallback` is always present;
 `features.database.fallback` appears only when the remote database has a local
 mirror. `pending_restart` and `restart_reason` appear only when a restart is

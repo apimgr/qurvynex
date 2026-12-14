@@ -310,7 +310,7 @@ There is no Makefile target that creates or publishes release tags.
   files. Multi-item implementation backlogs belong in `TODO.AI.md`.
 - No CGO, ever. `CGO_ENABLED=0` in every build path, which is why the
   database driver is pure-Go `modernc.org/sqlite`.
-- Remote libSQL always uses the SQLite mirror configured at
+- Every remote database uses the SQLite mirror configured at
   `db.cache`. The remote database is authoritative during normal
   operation; while it is unavailable, the mirror serves reads and accepts
   writes into a durable journal. On reconnection, journal entries replay in
