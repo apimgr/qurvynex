@@ -1198,6 +1198,7 @@ security:
   blocked_ips: []
   blocklists:
     enabled: true
+    reject_message: ""
     extra_sources: []
 ```
 
@@ -1229,6 +1230,9 @@ degraded while serving that copy. Feeds older than 72 hours are also degraded
 in health output. IP feeds exclude private, trusted,
 loopback, link-local, and CGNAT ranges. Domain feeds match submitted URL and
 email servers plus the request Origin (or Referer when Origin is absent).
+`reject_message` optionally replaces the translated forbidden message for a
+blocklist match; a non-empty value is shown exactly as configured in every
+language.
 
 ### Notifications
 
