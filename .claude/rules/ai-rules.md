@@ -11,12 +11,13 @@
 
 ## CRITICAL - ALWAYS DO
 - Read the relevant complete AI.md PART and its FINAL checklist before changing code or docs.
-- After AI.md changes, refresh every rule guide when AI.md is newer; treat the current AI.md as authoritative while doing so.
+- After AI.md changes, refresh every rule guide when AI.md is newer; use only current AI.md text and preserve each guide's assigned PART scope.
 - Treat IDEA.md as product intent and variables; AI.md controls implementation. Do not edit project variables without user confirmation.
 - Search before adding; preserve existing user work and make targeted changes.
 - Keep implementation, server-rendered pages, API schemas, docs, tests, and deployment files synchronized.
 - Verify actual behavior with the project-required checks and report exact commands/results.
 - Follow the project commit workflow and never bypass hooks.
+- Keep `.claude/memory/MEMORY.md` as a frontmatter-bearing index; record only durable project discoveries that are not already in AI.md or the rule guides.
 
 ## KEY DECISIONS (pre-answered)
 | Question | Answer | Spec Reference |
@@ -34,6 +35,8 @@
 
 ## QUICK REFERENCE
 Before each edit: read the current file, reread its relevant AI.md clauses, search for existing behavior, then update paired docs/pages and verify.
+
+For project initialization, check the applicable rule guides, `.claude/memory/`, and both TODO files; refresh stale rule guides when AI.md is newer. Keep AI.md read-only and retain the root `CLAUDE.md`/`AGENTS.md` byte-for-byte loader copy.
 
 ---
 For complete details, see AI.md PART 0, 1

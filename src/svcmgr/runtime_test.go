@@ -6,6 +6,13 @@ import (
 	"testing"
 )
 
+func TestChmodIfPresentIgnoresRemovedPath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "removed.pid")
+	if err := chmodIfPresent(path, 0o600); err != nil {
+		t.Fatalf("chmodIfPresent() error = %v, want nil for a removed path", err)
+	}
+}
+
 func TestEnforceRuntimeModesAppliesGeneralAndPrivateModes(t *testing.T) {
 	base := t.TempDir()
 	p := Params{

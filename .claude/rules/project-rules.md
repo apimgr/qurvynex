@@ -16,6 +16,9 @@
 - Use the platform-specific paths and permissions defined by the OS path rules.
 - Keep runtime state out of the source tree; persistent non-secret state belongs in its specified database table, not configuration or schema-version metadata.
 - ReadTheDocs dependencies live in `docs/requirements.txt`; never add a root-level `requirements.txt` for MkDocs.
+- Keep the Go source under `src/`, including `src/config`, `src/mode`, `src/paths`, `src/ssl`, `src/scheduler`, `src/svcmgr`, and `src/server`; keep container files under `docker/` and tests under `tests/`.
+- Keep `AGENTS.md` as a real, byte-for-byte copy of the root `CLAUDE.md` loader.
+- Use `server.yml` as the generated configuration filename; never commit generated config, secrets, or runtime state.
 
 ## KEY DECISIONS (pre-answered)
 | Question | Answer | Spec Reference |

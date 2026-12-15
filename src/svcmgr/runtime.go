@@ -103,6 +103,9 @@ func ownTree(root string, uid, gid int) error {
 func chmodTree(root string, dirMode, fileMode os.FileMode) error {
 	return filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
+			if path != root && errors.Is(walkErr, fs.ErrNotExist) {
+				return nil
+			}
 			return walkErr
 		}
 		if entry.Type()&os.ModeSymlink != 0 {
@@ -112,11 +115,19 @@ func chmodTree(root string, dirMode, fileMode os.FileMode) error {
 		if entry.IsDir() {
 			mode = dirMode
 		}
-		if err := os.Chmod(path, mode); err != nil {
+		if err := chmodIfPresent(path, mode); err != nil {
 			return fmt.Errorf("service: secure private path %s: %w", path, err)
 		}
 		return nil
 	})
+}
+
+func chmodIfPresent(path string, mode os.FileMode) error {
+	err := os.Chmod(path, mode)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
 }
 
 // SetRuntimeOwnership restores service-account ownership for files created
