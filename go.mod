@@ -4,6 +4,8 @@ go 1.26.0
 
 toolchain go1.27.5
 
+replace github.com/tursodatabase/libsql-client-go => ./third_party/libsql-client-go
+
 require (
 	github.com/ProtonMail/go-crypto v1.5.2
 	github.com/charmbracelet/bubbles v1.0.0

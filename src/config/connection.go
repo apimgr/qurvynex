@@ -245,7 +245,7 @@ func seedDatabaseFields(cfg *Config) []string {
 // ConnectionURL constructs a driver-native URL from separate database fields.
 func (database Database) ConnectionURL() string {
 	if strings.TrimSpace(database.URL) != "" {
-		return database.mysqlURLWithTLS(database.URL)
+		return database.withTLSSettings(database.mysqlURLWithTLS(database.URL))
 	}
 	driver := database.NormalizedDriver()
 	host := strings.TrimSpace(database.Host)
@@ -314,6 +314,8 @@ func (database Database) ConnectionURL() string {
 		if database.SSLMode != "" {
 			query.Set("sslmode", database.SSLMode)
 		}
+		database.addTLSFiles(query, driver)
+		database.addTLSMode(query, driver)
 		u.RawQuery = query.Encode()
 		return u.String()
 	case "mysql", "mariadb":
@@ -325,6 +327,12 @@ func (database Database) ConnectionURL() string {
 		if tlsMode := mysqlTLSMode(database.SSLMode); tlsMode != "" {
 			query := u.Query()
 			query.Set("tls", tlsMode)
+			database.addTLSFiles(query, driver)
+			u.RawQuery = query.Encode()
+		} else {
+			query := u.Query()
+			database.addTLSFiles(query, driver)
+			database.addTLSMode(query, driver)
 			u.RawQuery = query.Encode()
 		}
 		return u.String()
@@ -338,11 +346,243 @@ func (database Database) ConnectionURL() string {
 		query.Set("database", name)
 		if database.SSLMode != "" {
 			query.Set("encrypt", map[string]string{"disable": "disable", "require": "true", "verify-ca": "true", "verify-full": "true", "prefer": "true"}[database.SSLMode])
+			query.Set("sslmode", database.SSLMode)
 		}
+		database.addTLSFiles(query, driver)
+		database.addTLSMode(query, driver)
 		u.RawQuery = query.Encode()
 		return u.String()
 	default:
 		return ""
+	}
+}
+
+func (database Database) withTLSSettings(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return raw
+	}
+	driver := database.NormalizedDriver()
+	if u.Scheme == "" {
+		return database.withNativeTLSSettings(raw, driver)
+	}
+	if driver == "sqlite" {
+		driver = normalizedConnectionDriver(u.Scheme)
+	}
+	query := u.Query()
+	database.addTLSFiles(query, driver)
+	database.resolveTLSQueryFiles(query, driver)
+	database.addTLSMode(query, driver)
+	if driver == "libsql" && strings.EqualFold(query.Get("tls"), "true") && strings.EqualFold(u.Scheme, "http") {
+		u.Scheme = "https"
+	}
+	u.RawQuery = query.Encode()
+	return u.String()
+}
+
+func (database Database) withNativeTLSSettings(raw, driver string) string {
+	if driver == "postgres" {
+		raw = database.normalizeNativePostgresTLSFiles(raw)
+		mode := database.SSLMode
+		if mode == "" {
+			if database.SSLCert != "" || database.SSLKey != "" {
+				mode = "require"
+			} else if database.SSLCA != "" {
+				mode = "verify-full"
+			}
+		}
+		fields := []struct{ key, value string }{
+			{"sslmode", mode},
+			{"sslrootcert", database.SSLCA},
+			{"sslcert", database.SSLCert},
+			{"sslkey", database.SSLKey},
+		}
+		for _, field := range fields {
+			value := field.value
+			if value == "" {
+				continue
+			}
+			if regexp.MustCompile(`(?i)(?:^|\s)` + field.key + `\s*=`).MatchString(raw) {
+				continue
+			}
+			if strings.HasPrefix(field.key, "ssl") && field.key != "sslmode" {
+				value = resolveDatabaseSSLPath(database.configDir, value)
+			}
+			raw += " " + field.key + "=" + quoteLibPQValue(value)
+		}
+		return raw
+	}
+	if driver == "mssql" && strings.Contains(strings.ToLower(raw), "server=") {
+		mode := strings.ToLower(strings.TrimSpace(database.SSLMode))
+		if encrypt, found := sqlServerNativeOption(raw, "encrypt"); found {
+			mode = strings.ToLower(encrypt)
+			switch mode {
+			case "false", "disabled", "off":
+				mode = "disable"
+			case "true", "mandatory":
+				mode = "require"
+			}
+		}
+		if mode == "" {
+			if database.SSLCert != "" || database.SSLKey != "" {
+				mode = "require"
+			} else if database.SSLCA != "" {
+				mode = "verify-full"
+			}
+		}
+		if _, found := sqlServerNativeOption(raw, "encrypt"); !found && mode != "" {
+			if mode == "disable" {
+				raw += ";Encrypt=False"
+			} else {
+				raw += ";Encrypt=True"
+			}
+		}
+		for key, value := range map[string]string{
+			"ShortnerSSLCA":   database.SSLCA,
+			"ShortnerSSLCert": database.SSLCert,
+			"ShortnerSSLKey":  database.SSLKey,
+			"ShortnerSSLMode": mode,
+		} {
+			if value == "" || strings.Contains(strings.ToLower(raw), strings.ToLower(key)+"=") {
+				continue
+			}
+			if key != "ShortnerSSLMode" {
+				value = resolveDatabaseSSLPath(database.configDir, value)
+			}
+			raw += ";" + key + "={" + strings.ReplaceAll(value, "}", "}}") + "}"
+		}
+	}
+	return raw
+}
+
+func (database Database) normalizeNativePostgresTLSFiles(raw string) string {
+	pattern := regexp.MustCompile(`(?i)(^|\s)(sslrootcert|sslcert|sslkey)\s*=\s*('[^']*'|"[^"]*"|[^\s]+)`)
+	return pattern.ReplaceAllStringFunc(raw, func(match string) string {
+		parts := pattern.FindStringSubmatch(match)
+		if len(parts) != 4 {
+			return match
+		}
+		value := strings.Trim(parts[3], `"'`)
+		return parts[1] + parts[2] + "=" + quoteLibPQValue(resolveDatabaseSSLPath(database.configDir, value))
+	})
+}
+
+func sqlServerNativeOption(raw, key string) (string, bool) {
+	pattern := regexp.MustCompile(`(?i)(?:^|;)\s*` + regexp.QuoteMeta(key) + `\s*=\s*(\{[^}]*\}|[^;]*)`)
+	match := pattern.FindStringSubmatch(raw)
+	if len(match) != 2 {
+		return "", false
+	}
+	value := strings.TrimSpace(match[1])
+	if strings.HasPrefix(value, "{") && strings.HasSuffix(value, "}") {
+		value = strings.ReplaceAll(value[1:len(value)-1], "}}", "}")
+	}
+	return value, true
+}
+
+func (database Database) resolveTLSQueryFiles(query url.Values, driver string) {
+	caKey := "sslca"
+	if driver == "postgres" {
+		caKey = "sslrootcert"
+	}
+	for _, key := range []string{caKey, "sslcert", "sslkey"} {
+		values, ok := query[key]
+		if !ok {
+			continue
+		}
+		for index, value := range values {
+			if value != "" {
+				values[index] = resolveDatabaseSSLPath(database.configDir, value)
+			}
+		}
+		query[key] = values
+	}
+}
+
+func normalizedConnectionDriver(scheme string) string {
+	switch strings.ToLower(scheme) {
+	case "postgresql", "postgres":
+		return "postgres"
+	case "mysql", "mariadb":
+		return "mysql"
+	case "mssql", "sqlserver":
+		return "mssql"
+	case "libsql", "https", "http":
+		return "libsql"
+	default:
+		return ""
+	}
+}
+
+func (database Database) addTLSFiles(query url.Values, driver string) {
+	caKey := "sslca"
+	if driver == "postgres" {
+		caKey = "sslrootcert"
+	}
+	for key, value := range map[string]string{caKey: database.SSLCA, "sslcert": database.SSLCert, "sslkey": database.SSLKey} {
+		if value == "" || query.Has(key) {
+			continue
+		}
+		query.Set(key, resolveDatabaseSSLPath(database.configDir, value))
+	}
+}
+
+func resolveDatabaseSSLPath(configDir, value string) string {
+	root, err := filepath.Abs(filepath.Join(configDir, "ssl"))
+	if err != nil {
+		return "\x00"
+	}
+	if resolvedRoot, resolveErr := filepath.EvalSymlinks(root); resolveErr == nil {
+		root = resolvedRoot
+	}
+	path := value
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(root, path)
+	}
+	path, err = filepath.Abs(filepath.Clean(path))
+	if err != nil {
+		return "\x00"
+	}
+	if resolvedPath, resolveErr := filepath.EvalSymlinks(path); resolveErr == nil {
+		path = resolvedPath
+	} else if resolvedParent, parentErr := filepath.EvalSymlinks(filepath.Dir(path)); parentErr == nil {
+		path = filepath.Join(resolvedParent, filepath.Base(path))
+	}
+	rel, err := filepath.Rel(root, path)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "\x00"
+	}
+	return path
+}
+
+func (database Database) addTLSMode(query url.Values, driver string) {
+	mode := strings.ToLower(strings.TrimSpace(database.SSLMode))
+	if query.Has("sslmode") || query.Has("tls") || query.Has("encrypt") {
+		return
+	}
+	if mode == "" {
+		hasClientCert := database.SSLCert != "" || database.SSLKey != "" || query.Has("sslcert") || query.Has("sslkey")
+		hasCA := database.SSLCA != "" || query.Has("sslca") || query.Has("sslrootcert")
+		switch {
+		case hasClientCert:
+			mode = "require"
+		case hasCA:
+			mode = "verify-full"
+		}
+	}
+	if mode == "" {
+		return
+	}
+	switch driver {
+	case "postgres", "postgresql", "pgsql":
+		query.Set("sslmode", mode)
+	case "mysql", "mariadb":
+		query.Set("tls", mysqlTLSMode(mode))
+	case "mssql", "sqlserver":
+		query.Set("encrypt", map[string]string{"disable": "disable", "require": "true", "verify-ca": "true", "verify-full": "true", "prefer": "true"}[mode])
+		query.Set("sslmode", mode)
+	case "libsql", "turso":
+		query.Set("tls", strconv.FormatBool(mode != "disable"))
 	}
 }
 
@@ -382,7 +622,7 @@ func mysqlTLSMode(mode string) string {
 	case "require":
 		return "skip-verify"
 	case "verify-ca", "verify-full":
-		return "true"
+		return strings.ToLower(strings.TrimSpace(mode))
 	default:
 		return ""
 	}

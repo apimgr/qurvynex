@@ -325,6 +325,27 @@ func TestCreateIncludesReferencedRemoteSyslogTLSFiles(t *testing.T) {
 	}
 }
 
+func TestCreateIncludesReferencedDatabaseTLSFiles(t *testing.T) {
+	env := newTestEnv(t)
+	for name, contents := range map[string]string{
+		"database-ca.pem":         "ca-data\n",
+		"database-client.pem":     "client-data\n",
+		"database-client-key.pem": "private-key-data\n",
+	} {
+		writeFile(t, filepath.Join(env.configDir, "ssl", name), contents)
+	}
+	writeFile(t, env.configFile, "server:\n  database:\n    ssl_ca: database-ca.pem\n    ssl_cert: database-client.pem\n    ssl_key: database-client-key.pem\n")
+	result, err := Create(env.options())
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	for _, name := range []string{"ssl/database-ca.pem", "ssl/database-client.pem", "ssl/database-client-key.pem"} {
+		if !result.Manifest.HasFile(name) {
+			t.Errorf("backup manifest missing referenced database TLS file %q", name)
+		}
+	}
+}
+
 func TestCreateIncludesRemoteSyslogTLSFilesFromDropIn(t *testing.T) {
 	env := newTestEnv(t)
 	for name, contents := range map[string]string{

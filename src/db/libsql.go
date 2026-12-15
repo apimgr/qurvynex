@@ -39,6 +39,10 @@ func openLibSQL(rawURL string, pool Pool, separateAuthToken string) (*Store, err
 	}
 	var token string
 	urlHasToken := false
+	tlsFiles, _, tlsErr := parseDatabaseTLSFiles(u.String())
+	if tlsErr != nil {
+		return nil, tlsErr
+	}
 	for _, key := range []string{"authToken", "auth_token", "jwt"} {
 		values, ok := query[key]
 		if !ok {
@@ -63,17 +67,36 @@ func openLibSQL(rawURL string, pool Pool, separateAuthToken string) (*Store, err
 		tls = requested
 		query.Del("tls")
 	}
+	for _, key := range []string{"sslca", "sslrootcert", "sslcert", "sslkey"} {
+		query.Del(key)
+	}
 	if len(query) != 0 {
 		return nil, errors.New("db: unsupported database connection option")
 	}
 	u.RawQuery = ""
 	u.ForceQuery = false
 
-	options := make([]libsql.Option, 0, 2)
+	options := make([]libsql.Option, 0, 3)
 	if token != "" {
 		options = append(options, libsql.WithAuthToken(token))
 	}
 	options = append(options, libsql.WithTls(tls))
+	if tlsFiles.ca != "" || tlsFiles.cert != "" {
+		if tlsFiles.cert != "" && tlsFiles.mode == "" {
+			tlsFiles.mode = "require"
+		}
+		if tlsFiles.ca != "" && tlsFiles.mode == "" {
+			tlsFiles.mode = "verify-full"
+		}
+		if scheme == "http" {
+			return nil, errors.New("db: database TLS files require a TLS-enabled libSQL URL")
+		}
+		tlsConfig, configErr := makeDatabaseTLSConfig(tlsFiles, u.Host)
+		if configErr != nil {
+			return nil, configErr
+		}
+		options = append(options, libsql.WithTLSConfig(tlsConfig))
+	}
 	baseConnector, err := libsql.NewConnector(u.String(), options...)
 	if err != nil {
 		return nil, errors.New("db: invalid database connection string")

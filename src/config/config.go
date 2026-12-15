@@ -981,19 +981,20 @@ type LetsEncryptTLS struct {
 
 // Database holds the `server.database` block.
 type Database struct {
-	Driver   string        `yaml:"driver"`
-	URL      string        `yaml:"url"`
-	Token    string        `yaml:"token"`
-	Host     string        `yaml:"host"`
-	Port     string        `yaml:"port"`
-	Name     string        `yaml:"name"`
-	Username string        `yaml:"username"`
-	Password string        `yaml:"password"`
-	SSLMode  string        `yaml:"sslmode"`
-	SSLCA    string        `yaml:"ssl_ca"`
-	SSLCert  string        `yaml:"ssl_cert"`
-	SSLKey   string        `yaml:"ssl_key"`
-	Cache    DatabaseCache `yaml:"cache"`
+	Driver    string        `yaml:"driver"`
+	URL       string        `yaml:"url"`
+	Token     string        `yaml:"token"`
+	Host      string        `yaml:"host"`
+	Port      string        `yaml:"port"`
+	Name      string        `yaml:"name"`
+	Username  string        `yaml:"username"`
+	Password  string        `yaml:"password"`
+	SSLMode   string        `yaml:"sslmode"`
+	SSLCA     string        `yaml:"ssl_ca"`
+	SSLCert   string        `yaml:"ssl_cert"`
+	SSLKey    string        `yaml:"ssl_key"`
+	Cache     DatabaseCache `yaml:"cache"`
+	configDir string
 }
 
 // DatabaseCache configures the always-on local mirror for remote databases.
@@ -1579,6 +1580,7 @@ func Load(path, dbPath string) (*Config, error) {
 		}
 	}
 	ApplyConnectionEnvironment(cfg)
+	cfg.Server.Database.configDir = filepath.Dir(path)
 	cfg.warningLocations = warningLocations
 	cfg.saveLocations = make(map[string]SettingLocation, len(warningLocations))
 	for key, location := range warningLocations {

@@ -2,11 +2,17 @@ package db
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"fmt"
 	"io"
+	"net"
 	"net/url"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -15,6 +21,7 @@ import (
 	"github.com/go-sql-driver/mysql"
 	pgxstdlib "github.com/jackc/pgx/v5/stdlib"
 	mssql "github.com/microsoft/go-mssqldb"
+	"github.com/microsoft/go-mssqldb/msdsn"
 )
 
 type sqlDialect string
@@ -639,6 +646,9 @@ func inferDriverName(raw string) string {
 
 func openRemoteDatabase(driverName, rawDSN string, pool Pool) (*Store, error) {
 	driverName = normalizeDriverName(driverName)
+	if err := validateDatabaseTLSOptions(rawDSN); err != nil {
+		return nil, err
+	}
 	var dialect sqlDialect
 	var driverImpl driver.Driver
 	dsn := strings.TrimSpace(rawDSN)
@@ -656,6 +666,13 @@ func openRemoteDatabase(driverName, rawDSN string, pool Pool) (*Store, error) {
 		dialect, driverImpl = dialectSQLServer, &mssql.Driver{}
 		if strings.HasPrefix(strings.ToLower(dsn), "mssql://") {
 			dsn = "sqlserver" + dsn[len("mssql"):]
+		}
+		configured, cleanDSN, hasTLSFiles, err := sqlServerTLSDriver(dsn)
+		if err != nil {
+			return nil, err
+		}
+		if hasTLSFiles {
+			driverImpl, dsn = configured, cleanDSN
 		}
 	default:
 		return nil, errors.New("db: unsupported database driver")
@@ -685,6 +702,247 @@ func openRemoteDatabase(driverName, rawDSN string, pool Pool) (*Store, error) {
 	return store, nil
 }
 
+type connectorDriver struct {
+	connector driver.Connector
+}
+
+func (d connectorDriver) Open(string) (driver.Conn, error) {
+	return d.connector.Connect(context.Background())
+}
+
+type databaseTLSFiles struct {
+	ca   string
+	cert string
+	key  string
+	mode string
+}
+
+func parseDatabaseTLSFiles(raw string) (databaseTLSFiles, *url.URL, error) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return databaseTLSFiles{}, nil, errors.New("db: invalid database connection string")
+	}
+	if u.Scheme == "" && strings.Contains(strings.ToLower(raw), "server=") {
+		files, _, adoErr := parseSQLServerADO(raw)
+		if adoErr != nil {
+			return databaseTLSFiles{}, nil, adoErr
+		}
+		return files, &url.URL{Scheme: "sqlserver"}, nil
+	}
+	if u.Scheme == "" && (strings.Contains(strings.ToLower(raw), "host=") || strings.Contains(strings.ToLower(raw), "dbname=")) {
+		files := parseLibPQTLSFiles(raw)
+		if (files.cert == "") != (files.key == "") {
+			return databaseTLSFiles{}, nil, errors.New("db: server.database.ssl_cert and server.database.ssl_key must be set together")
+		}
+		return files, &url.URL{Scheme: "postgres"}, nil
+	}
+	query := u.Query()
+	files := databaseTLSFiles{}
+	for _, key := range []string{"sslca", "sslrootcert"} {
+		if values, ok := query[key]; ok {
+			if len(values) != 1 || values[0] == "" || files.ca != "" {
+				return databaseTLSFiles{}, nil, errors.New("db: invalid database TLS CA option")
+			}
+			files.ca = values[0]
+		}
+	}
+	if values, ok := query["sslcert"]; ok {
+		if len(values) != 1 || values[0] == "" {
+			return databaseTLSFiles{}, nil, errors.New("db: invalid database TLS client certificate option")
+		}
+		files.cert = values[0]
+	}
+	if values, ok := query["sslkey"]; ok {
+		if len(values) != 1 || values[0] == "" {
+			return databaseTLSFiles{}, nil, errors.New("db: invalid database TLS client key option")
+		}
+		files.key = values[0]
+	}
+	for _, key := range []string{"encrypt", "tls", "sslmode"} {
+		if values, ok := query[key]; ok {
+			if len(values) != 1 {
+				return databaseTLSFiles{}, nil, errors.New("db: invalid database TLS mode")
+			}
+			files.mode = strings.ToLower(strings.TrimSpace(values[0]))
+		}
+	}
+	if (files.cert == "") != (files.key == "") {
+		return databaseTLSFiles{}, nil, errors.New("db: server.database.ssl_cert and server.database.ssl_key must be set together")
+	}
+	return files, u, nil
+}
+
+func parseLibPQTLSFiles(raw string) databaseTLSFiles {
+	files := databaseTLSFiles{}
+	for key, target := range map[string]*string{
+		"sslrootcert": &files.ca,
+		"sslcert":     &files.cert,
+		"sslkey":      &files.key,
+		"sslmode":     &files.mode,
+	} {
+		pattern := regexp.MustCompile(`(?i)(?:^|\s)` + key + `\s*=\s*('[^']*'|"[^"]*"|[^\s]+)`)
+		match := pattern.FindStringSubmatch(raw)
+		if len(match) == 2 {
+			value := strings.Trim(match[1], `"'`)
+			*target = strings.ToLower(value)
+			if key != "sslmode" {
+				*target = value
+			}
+		}
+	}
+	return files
+}
+
+func splitSQLServerADO(raw string) []string {
+	parts := make([]string, 0, strings.Count(raw, ";")+1)
+	start, depth := 0, 0
+	for index := 0; index < len(raw); index++ {
+		switch raw[index] {
+		case '{':
+			depth++
+		case '}':
+			if depth > 0 {
+				if index+1 < len(raw) && raw[index+1] == '}' {
+					index++
+					continue
+				}
+				depth--
+			}
+		case ';':
+			if depth == 0 {
+				parts = append(parts, raw[start:index])
+				start = index + 1
+			}
+		}
+	}
+	return append(parts, raw[start:])
+}
+
+func parseSQLServerADO(raw string) (databaseTLSFiles, string, error) {
+	files := databaseTLSFiles{}
+	clean := make([]string, 0)
+	for _, part := range splitSQLServerADO(raw) {
+		key, value, ok := strings.Cut(part, "=")
+		if !ok {
+			clean = append(clean, part)
+			continue
+		}
+		key = strings.ToLower(strings.TrimSpace(key))
+		value = strings.TrimSpace(value)
+		if strings.HasPrefix(value, "{") && strings.HasSuffix(value, "}") {
+			value = strings.ReplaceAll(value[1:len(value)-1], "}}", "}")
+		}
+		switch key {
+		case "shortnersslca":
+			files.ca = value
+		case "shortnersslcert":
+			files.cert = value
+		case "shortnersslkey":
+			files.key = value
+		case "shortnersslmode":
+			files.mode = strings.ToLower(value)
+		case "encrypt":
+			if files.mode == "" {
+				files.mode = strings.ToLower(value)
+				if files.mode == "false" {
+					files.mode = "disable"
+				}
+			}
+			clean = append(clean, part)
+		default:
+			clean = append(clean, part)
+		}
+	}
+	if (files.cert == "") != (files.key == "") {
+		return databaseTLSFiles{}, "", errors.New("db: server.database.ssl_cert and server.database.ssl_key must be set together")
+	}
+	return files, strings.Join(clean, ";"), nil
+}
+
+func validateDatabaseTLSOptions(raw string) error {
+	files, u, err := parseDatabaseTLSFiles(raw)
+	if err != nil {
+		return err
+	}
+	mode := files.mode
+	disabled := mode == "disable" || mode == "false" || mode == "off"
+	if disabled && files.ca != "" {
+		return errors.New("db: server.database.sslmode and server.database.ssl_ca cannot disable TLS together")
+	}
+	if disabled && files.cert != "" {
+		return errors.New("db: server.database.sslmode and server.database.ssl_cert/server.database.ssl_key cannot disable TLS together")
+	}
+	if u.Scheme == "libsql" || u.Scheme == "https" {
+		if disabled {
+			return errors.New("db: libSQL URLs require TLS")
+		}
+	}
+	return nil
+}
+
+func sqlServerTLSDriver(raw string) (driver.Driver, string, bool, error) {
+	var files databaseTLSFiles
+	var config msdsn.Config
+	var cleanDSN string
+	parsedURL, parseErr := url.Parse(strings.TrimSpace(raw))
+	if parseErr != nil {
+		return nil, "", false, errors.New("db: invalid database connection string")
+	}
+	if parsedURL.Scheme == "" && strings.Contains(strings.ToLower(raw), "server=") {
+		var err error
+		files, cleanDSN, err = parseSQLServerADO(raw)
+		if err != nil {
+			return nil, "", false, err
+		}
+		config, err = msdsn.Parse(cleanDSN)
+		if err != nil {
+			return nil, "", false, errors.New("db: invalid database connection string")
+		}
+	} else {
+		var err error
+		files, parsedURL, err = parseDatabaseTLSFiles(raw)
+		if err != nil {
+			return nil, "", false, err
+		}
+		if files.ca == "" && files.cert == "" && files.mode == "" {
+			return nil, raw, false, nil
+		}
+		query := parsedURL.Query()
+		query.Del("sslca")
+		query.Del("sslrootcert")
+		query.Del("sslcert")
+		query.Del("sslkey")
+		query.Del("sslmode")
+		parsedURL.RawQuery = query.Encode()
+		cleanDSN = parsedURL.String()
+		config, err = msdsn.Parse(cleanDSN)
+		if err != nil {
+			return nil, "", false, errors.New("db: invalid database connection string")
+		}
+	}
+	if files.ca == "" && files.cert == "" && files.mode == "" {
+		return nil, raw, false, nil
+	}
+	tlsConfig := config.TLSConfig
+	if tlsConfig == nil {
+		tlsConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	} else {
+		tlsConfig = tlsConfig.Clone()
+		if tlsConfig.MinVersion < tls.VersionTLS12 {
+			tlsConfig.MinVersion = tls.VersionTLS12
+		}
+	}
+	customTLS, tlsErr := makeDatabaseTLSConfig(files, config.Host)
+	if tlsErr != nil {
+		return nil, "", false, tlsErr
+	}
+	if files.ca != "" || files.cert != "" || files.mode != "" {
+		tlsConfig = customTLS
+	}
+	config.TLSConfig = tlsConfig
+	return connectorDriver{connector: mssql.NewConnectorConfig(config)}, cleanDSN, true, nil
+}
+
 func mysqlDSN(raw string) (string, error) {
 	lower := strings.ToLower(raw)
 	if !strings.HasPrefix(lower, "mysql://") && !strings.HasPrefix(lower, "mariadb://") {
@@ -707,7 +965,8 @@ func mysqlDSN(raw string) (string, error) {
 		cfg.User = u.User.Username()
 		cfg.Passwd, _ = u.User.Password()
 	}
-	for key, values := range u.Query() {
+	query := u.Query()
+	for key, values := range query {
 		if len(values) != 1 {
 			return "", errors.New("db: invalid database connection options")
 		}
@@ -715,32 +974,122 @@ func mysqlDSN(raw string) (string, error) {
 			cfg.Params[key] = values[0]
 			continue
 		}
-		if key == "tls" || key == "sslmode" || key == "ssl" {
+		if key == "tls" || key == "sslmode" || key == "ssl" || key == "sslca" || key == "sslcert" || key == "sslkey" {
 			continue
 		}
 		return "", errors.New("db: unsupported database connection option")
 	}
-	query := u.Query()
+	var tlsMode, tlsModeSemantics string
 	if values, ok := query["tls"]; ok {
 		if len(values) != 1 {
 			return "", errors.New("db: invalid database connection options")
 		}
-		cfg.TLSConfig = normalizeMySQLTLSMode(values[0])
+		tlsMode = normalizeMySQLTLSMode(values[0])
+		tlsModeSemantics = normalizeMySQLTLSModeSemantics(values[0])
 	} else if values, ok := query["ssl"]; ok {
 		if len(values) != 1 {
 			return "", errors.New("db: invalid database connection options")
 		}
-		cfg.TLSConfig = normalizeMySQLSSLMode(values[0])
+		tlsMode = normalizeMySQLSSLMode(values[0])
+		tlsModeSemantics = normalizeMySQLSSLModeSemantics(values[0])
 	} else if values, ok := query["sslmode"]; ok {
 		if len(values) != 1 {
 			return "", errors.New("db: invalid database connection options")
 		}
-		cfg.TLSConfig = normalizeMySQLTLSMode(values[0])
+		tlsMode = normalizeMySQLTLSMode(values[0])
+		tlsModeSemantics = normalizeMySQLTLSModeSemantics(values[0])
 	}
-	if (query.Has("tls") || query.Has("ssl") || query.Has("sslmode")) && cfg.TLSConfig == "" {
+	if (query.Has("tls") || query.Has("ssl") || query.Has("sslmode")) && tlsMode == "" {
 		return "", errors.New("db: invalid database TLS mode")
 	}
+	if tlsMode != "" {
+		cfg.TLSConfig = tlsMode
+	}
+	ca, cert, key := query.Get("sslca"), query.Get("sslcert"), query.Get("sslkey")
+	if (cert == "") != (key == "") {
+		return "", errors.New("db: server.database.ssl_cert and server.database.ssl_key must be set together")
+	}
+	if ca != "" || cert != "" {
+		if tlsMode == "false" {
+			return "", errors.New("db: server.database.sslmode and server.database.ssl_ca/client certificate cannot disable TLS")
+		}
+		if tlsMode == "" {
+			if cert != "" {
+				tlsMode = "skip-verify"
+				tlsModeSemantics = "require"
+			} else {
+				tlsMode = "true"
+				tlsModeSemantics = "verify-full"
+			}
+		}
+		if tlsModeSemantics == "" {
+			tlsModeSemantics = tlsMode
+		}
+		options := databaseTLSFiles{ca: ca, cert: cert, key: key, mode: tlsModeSemantics}
+		tlsConfig, tlsErr := makeDatabaseTLSConfig(options, cfg.Addr)
+		if tlsErr != nil {
+			return "", tlsErr
+		}
+		nameHash := sha256.Sum256([]byte(ca + "\x00" + cert + "\x00" + key + "\x00" + tlsModeSemantics))
+		name := fmt.Sprintf("shortner-%x", nameHash[:8])
+		if registerErr := mysql.RegisterTLSConfig(name, tlsConfig); registerErr != nil && !strings.Contains(registerErr.Error(), "already exists") {
+			return "", errors.New("db: cannot configure database TLS")
+		}
+		cfg.TLSConfig = name
+	}
 	return cfg.FormatDSN(), nil
+}
+
+func makeDatabaseTLSConfig(files databaseTLSFiles, address string) (*tls.Config, error) {
+	mode := strings.ToLower(strings.TrimSpace(files.mode))
+	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
+	if mode == "require" || mode == "prefer" || mode == "skip-verify" || mode == "true" {
+		// PART 5 defines require as encrypted transport without server-certificate verification.
+		tlsConfig.InsecureSkipVerify = true
+	}
+	if files.ca != "" {
+		pem, err := os.ReadFile(files.ca)
+		if err != nil {
+			return nil, errors.New("db: cannot read database TLS CA file")
+		}
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(pem) {
+			return nil, errors.New("db: invalid database TLS CA file")
+		}
+		tlsConfig.RootCAs = pool
+	}
+	if mode == "verify-full" {
+		tlsConfig.InsecureSkipVerify = false
+	}
+	if mode == "verify-ca" {
+		// verify-ca checks the trusted chain while allowing a different host name.
+		tlsConfig.InsecureSkipVerify = true
+		tlsConfig.VerifyConnection = func(state tls.ConnectionState) error {
+			if len(state.PeerCertificates) == 0 {
+				return errors.New("db: database TLS peer sent no certificate")
+			}
+			intermediates := x509.NewCertPool()
+			for _, certificate := range state.PeerCertificates[1:] {
+				intermediates.AddCert(certificate)
+			}
+			_, verifyErr := state.PeerCertificates[0].Verify(x509.VerifyOptions{
+				Roots: tlsConfig.RootCAs, Intermediates: intermediates,
+				KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+			})
+			return verifyErr
+		}
+	}
+	if files.cert != "" {
+		cert, err := tls.LoadX509KeyPair(files.cert, files.key)
+		if err != nil {
+			return nil, errors.New("db: invalid database TLS client certificate or key")
+		}
+		tlsConfig.Certificates = []tls.Certificate{cert}
+	}
+	if host, _, err := net.SplitHostPort(address); err == nil {
+		tlsConfig.ServerName = strings.Trim(host, "[]")
+	}
+	return tlsConfig, nil
 }
 
 func normalizeMySQLTLSMode(value string) string {
@@ -758,6 +1107,21 @@ func normalizeMySQLTLSMode(value string) string {
 	}
 }
 
+func normalizeMySQLTLSModeSemantics(value string) string {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "verify-ca", "verify-full":
+		return strings.ToLower(strings.TrimSpace(value))
+	case "false", "disable", "disabled", "off":
+		return "disable"
+	case "preferred", "prefer", "optional":
+		return "prefer"
+	case "true", "require", "required", "skip-verify":
+		return "require"
+	default:
+		return ""
+	}
+}
+
 func normalizeMySQLSSLMode(value string) string {
 	switch strings.ToLower(strings.TrimSpace(value)) {
 	case "false", "disable", "disabled", "off":
@@ -768,6 +1132,21 @@ func normalizeMySQLSSLMode(value string) string {
 		return "skip-verify"
 	case "verify-ca", "verify-full":
 		return "true"
+	default:
+		return ""
+	}
+}
+
+func normalizeMySQLSSLModeSemantics(value string) string {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "verify-ca", "verify-full":
+		return strings.ToLower(strings.TrimSpace(value))
+	case "false", "disable", "disabled", "off":
+		return "disable"
+	case "optional", "preferred", "prefer":
+		return "prefer"
+	case "true", "required", "require":
+		return "require"
 	default:
 		return ""
 	}

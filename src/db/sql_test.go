@@ -2,12 +2,26 @@ package db
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"database/sql/driver"
+	"encoding/pem"
 	"errors"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-sql-driver/mysql"
+	"github.com/tursodatabase/libsql-client-go/libsql"
 )
 
 func TestTranslateRemoteSQL(t *testing.T) {
@@ -103,7 +117,7 @@ func TestMetadataArgumentsMapBeforeDialectPlaceholders(t *testing.T) {
 type pingTestBaseConn struct{}
 
 func (pingTestBaseConn) Prepare(string) (driver.Stmt, error) { return nil, errors.New("unused") }
-func (pingTestBaseConn) Close() error                       { return nil }
+func (pingTestBaseConn) Close() error                        { return nil }
 func (pingTestBaseConn) Begin() (driver.Tx, error)           { return nil, errors.New("unused") }
 
 type pingTestConn struct {
@@ -196,6 +210,153 @@ func TestMySQLTLSURLOptions(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDatabaseTLSOptionsRequireCertificatePairAndEnabledTLS(t *testing.T) {
+	tests := []struct {
+		name string
+		dsn  string
+		want string
+	}{
+		{name: "certificate without key", dsn: "postgres://db/app?sslcert=/ssl/client.pem", want: "ssl_cert and server.database.ssl_key"},
+		{name: "key without certificate", dsn: "postgres://db/app?sslkey=/ssl/client.key", want: "ssl_cert and server.database.ssl_key"},
+		{name: "CA with disabled mode", dsn: "postgres://db/app?sslmode=disable&sslrootcert=/ssl/ca.pem", want: "sslmode and server.database.ssl_ca"},
+		{name: "client cert with disabled mode", dsn: "postgres://db/app?sslmode=disable&sslcert=/ssl/client.pem&sslkey=/ssl/client.key", want: "sslmode and server.database.ssl_cert"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if err := validateDatabaseTLSOptions(test.dsn); err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("validateDatabaseTLSOptions() error = %v, want message containing %q", err, test.want)
+			}
+		})
+	}
+	if err := validateDatabaseTLSOptions("postgres://db/app?sslmode=require&sslcert=/ssl/client.pem&sslkey=/ssl/client.key"); err != nil {
+		t.Fatalf("valid client TLS options rejected: %v", err)
+	}
+}
+
+func TestMySQLDSNRejectsIncompleteClientCertificate(t *testing.T) {
+	if _, err := mysqlDSN("mysql://db/app?sslcert=/ssl/client.pem"); err == nil || !strings.Contains(err.Error(), "ssl_cert and server.database.ssl_key") {
+		t.Fatalf("mysqlDSN() error = %v, want client certificate pair error", err)
+	}
+}
+
+func TestDatabaseTLSConfigLoadsClientCertificate(t *testing.T) {
+	certPath, keyPath := writeDatabaseTLSClientPair(t)
+	got, err := makeDatabaseTLSConfig(databaseTLSFiles{cert: certPath, key: keyPath, mode: "require"}, "db.example.test:5432")
+	if err != nil {
+		t.Fatalf("makeDatabaseTLSConfig() error = %v", err)
+	}
+	if len(got.Certificates) != 1 || got.MinVersion != tls.VersionTLS12 || !got.InsecureSkipVerify {
+		t.Fatalf("TLS config = %#v, want one client cert, TLS 1.2 minimum, and require semantics", got)
+	}
+	if got.ServerName != "db.example.test" {
+		t.Errorf("ServerName = %q, want database host", got.ServerName)
+	}
+}
+
+func TestSQLServerTLSDriverLoadsClientCertificate(t *testing.T) {
+	certPath, keyPath := writeDatabaseTLSClientPair(t)
+	dsn := "sqlserver://db.example.test?encrypt=true&sslcert=" + url.QueryEscape(certPath) + "&sslkey=" + url.QueryEscape(keyPath)
+	configured, _, applied, err := sqlServerTLSDriver(dsn)
+	if err != nil || !applied || configured == nil {
+		t.Fatalf("sqlServerTLSDriver() = (%T, applied %t, %v), want configured TLS driver", configured, applied, err)
+	}
+}
+
+func TestSQLServerADOTLSSettingsAreRemovedBeforeDriverParsing(t *testing.T) {
+	files, clean, err := parseSQLServerADO("Server=db.example.test;Database=app;Encrypt=True;ShortnerSSLMode={verify-full};ShortnerSSLCert={/config/ssl/client.pem};ShortnerSSLKey={/config/ssl/client.key}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files.mode != "verify-full" || files.cert != "/config/ssl/client.pem" || files.key != "/config/ssl/client.key" {
+		t.Fatalf("parsed TLS files = %#v", files)
+	}
+	if strings.Contains(strings.ToLower(clean), "shortnerssl") || !strings.Contains(clean, "Encrypt=True") {
+		t.Fatalf("clean SQL Server DSN = %q", clean)
+	}
+}
+
+func TestLibSQLConnectorAcceptsTLSConfig(t *testing.T) {
+	connector, err := libsql.NewConnector("libsql://db.example.test", libsql.WithTls(true), libsql.WithTLSConfig(&tls.Config{MinVersion: tls.VersionTLS12}))
+	if err != nil || connector == nil {
+		t.Fatalf("NewConnector() = (%v, %v), want connector with TLS configuration", connector, err)
+	}
+}
+
+func TestLibSQLHTTPTransportSendsClientCertificate(t *testing.T) {
+	certPath, keyPath := writeDatabaseTLSClientPair(t)
+	clientTLS, err := makeDatabaseTLSConfig(databaseTLSFiles{cert: certPath, key: keyPath, mode: "require"}, "localhost")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seenClientCertificate := make(chan bool, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenClientCertificate <- r.TLS != nil && len(r.TLS.PeerCertificates) > 0
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = w.Write([]byte(`{"error":"expected test response"}`))
+	}))
+	server.TLS = &tls.Config{ClientAuth: tls.RequireAnyClientCert}
+	server.StartTLS()
+	defer server.Close()
+	connector, err := libsql.NewConnector(server.URL, libsql.WithTls(true), libsql.WithTLSConfig(clientTLS))
+	if err != nil {
+		t.Fatal(err)
+	}
+	connection, err := connector.Connect(context.Background())
+	if err != nil {
+		t.Fatalf("connector.Connect() error = %v", err)
+	}
+	defer func() {
+		if err := connection.Close(); err != nil {
+			t.Errorf("connection.Close() error = %v", err)
+		}
+	}()
+	execer, ok := connection.(driver.ExecerContext)
+	if !ok {
+		t.Fatal("libSQL connection does not implement driver.ExecerContext")
+	}
+	if _, err := execer.ExecContext(context.Background(), "SELECT 1", nil); err == nil {
+		t.Fatal("ExecContext() unexpectedly accepted the test server's error response")
+	}
+	select {
+	case seen := <-seenClientCertificate:
+		if !seen {
+			t.Fatal("libSQL HTTP transport did not send its client certificate")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("libSQL HTTP transport did not reach the test server")
+	}
+}
+
+func writeDatabaseTLSClientPair(t *testing.T) (string, string) {
+	t.Helper()
+	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	template := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "shortner test client"},
+		NotBefore:    now.Add(-time.Minute), NotAfter: now.Add(time.Hour),
+		KeyUsage:              x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+		BasicConstraintsValid: true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &privateKey.PublicKey, privateKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	certPath, keyPath := filepath.Join(root, "client.pem"), filepath.Join(root, "client-key.pem")
+	if err := os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(privateKey)}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return certPath, keyPath
 }
 
 func TestMySQLUnixSocketDSNInference(t *testing.T) {

@@ -118,6 +118,9 @@ func OpenDriverAt(driverName, path, dbDir string, pool Pool, m *metrics.Metrics,
 		}
 		return openAndMigrateSQLite(resolved, pool, m)
 	case "libsql", "https", "http":
+		if err := validateDatabaseTLSOptions(path); err != nil {
+			return nil, err
+		}
 		var authToken string
 		if len(authTokens) > 0 {
 			authToken = authTokens[0]

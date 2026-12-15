@@ -1319,6 +1319,56 @@ func TestDatabaseConnectionURLMapsMariaDBAndMySQLTLS(t *testing.T) {
 	}
 }
 
+func TestDatabaseConnectionURLAddsClientTLSFiles(t *testing.T) {
+	configDir := t.TempDir()
+	database := Database{
+		Driver: "postgres", URL: "postgres://db.example.test/app", configDir: configDir,
+		SSLCert: "client.pem", SSLKey: "client-key.pem",
+	}
+	connectionURL, err := url.Parse(database.ConnectionURL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := connectionURL.Query()
+	if got, want := query.Get("sslmode"), "require"; got != want {
+		t.Errorf("sslmode = %q, want %q", got, want)
+	}
+	for key, name := range map[string]string{"sslcert": "client.pem", "sslkey": "client-key.pem"} {
+		if got, want := query.Get(key), filepath.Join(configDir, "ssl", name); got != want {
+			t.Errorf("%s = %q, want %q", key, got, want)
+		}
+	}
+}
+
+func TestDatabaseConnectionURLAddsTLSFilesToNativeStrings(t *testing.T) {
+	configDir := t.TempDir()
+	postgres := Database{
+		Driver: "postgres", URL: "host=db.example.test dbname=app", configDir: configDir,
+		SSLCert: "client.pem", SSLKey: "client-key.pem",
+	}
+	if got := postgres.ConnectionURL(); !strings.Contains(got, "sslmode='require'") || !strings.Contains(got, "sslcert='") || !strings.Contains(got, filepath.Join(configDir, "ssl", "client.pem")) {
+		t.Errorf("PostgreSQL native connection string omitted TLS settings: %q", got)
+	}
+	sqlServer := Database{
+		Driver: "mssql", URL: "Server=db.example.test;Database=app;Encrypt=True", configDir: configDir,
+		SSLCert: "client.pem", SSLKey: "client-key.pem",
+	}
+	if got := sqlServer.ConnectionURL(); !strings.Contains(got, "ShortnerSSLMode={require}") || !strings.Contains(got, "ShortnerSSLCert={") || !strings.Contains(got, filepath.Join(configDir, "ssl", "client.pem")) {
+		t.Errorf("SQL Server native connection string omitted TLS settings: %q", got)
+	}
+}
+
+func TestDatabaseConnectionURLRejectsSSLPathOutsideConfigDirectory(t *testing.T) {
+	database := Database{Driver: "postgres", Host: "db.example.test", SSLCert: filepath.Join(t.TempDir(), "outside.pem"), SSLKey: "client-key.pem", configDir: t.TempDir()}
+	connectionURL, err := url.Parse(database.ConnectionURL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := connectionURL.Query().Get("sslcert"); got != "\x00" {
+		t.Fatalf("out-of-tree sslcert = %q, want rejected path sentinel", got)
+	}
+}
+
 func TestDatabaseConnectionURLSupportsUnixSocketHosts(t *testing.T) {
 	postgres := Database{
 		Driver: "postgres", Host: "unix:///run/postgresql", Name: "shortner",
