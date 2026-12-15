@@ -364,9 +364,20 @@ server:
 Supported drivers are `sqlite` (the default), `libsql`, `postgres`, `mysql`
 (`mariadb` alias), and `mssql`. Remote schemas use the `srv_` prefix for
 server tables and indexes. `url` takes precedence over the separate
-`host`, `port`, `name`, `username`, `password`, and `sslmode` fields. Keep
+`host`, `port`, `name`, `username`, `password`, `sslmode`, `ssl_ca`,
+`ssl_cert`, and `ssl_key` fields. Keep
 database passwords and libSQL tokens in `secrets.yml`. All drivers use pure
 Go; there is no CGO or system SQLite dependency.
+
+Remote database TLS is off unless the URL or `sslmode` requests it. `require`
+encrypts traffic without verifying the server certificate; `verify-full`
+verifies the certificate and host name. A private CA (`ssl_ca`) enables
+`verify-full` when no mode is specified. Client certificates (`ssl_cert` and
+`ssl_key`) must be set together; with no mode they enable `require`. These
+three file paths must resolve inside `{config_dir}/ssl/` and are backed up
+automatically. Setting a CA or client certificate with TLS disabled makes the
+database connection invalid and leaves the server in maintenance mode while
+startup continues.
 
 The schema is created and updated automatically at startup with idempotent
 `CREATE TABLE IF NOT EXISTS`, additive column updates, and canonical scheduler
@@ -1122,9 +1133,10 @@ when SQLite is the active database. A remote database is never copied; its
 with `server.token` and `backup.encryption.password` blanked. Existing
 drop-ins, templates, themes, HTML, assets, and security PGP key files are
 included as specified in the [CLI backup guide](cli.md#backup-and-restore).
-Referenced cache TLS files and manual server certificates outside `ssl/` are
-included automatically; the `--include-ssl` flag includes the full `ssl/`
-directory. Restoring into an existing remote database leaves its live rows and
+Referenced database, cache, and remote syslog TLS files plus manual server
+certificates outside `ssl/` are included automatically; the `--include-ssl`
+flag includes the full `ssl/` directory. Restoring into an existing remote
+database leaves its live rows and
 key material in place; a SQLite archive seeds an empty remote database.
 
 ### Updates
@@ -1636,7 +1648,9 @@ The server configuration model exposes the following static YAML leaf keys. Dyna
 | `db.driver` | string | `sqlite` | Yes | `sqlite`, `libsql`, `postgres`, `mysql`/`mariadb`, or `mssql`. |
 | `db.host`, `db.port`, `db.name`, `db.username` | string | Driver-specific | Yes | Separate remote database connection fields; ignored when `db.url` is set. |
 | `db.password` | string | empty | Yes | Remote database password, stored in `secrets.yml`. |
-| `db.sslmode`, `db.ssl_ca`, `db.ssl_cert`, `db.ssl_key` | string | empty | Yes | Remote database TLS mode and certificate paths. |
+| `db.sslmode` | string | empty | Yes | Remote database TLS mode: `disable`, `prefer`, `require`, `verify-ca`, or `verify-full`. |
+| `db.ssl_ca` | string | empty | Yes | CA certificate path inside `{config_dir}/ssl/`; enables `verify-full` when `sslmode` is empty. |
+| `db.ssl_cert`, `db.ssl_key` | string | empty | Yes | Paired client certificate and private key paths inside `{config_dir}/ssl/`; enable TLS `require` when `sslmode` is empty. |
 | `db.token` | string | empty | Yes | Authentication token used to connect to a remote libSQL database. |
 | `db.url` | string | `{data_dir}/db/server.db` (local SQLite) | Yes | Primary database URL or SQLite path. SQLite `file:` URLs resolve to a file path; query options are rejected. |
 

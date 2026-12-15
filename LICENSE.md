@@ -110,6 +110,7 @@ versions, SPDX license identifiers, and license texts.
 | `github.com/shirou/gopsutil/v3` | v3.24.5 | BSD-3-Clause | [LICENSE](https://github.com/shirou/gopsutil/blob/v3.24.5/LICENSE) |
 | `github.com/tklauser/go-sysconf` | v0.3.12 | BSD-3-Clause | [LICENSE](https://github.com/tklauser/go-sysconf/blob/v0.3.12/LICENSE) |
 | `github.com/tklauser/numcpus` | v0.6.1 | Apache-2.0 | [LICENSE](https://github.com/tklauser/numcpus/blob/v0.6.1/LICENSE) |
+| `github.com/tursodatabase/libsql-client-go` (locally extended TLS transport) | v0.0.0-20260528064733-9d5d30a29a60 | MIT | [LICENSE](https://github.com/tursodatabase/libsql-client-go/blob/v0.0.0-20260528064733-9d5d30a29a60/LICENSE) |
 | `github.com/xo/terminfo` | v0.0.0-20220910002029-abceb7e1c41e | MIT | [LICENSE](https://github.com/xo/terminfo/blob/abceb7e1c41e/LICENSE) |
 | `github.com/yuin/goldmark/v2` | v2.1.16 | MIT | [LICENSE](https://github.com/yuin/goldmark/blob/v2.1.16/LICENSE) |
 | `golang.org/x/crypto` | v0.60.0 | BSD-3-Clause | [LICENSE](https://cs.opensource.google/go/x/crypto/+/v0.60.0:LICENSE) |
