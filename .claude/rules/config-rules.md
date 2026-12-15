@@ -15,6 +15,8 @@
 - Normalize and validate filesystem directory overrides with the filesystem-path contract; do not pass absolute filesystem paths through URL-path normalization.
 - Keep the configuration hierarchy at CLI flags, environment variables, config files, then embedded defaults; use only the exact environment variable names documented in PART 5.
 - First-run startup creates `server.yml` and `secrets.yml`; it does not create files in `server.d/`.
+- Keep request middleware ordered as request ID, access logging, URL normalization, path security, security headers, allowlist, blocklist, rate limit, country blocking, and authentication.
+- Database and cache client certificate and key settings must be paired; reject a disabled TLS mode with CA or client-certificate settings as an invalid connection while allowing startup to continue.
 - Normalize each `DOMAIN` entry once before validation: accept only an optional `http://` or `https://` prefix, remove path/query/fragment, port and trailing dot, lowercase it, and collapse normalized duplicates. Never derive protocol from the entry's scheme.
 - Resolve SQLite file URLs to one absolute filesystem path before opening; reject SQLite URL query options and resolve relative paths under `DATABASE_DIR` (`{data_dir}/db` by default).
 - Treat database/cache connection environment variables as first-run seeds only; later changes are ignored with a warning.
