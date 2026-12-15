@@ -131,17 +131,15 @@ func (d *deps) setupMiddleware(handler http.Handler) http.Handler {
 	handler = databaseMaintenanceMiddleware(d.store)(handler)
 	handler = d.languageMiddleware(handler)
 	handler = d.corsMiddleware(handler)
-	// 10. Log requests after RequestID so logs carry the request ID.
-	handler = d.loggingMiddleware(handler)
-	// 9. Authenticate the request.
+	// 10. Authenticate the request.
 	handler = d.authMiddleware(handler)
-	// 8. Apply country blocking.
+	// 9. Apply country blocking.
 	handler = d.geoIPMiddleware(handler)
-	// 7. Apply request rate limits.
+	// 8. Apply request rate limits.
 	handler = d.rateLimitMiddleware(handler)
-	// 6. Check IP and domain blocklists.
+	// 7. Check IP and domain blocklists.
 	handler = d.blocklistMiddleware(handler)
-	// 5. Mark allowlisted requests.
+	// 6. Mark allowlisted requests.
 	handler = d.allowlistMiddleware(handler)
 	// Saturated active work is shed after the outer request/security headers
 	// are installed and before database, cache, or feature handlers run.
@@ -162,16 +160,19 @@ func (d *deps) setupMiddleware(handler http.Handler) http.Handler {
 	// response writer to see the status and Content-Type the handler chose
 	// (AI.md PART 31 "Onion-Location Advertisement").
 	handler = d.headers.onionLocationMiddleware(handler)
-	// 4. Add response security headers.
+	// 5. Add response security headers.
 	handler = d.headers.securityHeadersMiddleware(handler)
-	// 3. Validate paths and block traversal.
+	// 4. Validate paths and block traversal.
 	handler = pathSecurityMiddleware(handler)
-	// 2. Attach the request ID before request logging.
+	// Recover panics from path validation and request handlers.
 	handler = d.recoveryMiddleware(handler)
-	handler = requestIDMiddleware(handler)
-	// 1. Normalize every URL before routing or other middleware processes it.
+	// 3. Normalize URLs before path validation and routing.
 	handler = urlNormalizeMiddleware(handler)
+	// 2. Log every response, including redirects and middleware rejections.
+	handler = d.loggingMiddleware(handler)
 	handler = d.requestErrorLoggingMiddleware(handler)
+	// 1. Attach the request ID so every response and log entry carries it.
+	handler = requestIDMiddleware(handler)
 	return handler
 }
 
@@ -379,7 +380,7 @@ func maintenanceSecretPath(path string) bool {
 var repeatedSlashes = regexp.MustCompile(`/{2,}`)
 
 // urlNormalizeMiddleware collapses repeated slashes and strips a trailing
-// slash (execution position 1), per AI.md PART 5 "Middleware Order" and
+// slash (execution position 3), per AI.md PART 5 "Middleware Order" and
 // PART 16 "URL Normalization Middleware": the root path and paths that look
 // like a static file (contain a "." in the final segment) are exempt from
 // trailing-slash stripping. A redirect preserves the query string and uses
@@ -744,7 +745,7 @@ func originAllowed(cors config.CORS, origin string) (allowed, explicit bool) {
 	return false, false
 }
 
-// requestIDMiddleware attaches a request ID (execution position 2), per
+// requestIDMiddleware attaches a request ID (execution position 1), per
 // AI.md PART 8 "Request ID Handling": use the client/upstream-supplied
 // X-Request-ID / X-Correlation-ID / X-Trace-ID if present and a valid
 // UUID, otherwise generate a new UUID v4.
@@ -768,7 +769,7 @@ func requestIDMiddleware(next http.Handler) http.Handler {
 }
 
 // pathSecurityMiddleware normalizes paths and blocks traversal attempts
-// (execution position 3), per AI.md PART 5 "HTTP Request Path Middleware".
+// (execution position 4), per AI.md PART 5 "HTTP Request Path Middleware".
 func pathSecurityMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		original := r.URL.Path
@@ -1248,9 +1249,8 @@ func (s *statusRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 // request-statistics collector, and (AI.md PART 20 "Required: HTTP
 // Metrics") records http_requests_total/http_request_duration_seconds/
 // http_request_size_bytes/http_response_size_bytes/http_active_requests —
-// all at execution position 10, outermost, so both the access log and the
-// metrics see every prior stage's effect on the response (status set by
-// GeoIP/RateLimit/auth short-circuits included).
+// all at execution position 2, after RequestID and before URL normalization,
+// so redirects and every middleware rejection are logged.
 func (d *deps) loggingMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()

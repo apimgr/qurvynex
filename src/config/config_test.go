@@ -2178,6 +2178,9 @@ func TestDefaultPrivacyDisclosureMatchesSpec(t *testing.T) {
 	if len(privacy.Data.Sharing) != 3 {
 		t.Fatalf("sharing defaults = %d entries, want analytics, email, user_initiated", len(privacy.Data.Sharing))
 	}
+	if got := privacy.Data.Sharing[0].When; got != "Tracking configured (tracking.type set) AND user consents" {
+		t.Errorf("analytics sharing condition = %q, want tracking.type-based condition", got)
+	}
 	if !privacy.Retention.ExportAvailable || !privacy.Retention.DeletionAvailable {
 		t.Fatal("privacy export and deletion availability must default to true")
 	}

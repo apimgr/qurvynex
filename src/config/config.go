@@ -1364,7 +1364,7 @@ func Default(dbPath string) *Config {
 				Data: PrivacyData{
 					StoredOnServer: true,
 					Sharing: []PrivacyDataShare{
-						{Condition: "analytics", When: "Tracking configured (server.tracking.type set) AND user consents", Data: "Anonymized: page views, browser type, country"},
+						{Condition: "analytics", When: "Tracking configured (tracking.type set) AND user consents", Data: "Anonymized: page views, browser type, country"},
 						{Condition: "email", When: "SMTP configured for sending emails", Data: "Email address, message content"},
 						{Condition: "user_initiated", When: "User explicitly shares content (social buttons, exports)", Data: "Whatever user chooses to share"},
 					},

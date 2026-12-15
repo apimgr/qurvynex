@@ -862,3 +862,42 @@ func TestSetupMiddlewareFullChain(t *testing.T) {
 		t.Error("expected security headers to be set by the full chain")
 	}
 }
+
+func TestSetupMiddlewareLogsNormalizationRedirectWithRequestID(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "access.log")
+	logger, err := applog.Open(logPath, applog.LevelInfo)
+	if err != nil {
+		t.Fatalf("applog.Open() error = %v", err)
+	}
+	closed := false
+	t.Cleanup(func() {
+		if !closed {
+			_ = logger.Close()
+		}
+	})
+	d := testDeps(t)
+	d.access = logger
+	d.accessLogFormat = "json"
+	h := d.setupMiddleware(okHandler())
+	request := httptest.NewRequest(http.MethodGet, "/private/", nil)
+	requestID := "6ba7b810-9dad-41d1-80b4-00c04fd430c8"
+	request.Header.Set("X-Request-ID", requestID)
+	recorder := httptest.NewRecorder()
+	h.ServeHTTP(recorder, request)
+	if err := logger.Close(); err != nil {
+		t.Fatalf("logger.Close() error = %v", err)
+	}
+	closed = true
+	if recorder.Code != http.StatusMovedPermanently {
+		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusMovedPermanently)
+	}
+	contents, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("os.ReadFile() error = %v", err)
+	}
+	for _, want := range []string{requestID, `"status":301`, `"path":"/private/"`} {
+		if !strings.Contains(string(contents), want) {
+			t.Errorf("access log %q omitted %q", contents, want)
+		}
+	}
+}

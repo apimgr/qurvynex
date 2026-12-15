@@ -48,7 +48,7 @@ func TestValidAuditLogFilename(t *testing.T) {
 			t.Errorf("ValidAuditLogFilename(%q) = false", value)
 		}
 	}
-	for _, value := range []string{"", "../audit.log", ".audit.log", "a/b", strings.Repeat("a", 65), "bad name"} {
+	for _, value := range []string{"", "../audit.log", ".audit.log", "a/b", strings.Repeat("a", 65), "bad name", "server.log", "ACCESS.LOG", "private.anchor"} {
 		if ValidAuditLogFilename(value) {
 			t.Errorf("ValidAuditLogFilename(%q) = true", value)
 		}

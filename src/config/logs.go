@@ -17,6 +17,14 @@ func ValidAuditLogFilename(value string) bool {
 	if len(value) < 1 || len(value) > 64 || !isASCIIAlphaNumeric(value[0]) {
 		return false
 	}
+	if strings.HasSuffix(strings.ToLower(value), ".anchor") {
+		return false
+	}
+	for _, reserved := range []string{"server.log", "access.log", "error.log", "security.log", "debug.log"} {
+		if strings.EqualFold(value, reserved) {
+			return false
+		}
+	}
 	for _, r := range value {
 		if !isASCIIAlphaNumeric(byte(r)) && r != '.' && r != '_' && r != '-' {
 			return false
