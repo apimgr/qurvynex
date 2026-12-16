@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	htmltemplate "html/template"
 	"net/http"
 	"net/url"
 	"strings"
@@ -159,12 +160,21 @@ var templateFuncs = map[string]any{
 	"tp": func(lang, key string, count int) string {
 		return i18n.TranslatePlural(lang, key, count)
 	},
-	"healthLabel": func(lang, key string) string {
+	"healthLabel": func(lang, key string) htmltemplate.HTML {
 		translationKey := "health.check." + key
 		if i18n.Has(lang, translationKey) {
-			return i18n.Translate(lang, translationKey)
+			return htmltemplate.HTML(htmltemplate.HTMLEscapeString(i18n.Translate(lang, translationKey)))
 		}
-		return i18n.TranslateFormat(lang, "health.check.unknown", map[string]string{"key": key})
+		kind, id, found := strings.Cut(key, "_")
+		kindKey := "health.check_kind." + kind
+		if found && i18n.Has(lang, kindKey) {
+			label := i18n.Translate(lang, kindKey)
+			before, after, hasID := strings.Cut(label, "{id}")
+			if hasID {
+				return htmltemplate.HTML(htmltemplate.HTMLEscapeString(before) + "<code>" + htmltemplate.HTMLEscapeString(id) + "</code>" + htmltemplate.HTMLEscapeString(after))
+			}
+		}
+		return htmltemplate.HTML(htmltemplate.HTMLEscapeString(i18n.TranslateFormat(lang, "health.check.unknown", map[string]string{"key": key})))
 	},
 }
 

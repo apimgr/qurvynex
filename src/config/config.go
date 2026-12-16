@@ -1301,24 +1301,25 @@ func Default(dbPath string) *Config {
 				Timezone:      "America/New_York",
 				CatchUpWindow: "1h",
 				Tasks: map[string]SchedulerTaskYAML{
-					"ip_block_cleanup":  {Schedule: "* * * * *", Enabled: true},
-					"health_probe":      {Schedule: "@every 30s", Enabled: true},
-					"ssl_renewal":       {Schedule: "0 3 * * *", Enabled: true},
-					"geoip_update":      {Schedule: "0 3 * * 0", Enabled: true},
-					"public_ip_refresh": {Schedule: "@every 12h", Enabled: true},
-					"blocklist_update":  {Schedule: "0 4 * * *", Enabled: true, RetryOnFail: true, RetryDelay: "1h"},
-					"database_check":    {Schedule: "@every 1m", Enabled: true},
-					"keyserver_retry":   {Schedule: "@every 15m", Enabled: true},
-					"cve_update":        {Schedule: "0 5 * * *", Enabled: true},
-					"update_check":      {Schedule: "0 6 * * *", Enabled: true},
-					"token_cleanup":     {Schedule: "@every 15m", Enabled: true},
-					"security_cleanup":  {Schedule: "30 3 * * *", Enabled: true},
-					"log_rotation":      {Schedule: "0 0 * * *", Enabled: true},
-					"backup_daily":      {Schedule: "0 2 * * *", Enabled: true},
-					"backup_hourly":     {Schedule: "@hourly", Enabled: false},
-					"healthcheck_self":  {Schedule: "@every 5m", Enabled: true},
-					"tor_health":        {Schedule: "@every 10m", Enabled: true},
-					"i2p_health":        {Schedule: "@every 10m", Enabled: true},
+					"ip_block_cleanup":    {Schedule: "* * * * *", Enabled: true},
+					"health_probe":        {Schedule: "@every 30s", Enabled: true},
+					"cookie_key_rotation": {Schedule: "20 3 * * *", Enabled: true},
+					"ssl_renewal":         {Schedule: "0 3 * * *", Enabled: true},
+					"geoip_update":        {Schedule: "0 3 * * 0", Enabled: true},
+					"public_ip_refresh":   {Schedule: "@every 12h", Enabled: true},
+					"blocklist_update":    {Schedule: "0 4 * * *", Enabled: true, RetryOnFail: true, RetryDelay: "1h"},
+					"database_check":      {Schedule: "@every 1m", Enabled: true},
+					"keyserver_retry":     {Schedule: "@every 15m", Enabled: true},
+					"cve_update":          {Schedule: "0 5 * * *", Enabled: true},
+					"update_check":        {Schedule: "0 6 * * *", Enabled: true},
+					"token_cleanup":       {Schedule: "@every 15m", Enabled: true},
+					"security_cleanup":    {Schedule: "30 3 * * *", Enabled: true},
+					"log_rotation":        {Schedule: "0 0 * * *", Enabled: true},
+					"backup_daily":        {Schedule: "0 2 * * *", Enabled: true},
+					"backup_hourly":       {Schedule: "@hourly", Enabled: false},
+					"healthcheck_self":    {Schedule: "@every 5m", Enabled: true},
+					"tor_health":          {Schedule: "@every 10m", Enabled: true},
+					"i2p_health":          {Schedule: "@every 10m", Enabled: true},
 				},
 			},
 			Metrics: Metrics{
@@ -1365,7 +1366,7 @@ func Default(dbPath string) *Config {
 				Data: PrivacyData{
 					StoredOnServer: true,
 					Sharing: []PrivacyDataShare{
-						{Condition: "analytics", When: "Tracking configured (tracking.type set) AND user consents", Data: "Anonymized: page views, browser type, country"},
+						{Condition: "analytics", When: "Tracking configured (tracking.type set) AND user consents", Data: "Page views, browser type, country; the provider also receives the visitor's IP address, because the visitor's browser contacts it"},
 						{Condition: "email", When: "SMTP configured for sending emails", Data: "Email address, message content"},
 						{Condition: "user_initiated", When: "User explicitly shares content (social buttons, exports)", Data: "Whatever user chooses to share"},
 					},
@@ -1392,15 +1393,7 @@ func Default(dbPath string) *Config {
 				},
 			},
 			Pages: Pages{
-				Help: PageContent{MCP: `## Shortner tools
-
-Use the MCP tools to create short links, find links owned by your token, and inspect click statistics. Authenticated owner tokens can create, update, and delete only links they own.
-
-Example requests: "List my links", "Show the click statistics for this link", and "Update my link's destination".
-
-The registry includes getLink, listLinks, createLink, updateLink, deleteLink, and getLinkStats where the caller's authorization permits them.
-
-The available operations come from the live OpenAPI registry. Link creation is hidden from anonymous MCP clients because it can issue an owner credential; use an existing linked token created in Shortner's token preferences.`},
+				Help: PageContent{MCP: ""},
 				Contact: ContactPage{
 					Enabled:          true,
 					Captcha:          "simple",

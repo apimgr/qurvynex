@@ -74,7 +74,7 @@ func TestGraphQLAPIReadRejectsUnsafePaths(t *testing.T) {
 		"https://evil.example/api/v1/server/healthz",
 		"/api/v1/server/preferences/sync/import?theme=dark",
 		"/api/graphql",
-		"/cli/binaries/shortner-cli-linux-amd64",
+		"/api/v1/cli/binaries/shortner-cli-linux-amd64",
 	} {
 		t.Run(path, func(t *testing.T) {
 			_, err := graphQLAPIRead(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/apimgr/shortner/src/apperr"
+	"github.com/apimgr/shortner/src/health"
 	"github.com/apimgr/shortner/src/security"
 	"github.com/go-chi/chi/v5"
 	"golang.org/x/net/html"
@@ -34,7 +35,13 @@ func TestRegisteredServerPagesConform(t *testing.T) {
 	router.NotFound(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sendError(w, r, apperr.New(apperr.CodeNotFound))
 	}))
-	hd := &healthDeps{sqlDB: ld.sqlDB, dataDir: t.TempDir(), startTime: time.Now(), stats: &Stats{}, version: "test", buildDate: "2026-01-01", scheduler: healthyPageTestScheduler{}}
+	registry := health.NewRegistry()
+	registry.Register("geoip_country", false, func() string { return "ok" })
+	registry.Register("blocklist_ads", false, func() string { return "degraded" })
+	registry.Register("blocklist_custom_feed", false, func() string { return "error" })
+	registry.Register("data_countries", false, func() string { return "ok" })
+	registry.Register("data_weather_archive", false, func() string { return "degraded" })
+	hd := &healthDeps{sqlDB: ld.sqlDB, dataDir: t.TempDir(), startTime: time.Now(), stats: &Stats{}, version: "test", buildDate: "2026-01-01", scheduler: healthyPageTestScheduler{}, datasetRegistry: registry}
 	fd.cfg.Server.Healthz.Root.Enabled = true
 	fd.registerFrontendRoutes(router, hd, ld)
 	router.Get("/healthz", fd.healthzHTMLHandler(hd))
@@ -68,6 +75,10 @@ func TestRegisteredServerPagesConform(t *testing.T) {
 			}
 			assertPageConformance(t, router, root, path)
 			assertNoSubmitIDFields(t, root, path)
+			assertFooterRendering(t, root)
+			if path == "/server/healthz" {
+				assertHealthPageRendering(t, root, rec.Body.String())
+			}
 			if path == "/server/contact" {
 				assertContactHoneypotConformance(t, root)
 			}
@@ -225,6 +236,159 @@ func assertContactHoneypotConformance(t *testing.T, root *html.Node) {
 	countFocusable(hiddenContainer)
 	if focusable != 0 {
 		t.Errorf("aria-hidden honeypot container has %d additional focusable descendants", focusable)
+	}
+}
+
+func assertHealthPageRendering(t *testing.T, root *html.Node, rendered string) {
+	t.Helper()
+	if strings.Contains(rendered, "health.check.unknown") {
+		t.Error("health page rendered a missing check label")
+	}
+	for _, label := range []string{"🌍 GeoIP country", "🛡️ Blocklist: ads", "📄 Data: countries"} {
+		if !strings.Contains(rendered, label) {
+			t.Errorf("health page is missing finite check label %q", label)
+		}
+	}
+	for _, want := range []string{"<code>custom_feed</code>", "<code>weather_archive</code>"} {
+		if !strings.Contains(rendered, want) {
+			t.Errorf("health page is missing dynamic check id markup %q", want)
+		}
+	}
+
+	var statuses int
+	var walk func(*html.Node)
+	walk = func(node *html.Node) {
+		if node.Type == html.ElementNode && node.Data == "span" && nodeHasClass(node, "status") {
+			statuses++
+			class := attrValue(node, "class")
+			text := nodeText(node)
+			pairs := map[string]string{"status-ok": "✅", "status-warning": "⚠️", "status-error": "❌"}
+			matched := false
+			for statusClass, icon := range pairs {
+				if strings.Contains(class, statusClass) {
+					matched = strings.Contains(text, icon)
+					break
+				}
+			}
+			if !matched {
+				t.Errorf("health status cell lacks a specified class and icon: class=%q text=%q", class, text)
+			}
+		}
+		for child := node.FirstChild; child != nil; child = child.NextSibling {
+			walk(child)
+		}
+	}
+	walk(root)
+	if statuses < 9 {
+		t.Errorf("health page rendered %d status cells, want at least 9", statuses)
+	}
+
+	var stats, refresh, countdown, lastChecked bool
+	var inspect func(*html.Node)
+	inspect = func(node *html.Node) {
+		if node.Type == html.ElementNode && node.Data == "dl" && attrValue(node, "class") == "info-list stats-grid" {
+			stats = true
+			var labels int
+			for child := node.FirstChild; child != nil; child = child.NextSibling {
+				if child.Type == html.ElementNode && child.Data == "dt" {
+					labels++
+				}
+			}
+			if labels != 3 {
+				t.Errorf("health statistics list has %d labels, want 3", labels)
+			}
+		}
+		if node.Type == html.ElementNode && node.Data == "p" && nodeHasClass(node, "auto-refresh") {
+			refresh = true
+		}
+		if node.Type == html.ElementNode && node.Data == "span" && attrValue(node, "id") == "countdown" {
+			countdown = true
+		}
+		if node.Type == html.ElementNode && node.Data == "time" && attrValue(node, "datetime") != "" {
+			lastChecked = lastChecked || strings.Contains(nodeText(node.Parent), "Last checked")
+		}
+		for child := node.FirstChild; child != nil; child = child.NextSibling {
+			inspect(child)
+		}
+	}
+	inspect(root)
+	if !stats || !refresh || !countdown || !lastChecked {
+		t.Errorf("health page missing required statistics or refresh markup: stats=%t refresh=%t countdown=%t last_checked=%t", stats, refresh, countdown, lastChecked)
+	}
+}
+
+func assertFooterRendering(t *testing.T, root *html.Node) {
+	t.Helper()
+	var footer *html.Node
+	var find func(*html.Node)
+	find = func(node *html.Node) {
+		if node.Type == html.ElementNode && node.Data == "footer" && nodeHasClass(node, "site-footer") {
+			footer = node
+			return
+		}
+		for child := node.FirstChild; child != nil; child = child.NextSibling {
+			find(child)
+		}
+	}
+	find(root)
+	if footer == nil {
+		t.Fatal("page is missing the application footer")
+	}
+	var linksRow *html.Node
+	var inspect func(*html.Node)
+	inspect = func(node *html.Node) {
+		if node.Type == html.ElementNode && node.Data == "p" && nodeHasClass(node, "footer-links") {
+			linksRow = node
+		}
+		for child := node.FirstChild; child != nil; child = child.NextSibling {
+			inspect(child)
+		}
+	}
+	inspect(footer)
+	want := []struct{ href, label string }{
+		{"/server/about", "About"}, {"/server/privacy", "Privacy"}, {"/server/terms", "Terms"},
+		{"/server/help", "Help"}, {"/server/docs/swagger", "API"},
+		{"/server/preferences", "Preferences"}, {"/server/preferences#language", "English"},
+	}
+	var links []*html.Node
+	if linksRow != nil {
+		for child := linksRow.FirstChild; child != nil; child = child.NextSibling {
+			if child.Type == html.ElementNode && child.Data == "a" {
+				links = append(links, child)
+			}
+		}
+	}
+	if len(links) != len(want) {
+		t.Errorf("footer has %d standard links, want %d", len(links), len(want))
+	}
+	for index, expected := range want {
+		if index >= len(links) {
+			break
+		}
+		if attrValue(links[index], "href") != expected.href || strings.TrimSpace(nodeText(links[index])) != expected.label {
+			t.Errorf("footer link %d = (%q, %q), want (%q, %q)", index, attrValue(links[index], "href"), strings.TrimSpace(nodeText(links[index])), expected.href, expected.label)
+		}
+	}
+	for _, rowClass := range []string{"footer-onion", "footer-i2p"} {
+		var row *html.Node
+		var findRow func(*html.Node)
+		findRow = func(node *html.Node) {
+			if node.Type == html.ElementNode && node.Data == "p" && nodeHasClass(node, rowClass) {
+				row = node
+				return
+			}
+			for child := node.FirstChild; child != nil; child = child.NextSibling {
+				findRow(child)
+			}
+		}
+		findRow(footer)
+		if row == nil {
+			continue
+		}
+		children := elementChildren(row)
+		if len(children) != 3 || children[0].Data != "a" || children[1].Data != "code" || children[2].Data != "button" {
+			t.Errorf("%s footer address row must place its icon link, wrapping code address, and copy button together", rowClass)
+		}
 	}
 }
 

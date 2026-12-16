@@ -256,6 +256,21 @@ func migrateLegacyConfig(root *yaml.Node) bool {
 	if migrateLegacyCORS(root) {
 		changed = true
 	}
+	for _, section := range []string{"server.notifications.email", "server.email"} {
+		for _, move := range [][2]string{
+			{"smtp.host", "notify.email.smtp_host"},
+			{"smtp.port", "notify.email.smtp_port"},
+			{"smtp.username", "notify.email.smtp_username"},
+			{"smtp.tls", "notify.email.smtp_tls"},
+			{"smtp.password", "notify.email.smtp_password"},
+			{"from_name", "notify.email.from_name"},
+			{"from_email", "notify.email.from_email"},
+		} {
+			if moveYAMLPathWhenEmpty(root, section+"."+move[0], move[1]) {
+				changed = true
+			}
+		}
+	}
 	for _, move := range [][2]string{
 		{"server.seo.default_title", "server.branding.title"},
 		{"server.seo.default_description", "server.branding.description"},
@@ -1063,6 +1078,7 @@ func isSecretPath(path []string) bool {
 		"log.remote.loki.auth.bearer_token", "log.remote.loki.auth.username", "log.remote.loki.auth.password",
 		"server.token", "server.security.encryption_key", "server.security.encryption_key_version",
 		"server.notifications.email.smtp.password", "server.cache.password",
+		"server.email.smtp.password",
 		"server.database.token", "server.database.password", "server.pages.contact.captcha_secret_key", "server.ssl.letsencrypt.dns_credentials",
 		"data.cve.api_key", "server.backup.encryption_password", "server.metrics.auth.tokens.prometheus",
 		"server.metrics.auth.tokens.grafana", "server.metrics.auth.tokens.loki",

@@ -520,7 +520,7 @@ func (d *deps) blocklistMiddleware(next http.Handler) http.Handler {
 		if d.blocklists != nil && !overlay {
 			if source := d.blocklists.MatchIP(ip); source != "" {
 				d.blocklists.RecordMatch(source)
-				sendError(w, r, apperr.New(apperr.CodeForbidden))
+				sendBlocklistRejected(w, r, d.blocklistRejectMessage())
 				return
 			}
 			source, err := d.blocklists.MatchRequest(r)
@@ -530,7 +530,7 @@ func (d *deps) blocklistMiddleware(next http.Handler) http.Handler {
 			}
 			if source != "" {
 				d.blocklists.RecordMatch(source)
-				sendError(w, r, apperr.New(apperr.CodeForbidden))
+				sendBlocklistRejected(w, r, d.blocklistRejectMessage())
 				return
 			}
 		}
@@ -545,6 +545,25 @@ func (d *deps) blocklistMiddleware(next http.Handler) http.Handler {
 
 		next.ServeHTTP(w, r)
 	})
+}
+
+func (d *deps) blocklistRejectMessage() string {
+	if d == nil || d.runtimeConfig == nil {
+		return ""
+	}
+	current := d.runtimeConfig.load(nil)
+	if current == nil || current.Config == nil {
+		return ""
+	}
+	return current.Config.Server.Security.Blocklists.RejectMessage
+}
+
+func sendBlocklistRejected(w http.ResponseWriter, r *http.Request, message string) {
+	err := apperr.New(apperr.CodeForbidden)
+	if message != "" {
+		err = err.WithMessageKey("security.blocklists.reject_message", message)
+	}
+	sendError(w, r, err)
 }
 
 // notifyAbuseBlock raises the AI.md PART 17 `security_alert` event for an

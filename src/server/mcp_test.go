@@ -352,7 +352,7 @@ func TestMCPHelpPageRendersLiveEndpointAndClientSetup(t *testing.T) {
 	req := httptest.NewRequest("GET", "http://shortner.test/server/help/mcp", nil)
 	rec := httptest.NewRecorder()
 	fd.mcpHelpPage(rec, req)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "http://shortner.test/api/v1/server/mcp") || !strings.Contains(rec.Body.String(), "claude mcp add --transport http") || !strings.Contains(rec.Body.String(), "getLinkStats") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "http://shortner.test/api/v1/server/mcp") || !strings.Contains(rec.Body.String(), "claude mcp add --transport http") || !strings.Contains(rec.Body.String(), "getLinkStats") || !strings.Contains(rec.Body.String(), "Available tools") || !strings.Contains(rec.Body.String(), "has not written MCP guidance yet") {
 		t.Fatalf("MCP help page status=%d, body missing required content: %s", rec.Code, rec.Body.String())
 	}
 }
@@ -380,7 +380,7 @@ func TestMCPHelpAPIProvidesCurrentConfiguration(t *testing.T) {
 	req := httptest.NewRequest("GET", "http://shortner.test/api/v1/server/help/mcp", nil)
 	rec := httptest.NewRecorder()
 	fd.mcpHelpAPIHandler(rec, req)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"enabled": true`) || !strings.Contains(rec.Body.String(), `"url": "http://shortner.test/api/v1/server/mcp"`) || !strings.Contains(rec.Body.String(), `"scheme": "Bearer"`) {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"enabled": true`) || !strings.Contains(rec.Body.String(), `"url": "http://shortner.test/api/v1/server/mcp"`) || !strings.Contains(rec.Body.String(), `"scheme": "Bearer"`) || !strings.Contains(rec.Body.String(), `"project": "## Available tools`) || !strings.Contains(rec.Body.String(), "has not written MCP guidance yet") {
 		t.Fatalf("MCP help API status=%d, body=%s", rec.Code, rec.Body.String())
 	}
 }

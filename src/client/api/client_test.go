@@ -429,8 +429,8 @@ func TestDownloadCLIBinary(t *testing.T) {
 		var gotLanguage string
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			gotLanguage = r.Header.Get("Accept-Language")
-			if !strings.Contains(r.URL.Path, "shortner-cli-linux-amd64") {
-				t.Errorf("path = %q", r.URL.Path)
+			if r.URL.Path != "/api/v1/cli/binaries/shortner-cli-linux-amd64" {
+				t.Errorf("path = %q, want versioned binary endpoint", r.URL.Path)
 			}
 			_, _ = w.Write(payload)
 		}))

@@ -79,7 +79,14 @@ pipeline {
                     env.BUILD_DATE = sh(script: "date -u -d @${env.BUILD_EPOCH} +\"%Y-%m-%dT%H:%M:%SZ\"", returnStdout: true).trim()
                     // OFFICIAL_SITE (optional): site.txt wins; otherwise use Jenkins credentials or leave empty
                     // Never guess or assume - must be explicitly defined by user
-                    env.OFFICIAL_SITE = sh(script: '[ -f site.txt ] && cat site.txt || echo "${OFFICIAL_SITE:-}"', returnStdout: true).trim()
+                    env.OFFICIAL_SITE = sh(script: '''
+                        if [ -f site.txt ]; then SITE="$(head -n 1 site.txt)"; else SITE="${OFFICIAL_SITE:-}"; fi
+                        case "$SITE" in ''|http://*|https://*) ;; *) echo "OFFICIAL_SITE must be an http(s) URL" >&2; exit 1 ;; esac
+                        if printf '%s' "$SITE" | awk 'NR > 1 || index($0, sprintf("%c", 13)) { found = 1 } END { exit !found }'; then echo "OFFICIAL_SITE must not contain CR or LF" >&2; exit 1; fi
+                        if [ -n "$SITE" ] && ! printf '%s' "$SITE" | awk 'function valid_ipv4(value, parts, count, i) { count = split(value, parts, "."); if (count != 4) return 0; for (i = 1; i <= count; i++) if (parts[i] !~ /^[0-9]+$/ || length(parts[i]) > 3 || parts[i] + 0 > 255) return 0; return 1 } function group_count(value, parts, count, i) { if (value == "") return 0; count = split(value, parts, ":"); for (i = 1; i <= count; i++) if (length(parts[i]) < 1 || length(parts[i]) > 4 || parts[i] !~ /^[0-9A-Fa-f]+$/) return -1; return count } function valid_ipv6(value, compressed, position, left, right, groups, remaining, tail, tail_position) { if (value ~ /\./) { tail_position = match(value, /[^:]+$/); tail = substr(value, tail_position); if (tail_position < 2 || substr(value, tail_position - 1, 1) != ":" || !valid_ipv4(tail)) return 0; value = substr(value, 1, tail_position - 1) "0:0" } if (value !~ /^[0-9A-Fa-f:]+$/ || index(value, ":") == 0 || value ~ /:::/) return 0; if (value ~ /^:/ && value !~ /^::/) return 0; if (value ~ /:$/ && value !~ /::$/) return 0; position = index(value, "::"); if (position == 0) return group_count(value) == 8; remaining = value; sub(/::/, "", remaining); if (index(remaining, "::") != 0) return 0; left = substr(value, 1, position - 1); right = substr(value, position + 2); groups = group_count(left) + group_count(right); return groups >= 0 && groups < 8 } BEGIN { valid = 0 } { url = $0; if (url !~ /^https?:\/\//) exit; sub(/^https?:\/\//, "", url); authority = url; sub(/[\/?#].*/, "", authority); suffix = substr(url, length(authority) + 1); if (index(suffix, "[") || index(suffix, "]") || authority == "" || authority ~ /@/) exit; if (substr(authority, 1, 1) == "[") { close_index = index(authority, "]"); if (close_index < 2) exit; host = substr(authority, 2, close_index - 2); port = substr(authority, close_index + 1); if (port != "") { if (substr(port, 1, 1) != ":") exit; port = substr(port, 2); if (port !~ /^[0-9]+$/ || port + 0 < 1 || port + 0 > 65535) exit } if (!valid_ipv6(host)) exit } else { if (index(authority, "[") || index(authority, "]")) exit; count = split(authority, fields, ":"); if (count > 2) exit; host = fields[1]; if (count == 2 && (fields[2] !~ /^[0-9]+$/ || fields[2] + 0 < 1 || fields[2] + 0 > 65535)) exit; if (host !~ /^[A-Za-z0-9.-]+$/) exit; labels = split(host, parts, "."); for (i = 1; i <= labels; i++) if (parts[i] == "" || parts[i] !~ /^[A-Za-z0-9]/ || parts[i] ~ /[^A-Za-z0-9-]/ || parts[i] ~ /-$/) exit } valid = 1 } END { exit !valid }'; then echo "OFFICIAL_SITE must be an http(s) URL with a valid host and optional port" >&2; exit 1; fi
+                        if printf '%s' "$SITE" | tr -d '[]' | grep -q '[^A-Za-z0-9._~:/?#@!&()*+,;=%-]'; then echo "OFFICIAL_SITE has characters outside a URL" >&2; exit 1; fi
+                        printf '%s' "$SITE"
+                    ''', returnStdout: true).trim()
                     env.LDFLAGS = "-s -w -X 'github.com/apimgr/shortner/src/common/version.Version=${env.VERSION}' -X 'github.com/apimgr/shortner/src/common/version.CommitID=${env.COMMIT_ID}' -X 'github.com/apimgr/shortner/src/common/version.BuildEpoch=${env.BUILD_EPOCH}' -X 'github.com/apimgr/shortner/src/common/version.OfficialSite=${env.OFFICIAL_SITE}'"
                     env.HAS_CLI = sh(script: '[ -d src/client ] && echo true || echo false', returnStdout: true).trim()
                 }
@@ -536,6 +543,18 @@ pipeline {
                             if [ -n "$bad" ]; then echo "unpinned actions found:"; echo "$bad"; exit 1; fi
                             unsafe=$(grep -RnE -- '^[[:space:]]*pull_request_target:' .github/ .gitea/ .forgejo/ 2>/dev/null || true)
                             if [ -n "$unsafe" ]; then echo "unsafe pull_request_target trigger found:"; echo "$unsafe"; exit 1; fi
+                            bad=$(awk '
+                              BEGIN { bs = sprintf("%c", 92) }
+                              { line = $0; if (substr(line, length(line)) == bs) { buf = buf substr(line, 1, length(line) - 1); next }; line = buf line; buf = "" }
+                              line ~ /docker run|docker[.]image[(]|agent[[:space:]]*[{][[:space:]]*docker|image[[:space:]]+[^[:space:]]/ {
+                                n = split(line, t, /[[:space:]]+/)
+                                for (i = 1; i <= n; i++) {
+                                  r = t[i]; gsub("[^-A-Za-z0-9._/:@$]", "", r)
+                                  if (r ~ "^[a-z0-9][a-z0-9._-]*([/][a-z0-9][a-z0-9._-]*)*(:[A-Za-z0-9._-]+)?(@sha256:[0-9a-f]+)?$" && r ~ "[/:]" && r !~ "@sha256:" && r != "casjaysdev/go:latest") print FILENAME ":" FNR ": " r
+                                }
+                              }
+                            ' Jenkinsfile)
+                            if [ -n "$bad" ]; then echo "unpinned images found:"; echo "$bad"; exit 1; fi
                         '''
                     }
                 }

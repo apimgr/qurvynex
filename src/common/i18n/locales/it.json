@@ -190,6 +190,7 @@
     "component_status": "Stato del componente",
     "server_statistics": "Statistiche del server",
     "last_checked": "Ultimo controllo:",
+    "auto_refreshing": "Aggiornamento automatico tra",
     "healthy": "Sano",
     "degraded": "Degradato",
     "unhealthy": "Non sano",
@@ -242,7 +243,20 @@
       "stats": "Statistiche del server"
     },
     "check": {
-      "unknown": "Controllo: {key}"
+      "unknown": "Controllo: {key}",
+      "geoip_asn": "🌍 Database GeoIP ASN",
+      "geoip_country": "🌍 Database GeoIP dei paesi",
+      "geoip_city_ipv4": "🌍 Città GeoIP IPv4",
+      "geoip_city_ipv6": "🌍 Città GeoIP IPv6",
+      "blocklist_firehol_level1": "🛡️ Blocco IP: FireHOL livello 1",
+      "blocklist_ads": "🛡️ Blocco: annunci",
+      "cve_nvd": "🛡️ Database CVE",
+      "trivy_db": "🛡️ Database delle vulnerabilità Trivy",
+      "data_countries": "📄 Dati: paesi"
+    },
+    "check_kind": {
+      "blocklist": "🛡️ Lista di blocco: {id}",
+      "data": "📄 Dati: {id}"
     }
   },
   "status_values": {
@@ -408,6 +422,7 @@
     "preference_cookies": "Cookie di preferenza",
     "analytics_cookies": "Cookie analitici",
     "analytics_provider": "Usiamo",
+    "analytics_sharing": "Il browser contatta direttamente {provider} per le analisi, quindi {provider} riceve l’indirizzo IP del visitatore.",
     "no_analytics": "Non utilizziamo il monitoraggio analitico su questo sito.",
     "manage_cookies": "Gestisci le preferenze sui cookie",
     "data_we_collect": "Dati che raccogliamo",
@@ -436,6 +451,11 @@
     "purpose": "Scopo",
     "data_sent": "Dati inviati",
     "no_third_party": "Al momento non utilizziamo servizi di terze parti che ricevano i tuoi dati.",
+    "third_party": {
+      "browser_ip": "Il browser contatta direttamente questo provider, che riceve l’indirizzo IP del visitatore. Finalità: {purpose}.",
+      "analytics_purpose": "Misurare l’uso del sito e migliorare il servizio.",
+      "captcha_purpose": "Proteggere i moduli dagli abusi automatizzati."
+    },
     "view_policy": "Visualizza la politica",
     "contact_us": "Contattaci",
     "privacy_inquiries": "Per domande relative alla privacy, contattaci.",
@@ -641,6 +661,8 @@
     "copy_onion_address": "Copia l'indirizzo della cipolla",
     "i2p_support": "Supporto I2P",
     "copy_i2p_address": "Copia l'indirizzo I2P",
+    "terms": "Termini",
+    "api": "API",
     "cookie_preferences": "Preferenze sui cookie",
     "copyright": "© {year} {org}"
   },
@@ -1396,6 +1418,7 @@
   },
   "mcp": {
     "title": "server MCP",
+    "no_project_guidance": "Questo progetto non ha ancora scritto una guida MCP.",
     "subtitle": "Connetti un assistente AI a questa applicazione.",
     "overview": "Panoramica",
     "overview_text": "Utilizza l'endpoint Streamable HTTP Model Context Protocol per chiamare le operazioni API di questa applicazione come strumenti.",
@@ -1412,6 +1435,7 @@
     "client_config": "Configurazione del cliente",
     "verify": "Verificare la connessione",
     "tools": "Utensili",
+    "available_tools": "Strumenti disponibili",
     "tools_info": "Strumenti per token standard ({count}); il token operatore può vedere strumenti aggiuntivi.",
     "no_tools": "Nessuno strumento è disponibile per un token standard.",
     "limits": "Comportamento e limiti",
@@ -1616,6 +1640,14 @@
     "disk_low": {
       "subject": "Spazio su disco insufficiente su {fqdn}",
       "body": "Lo spazio su disco è insufficiente su {fqdn}.\n\nPercorso: {path}\nUtilizzato: {used_percent}%\nByte liberi: {free_bytes}\nOra: {timestamp}"
+    },
+    "maintenance_entered": {
+      "subject": "Manutenzione avviata - {app_name}",
+      "body": "{app_name} è entrato in modalità manutenzione.\n\nMotivo: {reason}\nDa: {since}\n\nL’endpoint di stato {app_url}/server/healthz mostra lo stato attuale e le istruzioni per il ripristino."
+    },
+    "self_healing_exhausted": {
+      "subject": "È necessario l’intervento dell’operatore - {app_name}",
+      "body": "{app_name} ha esaurito i tentativi di autoripristino e richiede l’intervento dell’operatore.\n\nMotivo: {reason}\nTentativi: {attempts}\nManutenzione da: {since}\n\nCorreggi la causa e riavvia il servizio per uscire dalla modalità manutenzione. Consulta stato e istruzioni su {app_url}/server/healthz."
     },
     "maintenance_recovered": {
       "subject": "Ripristino dalla modalità manutenzione - {app_name}",

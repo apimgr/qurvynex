@@ -337,12 +337,6 @@ func New(opts Options) *Server {
 			strings.HasPrefix(path, "/server/metrics") ||
 			(cfg.Server.Metrics.Root.Enabled && strings.HasPrefix(path, "/metrics"))
 	})
-	r.Route("/cli", func(cli chi.Router) {
-		cli.Use(func(next http.Handler) http.Handler {
-			return apiResponseFormatMiddlewareWithRegistry(next, routeRegistry)
-		})
-		mountContractRoutes(cli, routeRegistry, func(path string) bool { return strings.HasPrefix(path, "/cli/binaries/") })
-	})
 	mountUnversionedAPIRoutes(r, routeRegistry)
 	r.Route("/api", func(api chi.Router) {
 		api.Use(func(next http.Handler) http.Handler {

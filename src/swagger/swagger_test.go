@@ -57,15 +57,18 @@ func TestDocumentIncludesRegisteredAliasesAndContractDetails(t *testing.T) {
 		t.Fatal(err)
 	}
 	for path, method := range map[string]string{
-		"/api/healthz":                         "get",
-		"/api/autodiscover":                    "get",
-		"/api/{api_version}/server/auth/check": "get",
-		"/api/{api_version}/links/{slug}":      "patch",
-		"/cli/binaries/{name}":                 "get",
+		"/api/healthz":                               "get",
+		"/api/autodiscover":                          "get",
+		"/api/{api_version}/server/auth/check":       "get",
+		"/api/{api_version}/links/{slug}":            "patch",
+		"/api/{api_version}/cli/binaries/{filename}": "get",
 	} {
 		if _, ok := document.Paths[path][method]; !ok {
 			t.Errorf("OpenAPI document missing %s %s", method, path)
 		}
+	}
+	if _, ok := document.Paths["/cli/binaries/{name}"]; ok {
+		t.Error("unversioned CLI binary route must not appear in OpenAPI")
 	}
 	if _, ok := document.Paths["/healthz"]; ok {
 		t.Error("frontend health alias must not be advertised in OpenAPI")

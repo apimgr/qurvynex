@@ -18,6 +18,7 @@ import (
 
 	"github.com/apimgr/shortner/src/apperr"
 	"github.com/apimgr/shortner/src/applog"
+	"github.com/apimgr/shortner/src/common/i18n"
 	"github.com/apimgr/shortner/src/common/sanitize"
 	"github.com/apimgr/shortner/src/db"
 	"github.com/apimgr/shortner/src/routecontract"
@@ -649,6 +650,7 @@ type mcpHelpError struct{ Status, Problem, Fix string }
 func (fd *frontendDeps) mcpHelpPage(w http.ResponseWriter, r *http.Request) {
 	current := fd.branding.load(fd.cfg).Config
 	tools := mcpStandardTools(fd, r)
+	projectGuidance := mcpProjectGuidance(current.Server.Pages.Help.MCP, langFromContext(r), tools)
 	pageTools := make([]mcpHelpTool, 0, len(tools))
 	for _, tool := range tools {
 		pageTools = append(pageTools, mcpHelpTool{
@@ -660,7 +662,7 @@ func (fd *frontendDeps) mcpHelpPage(w http.ResponseWriter, r *http.Request) {
 		Base:        fd.newPageData(r, requestCSRFToken(r, fd.cfg), t(r, "mcp.title"), t(r, "mcp.subtitle")),
 		URL:         fd.resolver.BuildURL(r, "/api/"+current.Server.APIVersion+"/server/mcp"),
 		Aliases:     []string{fd.resolver.BuildURL(r, "/api/mcp"), fd.resolver.BuildURL(r, "/mcp")},
-		Project:     sanitize.RenderMarkdown(current.Server.Pages.Help.MCP, r.Host),
+		Project:     sanitize.RenderMarkdown(projectGuidance, r.Host),
 		ProjectName: fd.branding.load(fd.cfg).Branding.Title,
 		Tools:       pageTools,
 		Versions:    []string{mcpProtocolVersion},
@@ -679,4 +681,24 @@ func (fd *frontendDeps) mcpHelpPage(w http.ResponseWriter, r *http.Request) {
 	if err := renderPage(w, http.StatusOK, "mcp-help", data); err != nil {
 		http.Error(w, t(r, "errors.server_error"), http.StatusInternalServerError)
 	}
+}
+
+func mcpProjectGuidance(configured, language string, tools []mcpTool) string {
+	if strings.TrimSpace(configured) != "" {
+		return configured
+	}
+	if len(tools) == 0 {
+		return ""
+	}
+	var guidance strings.Builder
+	guidance.WriteString("## ")
+	guidance.WriteString(i18n.Translate(language, "mcp.available_tools"))
+	guidance.WriteString("\n\n")
+	for _, tool := range tools {
+		description := strings.TrimSpace(strings.SplitN(tool.Description, "\n", 2)[0])
+		fmt.Fprintf(&guidance, "- `%s`: %s\n", tool.Name, description)
+	}
+	guidance.WriteString("\n")
+	guidance.WriteString(i18n.Translate(language, "mcp.no_project_guidance"))
+	return guidance.String()
 }

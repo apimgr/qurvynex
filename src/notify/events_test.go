@@ -46,6 +46,18 @@ func TestKnownVariables(t *testing.T) {
 			wantFalse: []string{"ip", "filename"},
 		},
 		{
+			name:      "maintenance_entered",
+			event:     EventMaintenanceEntered,
+			wantTrue:  []string{"reason", "since", "app_name"},
+			wantFalse: []string{"attempts", "cause"},
+		},
+		{
+			name:      "self_healing_exhausted",
+			event:     EventSelfHealingExhausted,
+			wantTrue:  []string{"reason", "attempts", "since", "app_name"},
+			wantFalse: []string{"cause", "error"},
+		},
+		{
 			name:      "unknown event still gets the globals",
 			event:     "not_a_real_event",
 			wantTrue:  []string{"app_name", "app_url", "fqdn", "onion_url", "i2p_url", "timestamp"},

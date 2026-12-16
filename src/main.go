@@ -224,7 +224,6 @@ func maintainProjectSecrets(ctx context.Context, sqlDB db.Handle, audit *applog.
 		age   time.Duration
 		event string
 	}{
-		{db.SecretCookieSigning, 90 * 24 * time.Hour, "security.cookie_signing_key_rotated"},
 		{db.SecretCSRFToken, 180 * 24 * time.Hour, "security.csrf_token_secret_rotated"},
 	} {
 		rotated, err := db.RotateSecretDue(ctx, sqlDB, secret.name, secret.age, 7*24*time.Hour, now)
@@ -246,6 +245,41 @@ func maintainProjectSecrets(ctx context.Context, sqlDB db.Handle, audit *applog.
 		csrfCurrent, csrfPrevious := keys.CSRFKeys()
 		return cookieCurrent, cookiePrevious, csrfCurrent, csrfPrevious, nil
 	})
+}
+
+func rotateCookieSigningKey(ctx context.Context, sqlDB db.Handle, audit *applog.AuditLogger, keyring *security.SecretKeyring, now time.Time) error {
+	if db.SchemaMigrationDegraded() {
+		return nil
+	}
+	if offline, ok := sqlDB.(interface{ Offline() bool }); ok && offline.Offline() {
+		return nil
+	}
+	rotated, err := db.RotateSecretDue(ctx, sqlDB, db.SecretCookieSigning, 90*24*time.Hour, 7*24*time.Hour, now.UTC())
+	if err != nil {
+		return err
+	}
+	if err := keyring.Refresh(func() ([]byte, []byte, []byte, []byte, error) {
+		keys, err := loadProjectSecretKeys(ctx, sqlDB)
+		if err != nil {
+			return nil, nil, nil, nil, err
+		}
+		cookieCurrent, cookiePrevious := keys.CookieKeys()
+		csrfCurrent, csrfPrevious := keys.CSRFKeys()
+		return cookieCurrent, cookiePrevious, csrfCurrent, csrfPrevious, nil
+	}); err != nil {
+		return err
+	}
+	if !rotated {
+		return nil
+	}
+	if audit != nil {
+		return audit.Write(applog.Entry{
+			Event: "security.cookie_signing_key_rotated", Category: "security", Severity: applog.SeverityInfo,
+			Actor: applog.Actor{Type: "scheduler"}, Reason: "scheduled 90-day rotation",
+			Details: map[string]any{"reason": "scheduled 90-day rotation", "recovered": false}, Result: applog.ResultSuccess,
+		})
+	}
+	return nil
 }
 
 func logStartupDecryptFailure(logDir, configDir string, err error) {
@@ -1415,6 +1449,7 @@ func run(args []string) int {
 	}
 	var maintenanceMu sync.Mutex
 	var maintenanceSince time.Time
+	var maintenanceActive bool
 	var recoveryEventMu sync.Mutex
 	recoveryEventHandled := false
 	var degradedState atomic.Bool
@@ -1461,6 +1496,9 @@ func run(args []string) int {
 			}
 			maintenanceMu.Lock()
 			maintenanceSince = status.Since
+			if !status.CacheUsable {
+				maintenanceActive = true
+			}
 			maintenanceMu.Unlock()
 			event = "server.maintenance_entered"
 			severity = applog.SeverityWarn
@@ -1479,7 +1517,13 @@ func run(args []string) int {
 		}
 		if !offline {
 			degradedState.Store(false)
-			if status.CacheUsable {
+			maintenanceMu.Lock()
+			wasMaintenanceActive := maintenanceActive
+			maintenanceActive = false
+			maintenanceMu.Unlock()
+			if wasMaintenanceActive {
+				event = "server.maintenance_exited"
+			} else if status.CacheUsable {
 				event = "database.recovered"
 				category = "database"
 			}
@@ -1488,30 +1532,50 @@ func run(args []string) int {
 			}
 		}
 		details := map[string]any{"reason": "database_connection", "attempts": status.Attempts}
+		if !offline && event == "server.maintenance_exited" {
+			maintenanceMu.Lock()
+			since := maintenanceSince
+			maintenanceMu.Unlock()
+			details["duration"] = time.Since(since).Round(time.Second).String()
+		}
 		if status.CacheUsable {
 			details["replayed"] = status.Replayed
 			details["conflicts"] = status.Conflicts
 		}
 		_ = auditLog.Write(applog.Entry{Event: event, Category: category, Severity: severity, Details: details, Result: result})
-		if (offline && (status.CacheUsable || cfg.Server.Maintenance.Notify.OnEnter)) || (!offline && (status.CacheUsable || cfg.Server.Maintenance.Notify.OnExit)) {
-			since := status.Since
-			if !offline {
-				maintenanceMu.Lock()
-				since = maintenanceSince
-				maintenanceMu.Unlock()
+		var notifyEvent string
+		var notifyVars map[string]string
+		var addressed bool
+		since := status.Since
+		if !offline {
+			maintenanceMu.Lock()
+			since = maintenanceSince
+			maintenanceMu.Unlock()
+		}
+		switch {
+		case offline && status.CacheUsable:
+			notifyEvent = notify.EventDatabaseError
+			notifyVars = map[string]string{"since": since.Format(time.RFC3339), "error": message}
+		case offline && cfg.Server.Maintenance.Notify.OnEnter:
+			notifyEvent = notify.EventMaintenanceEntered
+			notifyVars = map[string]string{"reason": "database_connection", "since": since.Format(time.RFC3339)}
+			addressed = true
+		case !offline && event == "server.maintenance_exited" && cfg.Server.Maintenance.Notify.OnExit:
+			notifyEvent = notify.EventMaintenanceRecovered
+			notifyVars = map[string]string{"cause": "self_healing", "recovered_at": time.Now().UTC().Format(time.RFC3339), "status": "healthy"}
+			addressed = true
+		case !offline && status.CacheUsable:
+			notifyEvent = notify.EventDatabaseRecovered
+			notifyVars = map[string]string{"since": since.Format(time.RFC3339), "duration": time.Since(since).Round(time.Second).String(), "replayed": strconv.FormatUint(status.Replayed, 10), "conflicts": strconv.FormatUint(status.Conflicts, 10)}
+		}
+		if notifyEvent != "" {
+			var err error
+			if addressed {
+				err = sendAdminMaintenanceEmail(notifier, cfg.Server.Contact.Admin.Email, notifyEvent, notifyVars)
+			} else {
+				err = notifier.Send(notifyEvent, notifyVars)
 			}
-			event := notify.EventDatabaseError
-			vars := map[string]string{"since": since.Format(time.RFC3339), "error": message}
-			if !offline {
-				if status.CacheUsable {
-					event = notify.EventDatabaseRecovered
-					vars = map[string]string{"since": since.Format(time.RFC3339), "duration": time.Since(since).Round(time.Second).String(), "replayed": strconv.FormatUint(status.Replayed, 10), "conflicts": strconv.FormatUint(status.Conflicts, 10)}
-				} else {
-					event = notify.EventMaintenanceRecovered
-					vars = map[string]string{"cause": "self_healing", "recovered_at": time.Now().UTC().Format(time.RFC3339), "status": "healthy"}
-				}
-			}
-			if err := notifier.Send(event, vars); err != nil && !errors.Is(err, notify.ErrDisabled) && !errors.Is(err, notify.ErrUnresolvedOrigin) {
+			if err != nil && !errors.Is(err, notify.ErrDisabled) && !errors.Is(err, notify.ErrUnresolvedOrigin) {
 				_ = accessLog.WriteLine(applog.LevelWarn, "database maintenance notification failed: "+err.Error())
 			}
 		}
@@ -1520,8 +1584,16 @@ func run(args []string) int {
 		_ = auditLog.Write(applog.Entry{Event: "database.sync_conflict", Category: "database", Severity: applog.SeverityWarn, Target: &applog.Target{Type: table, ID: rowKey}, Details: map[string]any{"table": table, "row_key": rowKey, "local_updated_at": localStamp, "remote_updated_at": remoteStamp}, Result: applog.ResultFailure})
 	})
 	sqlDB.SetRecoveryExhaustedHook(func(attempts uint64) {
-		_ = auditLog.Write(applog.Entry{Event: "server.self_healing_exhausted", Category: "server", Severity: applog.SeverityError, Details: map[string]any{"reason": "database_connection", "attempts": attempts}, Result: applog.ResultFailure})
-		if err := notifier.Send(notify.EventDatabaseError, map[string]string{"since": sqlDB.RecoveryStatus().Since.Format(time.RFC3339), "error": "Database recovery retries exhausted; operator action is required"}); err != nil && !errors.Is(err, notify.ErrDisabled) {
+		status := sqlDB.RecoveryStatus()
+		adminEmail := strings.TrimSpace(cfg.Server.Contact.Admin.Email)
+		details := map[string]any{"reason": "database_connection", "attempts": attempts, "notification_recipient_configured": adminEmail != ""}
+		_ = auditLog.Write(applog.Entry{Event: "server.self_healing_exhausted", Category: "server", Severity: applog.SeverityError, Details: details, Result: applog.ResultFailure})
+		if adminEmail == "" {
+			_ = accessLog.WriteLine(applog.LevelError, "self-healing exhausted; no email sent because server.contact.admin.email is empty")
+			return
+		}
+		vars := map[string]string{"reason": "database_connection", "attempts": strconv.FormatUint(attempts, 10), "since": status.Since.Format(time.RFC3339)}
+		if err := sendAdminMaintenanceEmail(notifier, adminEmail, notify.EventSelfHealingExhausted, vars); err != nil && !errors.Is(err, notify.ErrDisabled) && !errors.Is(err, notify.ErrUnresolvedOrigin) {
 			_ = accessLog.WriteLine(applog.LevelWarn, "database recovery exhaustion notification failed: "+err.Error())
 		}
 	})
@@ -1535,9 +1607,9 @@ func run(args []string) int {
 			recoveryEventMu.Unlock()
 			if !alreadyHandled {
 				recoveredAt := time.Now().UTC()
-				_ = auditLog.Write(applog.Entry{Event: "server.maintenance_recovered", Category: "server", Severity: applog.SeverityInfo, Details: map[string]any{"reason": "database_connection", "since": since.Format(time.RFC3339)}, Result: applog.ResultSuccess})
+				_ = auditLog.Write(applog.Entry{Event: "server.maintenance_exited", Category: "server", Severity: applog.SeverityInfo, Details: map[string]any{"reason": "database_connection", "since": since.Format(time.RFC3339), "duration": time.Since(since).Round(time.Second).String()}, Result: applog.ResultSuccess})
 				if cfg.Server.Maintenance.Notify.OnExit {
-					if err := notifier.Send(notify.EventMaintenanceRecovered, map[string]string{"cause": "operator_restart", "recovered_at": recoveredAt.Format(time.RFC3339), "status": "healthy"}); err != nil && !errors.Is(err, notify.ErrDisabled) && !errors.Is(err, notify.ErrUnresolvedOrigin) {
+					if err := sendAdminMaintenanceEmail(notifier, cfg.Server.Contact.Admin.Email, notify.EventMaintenanceRecovered, map[string]string{"cause": "operator_restart", "recovered_at": recoveredAt.Format(time.RFC3339), "status": "healthy"}); err != nil && !errors.Is(err, notify.ErrDisabled) && !errors.Is(err, notify.ErrUnresolvedOrigin) {
 						_ = accessLog.WriteLine(applog.LevelWarn, "database maintenance notification failed: "+err.Error())
 					}
 				}
@@ -1628,6 +1700,8 @@ func run(args []string) int {
 	}
 	sched, err := newBuiltinScheduler(cfg, sqlDB, schedulerLog, accessLog, p, fqdnHost, geoManager, blocklistManager, auditLog, notifier, torManager, i2pManager, tlsConfig, refreshHealth, refreshDatasetHealth, publicIPRefresh, func(ctx context.Context) error {
 		return maintainProjectSecrets(ctx, sqlDB, auditLog, secretKeys, time.Now().UTC())
+	}, func(ctx context.Context) error {
+		return rotateCookieSigningKey(ctx, sqlDB, auditLog, secretKeys, time.Now().UTC())
 	}, ipBlockCleanup, warmSecurityCache)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
@@ -1929,6 +2003,14 @@ func sendSSLRenewed(notifier *notify.Notifier, host string, notAfter time.Time) 
 	})
 }
 
+func sendAdminMaintenanceEmail(notifier *notify.Notifier, address, event string, vars map[string]string) error {
+	address = strings.TrimSpace(address)
+	if address == "" {
+		return notify.ErrDisabled
+	}
+	return notifier.SendTo(event, []string{address}, vars)
+}
+
 func portIncludes(setting string, wanted int) bool {
 	for _, part := range strings.Split(setting, ",") {
 		port, err := strconv.Atoi(strings.TrimSpace(part))
@@ -1942,7 +2024,7 @@ func portIncludes(setting string, wanted int) bool {
 // newBuiltinScheduler builds a scheduler.Scheduler with every AI.md
 // PART 18 "Built-in Tasks (Required)" registered, using cfg's per-task
 // schedule/enabled overrides. It does not start the scheduler.
-func newBuiltinScheduler(cfg *config.Config, sqlDB db.Handle, schedulerLog, accessLog *applog.Logger, p paths.Paths, host string, geoManager *geoip.Manager, blocklistManager *blocklist.Manager, auditLog *applog.AuditLogger, notifier *notify.Notifier, torManager *tor.Manager, i2pManager *i2p.Manager, tlsConfig *tls.Config, healthRefresh, datasetHealthRefresh, publicIPRefresh, maintainSecrets, ipBlockCleanup func(context.Context) error, warmSecurityCache func(context.Context)) (*scheduler.Scheduler, error) {
+func newBuiltinScheduler(cfg *config.Config, sqlDB db.Handle, schedulerLog, accessLog *applog.Logger, p paths.Paths, host string, geoManager *geoip.Manager, blocklistManager *blocklist.Manager, auditLog *applog.AuditLogger, notifier *notify.Notifier, torManager *tor.Manager, i2pManager *i2p.Manager, tlsConfig *tls.Config, healthRefresh, datasetHealthRefresh, publicIPRefresh, maintainSecrets, cookieKeyRotation, ipBlockCleanup func(context.Context) error, warmSecurityCache func(context.Context)) (*scheduler.Scheduler, error) {
 	sched, err := scheduler.New(sqlDB, schedulerLog, cfg.Server.Scheduler.Timezone, cfg.Server.Scheduler.CatchUpWindow)
 	if err != nil {
 		return nil, err
@@ -2021,7 +2103,8 @@ func newBuiltinScheduler(cfg *config.Config, sqlDB db.Handle, schedulerLog, acce
 		},
 		// AI.md PART 17: the tasks that own a failure/success email event
 		// raise it through this notifier.
-		Notifier: notifier,
+		Notifier:          notifier,
+		CookieKeyRotation: cookieKeyRotation,
 		// AI.md PART 18/31: tor_health and i2p_health probe the live
 		// managers every 10 minutes and restart a provider that stopped
 		// answering. Each health task is included when its overlay is enabled.

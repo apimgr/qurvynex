@@ -1,8 +1,8 @@
-{{define "health-status-icon"}}{{if eq . "ok"}}✓{{else if eq . "warning"}}⚠{{else}}✕{{end}}{{end}}
+{{define "health-status-icon"}}{{if eq . "ok"}}✅{{else if eq . "warning"}}⚠️{{else}}❌{{end}}{{end}}
 
 {{define "content"}}<article>
 <header class="page-header"><h1 class="page-title">{{.Health.Project.Name}}</h1>{{if .Health.Project.Tagline}}<p class="page-lead">{{.Health.Project.Tagline}}</p>{{end}}<p>{{.Health.Project.Description}}</p></header>
-<div class="status-banner status-{{if eq .Health.Status "healthy"}}ok{{else if or (eq .Health.Status "degraded") (eq .Health.Status "restart_required")}}warning{{else}}error{{end}}" role="status"><span class="status-icon" aria-hidden="true">{{if eq .Health.Status "healthy"}}✓{{else if or (eq .Health.Status "degraded") (eq .Health.Status "restart_required")}}⚠{{else}}✕{{end}}</span><span>{{if eq .Health.Status "maintenance"}}{{tf .Base.Lang "health.status_value" "value" (t .Base.Lang "status_values.maintenance")}}{{else}}{{tf .Base.Lang "health.status_value" "value" (t .Base.Lang (printf "health.%s" .Health.Status))}}{{end}}</span></div>
+<div class="status-banner status-{{if eq .Health.Status "healthy"}}ok{{else if or (eq .Health.Status "degraded") (eq .Health.Status "restart_required")}}warning{{else}}error{{end}}" role="status"><span class="status-icon" aria-hidden="true">{{if eq .Health.Status "healthy"}}✅{{else if or (eq .Health.Status "degraded") (eq .Health.Status "restart_required")}}⚠️{{else}}❌{{end}}</span><span>{{if eq .Health.Status "maintenance"}}{{tf .Base.Lang "health.status_value" "value" (t .Base.Lang "status_values.maintenance")}}{{else}}{{tf .Base.Lang "health.status_value" "value" (t .Base.Lang (printf "health.%s" .Health.Status))}}{{end}}</span></div>
 {{if and (eq .Health.Status "degraded") .Health.DegradedReasons}}<ul class="health-degraded-reasons" aria-label="{{t .Base.Lang "health.degraded_reasons_title"}}">{{range .Health.DegradedReasons}}<li>{{t $.Base.Lang (printf "health.degraded_reasons.%s" .)}}</li>{{end}}</ul>{{end}}
 {{with .Health.Maintenance}}<section class="section-card" aria-labelledby="health-maintenance"><h2 class="section-card-title" id="health-maintenance">{{t $.Base.Lang "status_values.maintenance"}}</h2><p>{{t $.Base.Lang "health.maintenance_message"}}</p><dl class="info-list"><div class="info-row"><dt class="info-label">{{t $.Base.Lang "health.component"}}</dt><dd class="info-value">{{t $.Base.Lang "health.database"}}</dd></div><div class="info-row"><dt class="info-label">{{t $.Base.Lang "health.last_checked"}}</dt><dd class="info-value"><time datetime="{{.Since}}">{{$.MaintenanceSinceHuman}}</time></dd></div><div class="info-row"><dt class="info-label">{{t $.Base.Lang "health.status"}}</dt><dd class="info-value">{{formatInt $.Base.Lang .SelfHealing.Attempts}} {{t $.Base.Lang "health.retry_attempts"}} ({{if .SelfHealing.Enabled}}{{t $.Base.Lang "common.enabled"}}{{else}}{{t $.Base.Lang "common.disabled"}}{{end}}{{if .SelfHealing.Exhausted}}; {{t $.Base.Lang "health.exhausted"}}{{end}})</dd></div>{{if .SelfHealing.LastAttempt}}<div class="info-row"><dt class="info-label">{{t $.Base.Lang "health.last_attempt"}}</dt><dd class="info-value"><time datetime="{{.SelfHealing.LastAttempt.Format "2006-01-02T15:04:05Z07:00"}}">{{$.LastAttemptHuman}}</time></dd></div>{{end}}{{if .SelfHealing.NextAttempt}}<div class="info-row"><dt class="info-label">{{t $.Base.Lang "health.next_retry"}}</dt><dd class="info-value"><time datetime="{{.SelfHealing.NextAttempt.Format "2006-01-02T15:04:05Z07:00"}}">{{$.NextRetryHuman}}</time></dd></div>{{end}}</dl></section>{{end}}
 {{if .Health.PendingRestart}}<section class="section-card" aria-labelledby="health-restart"><h2 class="section-card-title" id="health-restart">{{t .Base.Lang "health.restart_required"}}</h2><ul>{{range .Health.RestartReason}}<li><code>{{.}}</code></li>{{end}}</ul></section>{{end}}
@@ -17,7 +17,6 @@
 <div class="info-row"><dt class="info-label">{{t .Base.Lang "health.uptime"}}</dt><dd class="info-value">{{.UptimeHuman}}</dd></div>
 <div class="info-row"><dt class="info-label">{{t .Base.Lang "health.mode"}}</dt><dd class="info-value"><span class="badge badge-{{if eq .Health.Mode "production"}}production{{else if eq .Health.Mode "development"}}development{{else if eq .Health.Mode "debug"}}debug{{else}}neutral{{end}}">{{t .Base.Lang (printf "health.%s" .Health.Mode)}}</span></dd></div>
 <div class="info-row"><dt class="info-label">{{t .Base.Lang "health.database"}}</dt><dd class="info-value">{{.Health.DBType}} ({{.Health.DBLocality}})</dd></div>
-<div class="info-row"><dt class="info-label">{{t .Base.Lang "health.last_checked"}}</dt><dd class="info-value"><time datetime="{{.Health.Timestamp.Format "2006-01-02T15:04:05Z07:00"}}">{{.TimestampHuman}}</time></dd></div>
 </dl></section>
 
 <section class="section-card" aria-labelledby="health-features"><h2 class="section-card-title" id="health-features">{{t .Base.Lang "health.section.features"}}</h2><ul class="feature-list">
@@ -50,9 +49,11 @@
 {{range .Health.Checks.Datasets}}<tr><th>{{healthLabel $.Base.Lang .Key}}</th><td><span class="status status-{{if eq .Status "degraded"}}warning{{else}}{{.Status}}{{end}}"><span aria-hidden="true">{{if eq .Status "degraded"}}{{template "health-status-icon" "warning"}}{{else if eq .Status "error"}}{{template "health-status-icon" "error"}}{{else}}{{template "health-status-icon" "ok"}}{{end}}</span> {{if eq .Status "error"}}{{t $.Base.Lang "health.error"}}{{else if eq .Status "degraded"}}{{t $.Base.Lang "health.degraded"}}{{else}}{{t $.Base.Lang "health.ok"}}{{end}}</span></td></tr>{{end}}
 </tbody></table></div></section>
 
-<section class="section-card" aria-labelledby="health-statistics"><h2 class="section-card-title" id="health-statistics">{{t .Base.Lang "health.section.stats"}}</h2><dl class="info-list">
-<div class="info-row"><dt class="info-label">{{t .Base.Lang "health.total_requests"}}</dt><dd class="info-value">{{.RequestsTotal}}</dd></div>
-<div class="info-row"><dt class="info-label">{{t .Base.Lang "health.requests_24h"}}</dt><dd class="info-value">{{.Requests24h}}</dd></div>
-<div class="info-row"><dt class="info-label">{{t .Base.Lang "health.active_connections"}}</dt><dd class="info-value">{{.ActiveConns}}</dd></div>
+<section class="section-card" aria-labelledby="health-statistics"><h2 class="section-card-title" id="health-statistics">{{t .Base.Lang "health.section.stats"}}</h2><dl class="info-list stats-grid">
+<dt>📥 {{t .Base.Lang "health.total_requests"}}</dt><dd>{{.RequestsTotal}}</dd>
+<dt>📅 {{t .Base.Lang "health.requests_24h"}}</dt><dd>{{.Requests24h}}</dd>
+<dt>🔌 {{t .Base.Lang "health.active_connections"}}</dt><dd>{{.ActiveConns}}</dd>
 </dl></section>
+<p>{{t .Base.Lang "health.last_checked"}} <time datetime="{{.Health.Timestamp.Format "2006-01-02T15:04:05Z07:00"}}">{{.TimestampHuman}}</time></p>
+<p class="auto-refresh">{{t .Base.Lang "health.auto_refreshing"}} <span id="countdown">30</span>s</p>
 </article>{{end}}

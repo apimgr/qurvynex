@@ -536,6 +536,59 @@ func TestMigrateAreaFilesRenamesLegacyKeys(t *testing.T) {
 	}
 }
 
+func TestMigrateLegacyEmailSettingsToNotify(t *testing.T) {
+	document, err := parseConfigDocument([]byte(`notify:
+  email:
+    smtp_host: canonical.example
+server:
+  email:
+    smtp:
+      host: legacy.example
+      port: 587
+      username: legacy-user
+      tls: required
+      password: legacy-secret
+    from_name: Legacy sender
+    from_email: legacy@example.test
+  notifications:
+    email:
+      smtp:
+        host: notification.example
+        password: notification-secret
+      from_name: Notification sender
+      from_email: notification@example.test
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !migrateLegacyConfig(document.Content[0]) {
+		t.Fatal("legacy email settings were not normalized")
+	}
+	root := document.Content[0]
+	for path, want := range map[string]string{
+		"notify.email.smtp_host":     "canonical.example",
+		"notify.email.smtp_port":     "587",
+		"notify.email.smtp_username": "legacy-user",
+		"notify.email.smtp_tls":      "required",
+		"notify.email.smtp_password": "notification-secret",
+		"notify.email.from_name":     "Notification sender",
+		"notify.email.from_email":    "notification@example.test",
+	} {
+		if got := yamlPathValue(root, path); got == nil || got.Value != want {
+			t.Errorf("%s = %v, want %q", path, got, want)
+		}
+	}
+	for _, path := range []string{
+		"server.email.smtp.host", "server.email.smtp.password", "server.email.from_name",
+		"server.notifications.email.smtp.host", "server.notifications.email.smtp.password",
+		"server.notifications.email.from_name",
+	} {
+		if got := yamlPathValue(root, path); got != nil {
+			t.Errorf("legacy path %s remains: %#v", path, got)
+		}
+	}
+}
+
 func TestMigrateAreaFilesPreservesRemovedAuthLimitsInBackup(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "server.yml")
@@ -2230,6 +2283,9 @@ func TestDefaultPrivacyDisclosureMatchesSpec(t *testing.T) {
 	}
 	if got := privacy.Data.Sharing[0].When; got != "Tracking configured (tracking.type set) AND user consents" {
 		t.Errorf("analytics sharing condition = %q, want tracking.type-based condition", got)
+	}
+	if got := privacy.Data.Sharing[0].Data; !strings.Contains(got, "visitor's IP address") || !strings.Contains(got, "visitor's browser contacts it") {
+		t.Errorf("analytics sharing disclosure omits provider IP collection: %q", got)
 	}
 	if !privacy.Retention.ExportAvailable || !privacy.Retention.DeletionAvailable {
 		t.Fatal("privacy export and deletion availability must default to true")

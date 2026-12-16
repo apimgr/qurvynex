@@ -570,9 +570,6 @@ func routesFromSection(document, section string, includeNative bool) (map[string
 		if path == "" || strings.Contains(path, "{official_site}") || strings.Contains(path, "...") || strings.Contains(path, "…") {
 			continue
 		}
-		if strings.Contains(path, "/cli/binaries/") {
-			path = "/cli/binaries/{name}"
-		}
 		if strings.Contains(path, "/api/{api_version}/{resource}") || strings.Contains(path, "*") {
 			continue
 		}

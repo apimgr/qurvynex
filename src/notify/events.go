@@ -22,6 +22,8 @@ const (
 	EventDiskLow              = "disk_low"
 	EventDatabaseError        = "database_error"
 	EventDatabaseRecovered    = "database_recovered"
+	EventMaintenanceEntered   = "maintenance_entered"
+	EventSelfHealingExhausted = "self_healing_exhausted"
 	EventMaintenanceRecovered = "maintenance_recovered"
 	EventUpdateAvailable      = "update_available"
 	EventUpdateInstalled      = "update_installed"
@@ -81,6 +83,8 @@ var eventVariables = map[string][]string{
 	EventDiskLow:              {"path", "used_percent", "free_bytes"},
 	EventDatabaseError:        {"since", "error"},
 	EventDatabaseRecovered:    {"since", "duration", "replayed", "conflicts"},
+	EventMaintenanceEntered:   {"reason", "since"},
+	EventSelfHealingExhausted: {"reason", "attempts", "since"},
 	EventMaintenanceRecovered: {"cause", "recovered_at", "status"},
 	EventUpdateAvailable:      {"current_version", "new_version", "channel", "manual_command"},
 	EventUpdateInstalled:      {"previous_version", "new_version"},
@@ -141,6 +145,8 @@ func EventEnabled(ev config.EmailEvents, event string) bool {
 		return ev.UpdateStaged
 	case EventMaintenanceRecovered:
 		return ev.MaintenanceRecovered
+	case EventMaintenanceEntered, EventSelfHealingExhausted:
+		return true
 	case EventTest:
 		return true
 	case EventDiskLow:

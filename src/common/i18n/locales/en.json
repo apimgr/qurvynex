@@ -190,6 +190,7 @@
     "component_status": "Component status",
     "server_statistics": "Server statistics",
     "last_checked": "Last checked:",
+    "auto_refreshing": "Auto-refreshing in",
     "healthy": "Healthy",
     "degraded": "Degraded",
     "unhealthy": "Unhealthy",
@@ -242,7 +243,20 @@
       "stats": "Server Statistics"
     },
     "check": {
-      "unknown": "Check: {key}"
+      "unknown": "Check: {key}",
+      "geoip_asn": "🌍 GeoIP ASN",
+      "geoip_country": "🌍 GeoIP country",
+      "geoip_city_ipv4": "🌍 GeoIP city IPv4",
+      "geoip_city_ipv6": "🌍 GeoIP city IPv6",
+      "blocklist_firehol_level1": "🛡️ Blocklist: FireHOL Level 1",
+      "blocklist_ads": "🛡️ Blocklist: ads",
+      "cve_nvd": "🛡️ CVE database",
+      "trivy_db": "🛡️ Trivy vulnerability database",
+      "data_countries": "📄 Data: countries"
+    },
+    "check_kind": {
+      "blocklist": "🛡️ Blocklist: {id}",
+      "data": "📄 Data: {id}"
     }
   },
   "status_values": {
@@ -410,6 +424,7 @@
     "preference_cookies": "Preference cookies",
     "analytics_cookies": "Analytics cookies",
     "analytics_provider": "We use",
+    "analytics_sharing": "The browser contacts {provider} directly for analytics, so {provider} receives your visitor IP address.",
     "no_analytics": "We do not use analytics tracking on this site.",
     "manage_cookies": "Manage cookie preferences",
     "data_we_collect": "Data we collect",
@@ -438,6 +453,11 @@
     "purpose": "Purpose",
     "data_sent": "Data sent",
     "no_third_party": "We currently use no third-party services that receive your data.",
+    "third_party": {
+      "browser_ip": "Your browser contacts this provider directly, so it receives your visitor IP address. Purpose: {purpose}.",
+      "analytics_purpose": "Measure site usage and improve the service.",
+      "captcha_purpose": "Protect forms from automated abuse."
+    },
     "view_policy": "View policy",
     "contact_us": "Contact us",
     "privacy_inquiries": "For privacy-related enquiries, please contact us.",
@@ -641,6 +661,8 @@
     "copy_onion_address": "Copy onion address",
     "i2p_support": "I2P Support",
     "copy_i2p_address": "Copy I2P address",
+    "terms": "Terms",
+    "api": "API",
     "cookie_preferences": "Cookie Preferences",
     "copyright": "© {year} {org}"
   },
@@ -1391,6 +1413,7 @@
   "mcp": {
     "title": "MCP server",
     "subtitle": "Connect an AI assistant to this application.",
+    "no_project_guidance": "This project has not written MCP guidance yet.",
     "overview": "Overview",
     "overview_text": "Use the Streamable HTTP Model Context Protocol endpoint to call this application’s API operations as tools.",
     "endpoint": "Endpoint",
@@ -1406,6 +1429,7 @@
     "client_config": "Client configuration",
     "verify": "Verify the connection",
     "tools": "Tools",
+    "available_tools": "Available tools",
     "tools_info": "Standard-token tools ({count}); the operator token may see additional tools.",
     "no_tools": "No tools are available to a standard token.",
     "limits": "Behavior and limits",
@@ -1610,6 +1634,14 @@
     "disk_low": {
       "subject": "Low disk space on {fqdn}",
       "body": "Disk space is low on {fqdn}.\n\nPath: {path}\nUsed: {used_percent}%\nFree bytes: {free_bytes}\nTime: {timestamp}"
+    },
+    "maintenance_entered": {
+      "subject": "Maintenance Started - {app_name}",
+      "body": "{app_name} entered maintenance mode.\n\nReason: {reason}\nSince: {since}\n\nThe health endpoint at {app_url}/server/healthz has the current status and recovery guidance."
+    },
+    "self_healing_exhausted": {
+      "subject": "Operator Action Needed - {app_name}",
+      "body": "{app_name} exhausted its self-healing attempts and still needs operator action.\n\nReason: {reason}\nAttempts: {attempts}\nMaintenance since: {since}\n\nCorrect the cause and restart the service to leave maintenance mode. Check {app_url}/server/healthz for status and guidance."
     },
     "maintenance_recovered": {
       "subject": "Maintenance Recovered - {app_name}",

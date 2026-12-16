@@ -52,7 +52,7 @@ func RouteRegistry() *routecontract.Registry {
 		{Path: "/api/swagger", Method: "get", Summary: "OpenAPI specification (current-version alias)", OperationID: "getOpenAPIAlias", Response: routecontract.ModelRef{Name: "OpenAPIDocument", ContentType: "application/json"}},
 		{Path: "/api/graphql", Method: "post", Summary: "Execute a read-only GraphQL query (current-version alias)", OperationID: "executeGraphQLAlias", Request: routecontract.ModelRef{Name: "GraphQLRequest", ContentType: "application/json"}, Response: routecontract.ModelRef{Name: "GraphQLResponse", ContentType: "application/json"}, Message: "OK", Example: map[string]any{"query": "{ links(apiVersion: \"v1\", limit: 10, page: 1) { data { shortCode shortUrl destinationUrl } } health(apiVersion: \"v1\") { status } }"}},
 		{Path: "/api/graphql", Method: "get", Summary: "Execute a read-only GraphQL query (current-version alias)", OperationID: "executeGraphQLAliasGet", Response: routecontract.ModelRef{Name: "GraphQLResponse", ContentType: "application/json"}, Message: "OK"},
-		{Path: "/cli/binaries/{name}", Method: "get", Summary: "Download a CLI binary", OperationID: "downloadCLIBinary", Binary: "application/octet-stream", Response: routecontract.ModelRef{ContentType: "application/octet-stream"}},
+		{Path: "/api/{api_version}/cli/binaries/{filename}", Method: "get", Summary: "Download a CLI binary", OperationID: "downloadCLIBinary", Binary: "application/octet-stream", Response: routecontract.ModelRef{ContentType: "application/octet-stream"}},
 		{Path: "/api/{api_version}/server/healthz", Method: "get", Summary: "Health status", OperationID: "getHealth", Response: routecontract.ModelRef{Name: "Health", ContentType: "application/json"}},
 		{Path: "/api/{api_version}/server/healthz.txt", Method: "get", Summary: "Health status as plain text", OperationID: "getHealthText", Response: routecontract.ModelRef{ContentType: "text/plain", Schema: map[string]any{"type": "string"}}},
 		{Path: "/api/{api_version}/server/about", Method: "get", Summary: "About page content", OperationID: "getAboutPage", Response: routecontract.ModelRef{Name: "AboutPageResponse", ContentType: "application/json"}},
@@ -240,7 +240,7 @@ func IsReadPathInRegistry(registry *routecontract.Registry, path string) bool {
 	}
 	parts := strings.Split(strings.Trim(path, "/"), "/")
 	for _, route := range RouteAnnotationsForRegistry(registry) {
-		if route.Method != "get" || route.Internal || route.OperationID == "importSyncedPreferences" || strings.HasPrefix(route.Path, "/cli/") || route.OperationID == "executeGraphQLAliasGet" || route.OperationID == "executeGraphQLGet" {
+		if route.Method != "get" || route.Internal || route.Binary != "" || route.OperationID == "importSyncedPreferences" || strings.HasPrefix(route.Path, "/cli/") || route.OperationID == "executeGraphQLAliasGet" || route.OperationID == "executeGraphQLGet" {
 			continue
 		}
 		routeParts := strings.Split(strings.Trim(route.Path, "/"), "/")

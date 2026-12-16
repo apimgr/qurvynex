@@ -190,6 +190,7 @@
     "component_status": "État des composants",
     "server_statistics": "Statistiques du serveur",
     "last_checked": "Dernière vérification :",
+    "auto_refreshing": "Actualisation automatique dans",
     "healthy": "Sain",
     "degraded": "Dégradé",
     "unhealthy": "Défaillant",
@@ -242,7 +243,20 @@
       "stats": "Statistiques du serveur"
     },
     "check": {
-      "unknown": "Vérification : {key}"
+      "unknown": "Vérification : {key}",
+      "geoip_asn": "🌍 Base GeoIP des ASN",
+      "geoip_country": "🌍 Base GeoIP des pays",
+      "geoip_city_ipv4": "🌍 Villes GeoIP IPv4",
+      "geoip_city_ipv6": "🌍 Villes GeoIP IPv6",
+      "blocklist_firehol_level1": "🛡️ Liste de blocage : FireHOL niveau 1",
+      "blocklist_ads": "🛡️ Liste de blocage : publicités",
+      "cve_nvd": "🛡️ Base de données CVE",
+      "trivy_db": "🛡️ Base de données de vulnérabilités Trivy",
+      "data_countries": "📄 Données : pays"
+    },
+    "check_kind": {
+      "blocklist": "🛡️ Liste de blocage : {id}",
+      "data": "📄 Données : {id}"
     }
   },
   "status_values": {
@@ -408,6 +422,7 @@
     "preference_cookies": "Cookies de préférences",
     "analytics_cookies": "Cookies de mesure d'audience",
     "analytics_provider": "Nous utilisons",
+    "analytics_sharing": "Le navigateur contacte directement {provider} pour les statistiques ; {provider} reçoit donc l’adresse IP du visiteur.",
     "no_analytics": "Nous n'utilisons aucun suivi de mesure d'audience sur ce site.",
     "manage_cookies": "Gérer les préférences relatives aux cookies",
     "data_we_collect": "Données que nous collectons",
@@ -436,6 +451,11 @@
     "purpose": "Finalité",
     "data_sent": "Données transmises",
     "no_third_party": "Nous n'utilisons actuellement aucun service tiers destinataire de vos données.",
+    "third_party": {
+      "browser_ip": "Votre navigateur contacte directement ce fournisseur, qui reçoit l’adresse IP du visiteur. Finalité : {purpose}.",
+      "analytics_purpose": "Mesurer l’utilisation du site et améliorer le service.",
+      "captcha_purpose": "Protéger les formulaires contre les abus automatisés."
+    },
     "view_policy": "Consulter la politique",
     "contact_us": "Nous contacter",
     "privacy_inquiries": "Pour toute question relative à la confidentialité, veuillez nous contacter.",
@@ -641,6 +661,8 @@
     "copy_onion_address": "Copier l'adresse onion",
     "i2p_support": "Prise en charge d'I2P",
     "copy_i2p_address": "Copier l'adresse I2P",
+    "terms": "Conditions",
+    "api": "API",
     "cookie_preferences": "Préférences relatives aux cookies",
     "copyright": "© {year} {org}"
   },
@@ -1391,6 +1413,7 @@
   "mcp": {
     "title": "Serveur MCP",
     "subtitle": "Connectez un assistant IA à cette application.",
+    "no_project_guidance": "Ce projet n’a pas encore rédigé de guide MCP.",
     "overview": "Présentation",
     "overview_text": "Utilisez le point de terminaison Model Context Protocol en Streamable HTTP pour appeler les opérations de l’API comme des outils.",
     "endpoint": "Point de terminaison",
@@ -1406,6 +1429,7 @@
     "client_config": "Configuration du client",
     "verify": "Vérifier la connexion",
     "tools": "Outils",
+    "available_tools": "Outils disponibles",
     "tools_info": "Outils pour jetons standard ({count}) ; le jeton opérateur peut voir des outils supplémentaires.",
     "no_tools": "Aucun outil n’est disponible pour un jeton standard.",
     "limits": "Fonctionnement et limites",
@@ -1610,6 +1634,14 @@
     "disk_low": {
       "subject": "Espace disque faible sur {fqdn}",
       "body": "L’espace disque est faible sur {fqdn}.\n\nChemin : {path}\nUtilisé : {used_percent}%\nOctets libres : {free_bytes}\nHeure : {timestamp}"
+    },
+    "maintenance_entered": {
+      "subject": "Maintenance démarrée - {app_name}",
+      "body": "{app_name} est passé en mode maintenance.\n\nMotif : {reason}\nDepuis : {since}\n\nLe point de santé {app_url}/server/healthz indique l’état actuel et les consignes de rétablissement."
+    },
+    "self_healing_exhausted": {
+      "subject": "Action opérateur requise - {app_name}",
+      "body": "{app_name} a épuisé ses tentatives de rétablissement automatique et nécessite une intervention.\n\nMotif : {reason}\nTentatives : {attempts}\nMaintenance depuis : {since}\n\nCorrigez la cause et redémarrez le service pour quitter le mode maintenance. Consultez l’état et les consignes sur {app_url}/server/healthz."
     },
     "maintenance_recovered": {
       "subject": "Service rétabli après la maintenance - {app_name}",

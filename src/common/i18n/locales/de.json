@@ -190,6 +190,7 @@
     "component_status": "Komponentenstatus",
     "server_statistics": "Serverstatistik",
     "last_checked": "Zuletzt geprüft:",
+    "auto_refreshing": "Automatische Aktualisierung in",
     "healthy": "Fehlerfrei",
     "degraded": "Eingeschränkt",
     "unhealthy": "Gestört",
@@ -242,7 +243,20 @@
       "stats": "Serverstatistik"
     },
     "check": {
-      "unknown": "Prüfung: {key}"
+      "unknown": "Prüfung: {key}",
+      "geoip_asn": "🌍 GeoIP-ASN-Datenbank",
+      "geoip_country": "🌍 GeoIP-Länderdatenbank",
+      "geoip_city_ipv4": "🌍 GeoIP-Städte IPv4",
+      "geoip_city_ipv6": "🌍 GeoIP-Städte IPv6",
+      "blocklist_firehol_level1": "🛡️ Blockliste: FireHOL Level 1",
+      "blocklist_ads": "🛡️ Blockliste: Werbung",
+      "cve_nvd": "🛡️ CVE-Datenbank",
+      "trivy_db": "🛡️ Trivy-Schwachstellendatenbank",
+      "data_countries": "📄 Daten: Länder"
+    },
+    "check_kind": {
+      "blocklist": "🛡️ Blockliste: {id}",
+      "data": "📄 Daten: {id}"
     }
   },
   "status_values": {
@@ -408,6 +422,7 @@
     "preference_cookies": "Präferenz-Cookies",
     "analytics_cookies": "Analyse-Cookies",
     "analytics_provider": "Wir verwenden",
+    "analytics_sharing": "Ihr Browser verbindet sich für Analysen direkt mit {provider}; dadurch erhält {provider} Ihre Besucher-IP-Adresse.",
     "no_analytics": "Wir setzen auf dieser Website kein Analyse-Tracking ein.",
     "manage_cookies": "Cookie-Einstellungen verwalten",
     "data_we_collect": "Daten, die wir erheben",
@@ -436,6 +451,11 @@
     "purpose": "Zweck",
     "data_sent": "Übermittelte Daten",
     "no_third_party": "Wir nutzen derzeit keine Dienste Dritter, die Ihre Daten erhalten.",
+    "third_party": {
+      "browser_ip": "Ihr Browser verbindet sich direkt mit diesem Anbieter; dadurch erhält er Ihre Besucher-IP-Adresse. Zweck: {purpose}.",
+      "analytics_purpose": "Nutzung der Website messen und den Dienst verbessern.",
+      "captcha_purpose": "Formulare vor automatisiertem Missbrauch schützen."
+    },
     "view_policy": "Richtlinie ansehen",
     "contact_us": "Kontakt aufnehmen",
     "privacy_inquiries": "Bei Fragen zum Datenschutz wenden Sie sich bitte an uns.",
@@ -641,6 +661,8 @@
     "copy_onion_address": "Onion-Adresse kopieren",
     "i2p_support": "I2P-Unterstützung",
     "copy_i2p_address": "I2P-Adresse kopieren",
+    "terms": "Nutzungsbedingungen",
+    "api": "API",
     "cookie_preferences": "Cookie-Einstellungen",
     "copyright": "© {year} {org}"
   },
@@ -1391,6 +1413,7 @@
   "mcp": {
     "title": "MCP-Server",
     "subtitle": "Verbinde einen KI-Assistenten mit dieser Anwendung.",
+    "no_project_guidance": "Dieses Projekt hat noch keine MCP-Anleitung verfasst.",
     "overview": "Übersicht",
     "overview_text": "Verwende den Model-Context-Protocol-Endpunkt über Streamable HTTP, um API-Operationen als Tools aufzurufen.",
     "endpoint": "Endpunkt",
@@ -1406,6 +1429,7 @@
     "client_config": "Client-Konfiguration",
     "verify": "Verbindung prüfen",
     "tools": "Tools",
+    "available_tools": "Verfügbare Tools",
     "tools_info": "Tools für Standardtokens ({count}); das Operatortoken kann zusätzliche Tools sehen.",
     "no_tools": "Für ein Standardtoken sind keine Tools verfügbar.",
     "limits": "Verhalten und Grenzen",
@@ -1610,6 +1634,14 @@
     "disk_low": {
       "subject": "Wenig Speicherplatz auf {fqdn}",
       "body": "Auf {fqdn} ist nur noch wenig Speicherplatz verfügbar.\n\nPfad: {path}\nBelegt: {used_percent}%\nFreie Bytes: {free_bytes}\nZeit: {timestamp}"
+    },
+    "maintenance_entered": {
+      "subject": "Wartung gestartet - {app_name}",
+      "body": "{app_name} befindet sich im Wartungsmodus.\n\nGrund: {reason}\nSeit: {since}\n\nDer Gesundheitsendpunkt unter {app_url}/server/healthz zeigt den aktuellen Status und Hinweise zur Wiederherstellung."
+    },
+    "self_healing_exhausted": {
+      "subject": "Aktion erforderlich - {app_name}",
+      "body": "{app_name} hat alle Selbstheilungsversuche ausgeschöpft und benötigt einen manuellen Eingriff.\n\nGrund: {reason}\nVersuche: {attempts}\nWartung seit: {since}\n\nBeheben Sie die Ursache und starten Sie den Dienst neu, um den Wartungsmodus zu verlassen. Status und Hinweise: {app_url}/server/healthz."
     },
     "maintenance_recovered": {
       "subject": "Wartungsmodus beendet - {app_name}",

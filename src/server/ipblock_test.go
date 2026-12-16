@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -121,6 +122,9 @@ func TestBlocklistMiddlewareRejectsDownloadedIPAndDomain(t *testing.T) {
 	d := testDeps(t)
 	d.blocklists = manager
 	d.resolver = NewProxyResolver(nil)
+	cfg := config.Default("unused")
+	cfg.Server.Security.Blocklists.RejectMessage = "Access denied by this server."
+	d.runtimeConfig = newBrandingStateStore(cfg)
 	h := d.allowlistMiddleware(d.blocklistMiddleware(okHandler()))
 	tests := []struct {
 		name, remote, origin string
@@ -133,6 +137,7 @@ func TestBlocklistMiddlewareRejectsDownloadedIPAndDomain(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req.Header.Set("Accept", "application/json")
 			req.RemoteAddr = tt.remote
 			if tt.origin != "" {
 				req.Header.Set("Origin", tt.origin)
@@ -141,6 +146,17 @@ func TestBlocklistMiddlewareRejectsDownloadedIPAndDomain(t *testing.T) {
 			h.ServeHTTP(rec, req)
 			if rec.Code != tt.want {
 				t.Errorf("status = %d, want %d", rec.Code, tt.want)
+			}
+			if tt.name != "unlisted" {
+				var payload struct {
+					Message string `json:"message"`
+				}
+				if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+					t.Fatalf("decode blocklist response: %v", err)
+				}
+				if payload.Message != "Access denied by this server." {
+					t.Errorf("blocklist message = %q, want configured operator message", payload.Message)
+				}
 			}
 		})
 	}

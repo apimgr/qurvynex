@@ -190,6 +190,7 @@
     "component_status": "コンポーネントの状態",
     "server_statistics": "サーバー統計",
     "last_checked": "最終確認：",
+    "auto_refreshing": "自動更新まで",
     "healthy": "正常",
     "degraded": "性能低下",
     "unhealthy": "異常",
@@ -242,7 +243,20 @@
       "stats": "サーバー統計"
     },
     "check": {
-      "unknown": "チェック: {key}"
+      "unknown": "チェック: {key}",
+      "geoip_asn": "🌍 GeoIP ASN データベース",
+      "geoip_country": "🌍 GeoIP 国データベース",
+      "geoip_city_ipv4": "🌍 GeoIP 市区町村 IPv4",
+      "geoip_city_ipv6": "🌍 GeoIP 市区町村 IPv6",
+      "blocklist_firehol_level1": "🛡️ ブロックリスト: FireHOL レベル 1",
+      "blocklist_ads": "🛡️ ブロックリスト: 広告",
+      "cve_nvd": "🛡️ CVE データベース",
+      "trivy_db": "🛡️ Trivy 脆弱性データベース",
+      "data_countries": "📄 データ: 国"
+    },
+    "check_kind": {
+      "blocklist": "🛡️ ブロックリスト: {id}",
+      "data": "📄 データ: {id}"
     }
   },
   "status_values": {
@@ -408,6 +422,7 @@
     "preference_cookies": "設定クッキー",
     "analytics_cookies": "解析クッキー",
     "analytics_provider": "分析には",
+    "analytics_sharing": "分析のためブラウザーが {provider} に直接接続するため、{provider} は訪問者の IP アドレスを受け取ります。",
     "no_analytics": "当サイトでは解析による追跡は行っていません。",
     "manage_cookies": "クッキーの設定を管理",
     "data_we_collect": "収集するデータ",
@@ -436,6 +451,11 @@
     "purpose": "利用目的",
     "data_sent": "送信されるデータ",
     "no_third_party": "現在、お客様のデータを受け取る第三者サービスは利用していません。",
+    "third_party": {
+      "browser_ip": "ブラウザーはこのプロバイダーに直接接続するため、訪問者の IP アドレスが共有されます。目的: {purpose}。",
+      "analytics_purpose": "サイトの利用状況を測定し、サービスを改善します。",
+      "captcha_purpose": "フォームを自動化された不正利用から保護します。"
+    },
     "view_policy": "ポリシーを表示",
     "contact_us": "お問い合わせ",
     "privacy_inquiries": "プライバシーに関するお問い合わせは、当方までご連絡ください。",
@@ -641,6 +661,8 @@
     "copy_onion_address": "onion アドレスをコピー",
     "i2p_support": "I2P 対応",
     "copy_i2p_address": "I2P アドレスをコピー",
+    "terms": "利用規約",
+    "api": "API",
     "cookie_preferences": "クッキーの設定",
     "copyright": "© {year} {org}"
   },
@@ -1385,6 +1407,7 @@
   "mcp": {
     "title": "MCP サーバー",
     "subtitle": "AI アシスタントをこのアプリケーションに接続します。",
+    "no_project_guidance": "このプロジェクトには、まだ MCP ガイダンスがありません。",
     "overview": "概要",
     "overview_text": "Streamable HTTP の Model Context Protocol エンドポイントを使用して、このアプリケーションの API 操作をツールとして呼び出します。",
     "endpoint": "エンドポイント",
@@ -1400,6 +1423,7 @@
     "client_config": "クライアント設定",
     "verify": "接続を確認",
     "tools": "ツール",
+    "available_tools": "利用可能なツール",
     "tools_info": "標準トークンで利用できるツールは {count} 件です。オペレータートークンでは追加のツールが表示される場合があります。",
     "no_tools": "標準トークンで利用できるツールはありません。",
     "limits": "動作と制限",
@@ -1604,6 +1628,14 @@
     "disk_low": {
       "subject": "{fqdn} のディスク空き容量が不足",
       "body": "{fqdn} のディスク空き容量が不足しています。\n\nパス: {path}\n使用率: {used_percent}%\n空きバイト数: {free_bytes}\n時刻: {timestamp}"
+    },
+    "maintenance_entered": {
+      "subject": "メンテナンス開始 - {app_name}",
+      "body": "{app_name} はメンテナンスモードに入りました。\n\n理由: {reason}\n開始時刻: {since}\n\nヘルスエンドポイント {app_url}/server/healthz に現在の状態と復旧手順が表示されます。"
+    },
+    "self_healing_exhausted": {
+      "subject": "オペレーターの対応が必要です - {app_name}",
+      "body": "{app_name} は自動復旧の試行回数に達しました。オペレーターの対応が必要です。\n\n理由: {reason}\n試行回数: {attempts}\nメンテナンス開始時刻: {since}\n\n原因を解消してサービスを再起動し、メンテナンスモードを終了してください。状態と手順: {app_url}/server/healthz。"
     },
     "maintenance_recovered": {
       "subject": "メンテナンス状態から復旧 - {app_name}",

@@ -42,8 +42,9 @@ type Security struct {
 // Blocklists configures remote IP and domain threat feeds, per AI.md PART 7
 // "Update Contract and Sources".
 type Blocklists struct {
-	Enabled      bool              `yaml:"enabled"`
-	ExtraSources []BlocklistSource `yaml:"extra_sources"`
+	Enabled       bool              `yaml:"enabled"`
+	ExtraSources  []BlocklistSource `yaml:"extra_sources"`
+	RejectMessage string            `yaml:"reject_message"`
 }
 
 // BlocklistSource is one operator-configured HTTPS feed.

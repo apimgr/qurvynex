@@ -190,6 +190,7 @@
     "component_status": "حالة المكوّنات",
     "server_statistics": "إحصائيات الخادم",
     "last_checked": "آخر فحص:",
+    "auto_refreshing": "التحديث التلقائي خلال",
     "healthy": "سليم",
     "degraded": "متدهور",
     "unhealthy": "غير سليم",
@@ -242,7 +243,20 @@
       "stats": "إحصائيات الخادم"
     },
     "check": {
-      "unknown": "فحص: {key}"
+      "unknown": "فحص: {key}",
+      "geoip_asn": "🌍 قاعدة بيانات GeoIP لـ ASN",
+      "geoip_country": "🌍 قاعدة بيانات GeoIP للدول",
+      "geoip_city_ipv4": "🌍 مدن GeoIP لـ IPv4",
+      "geoip_city_ipv6": "🌍 مدن GeoIP لـ IPv6",
+      "blocklist_firehol_level1": "🛡️ قائمة الحظر: FireHOL المستوى 1",
+      "blocklist_ads": "🛡️ قائمة الحظر: الإعلانات",
+      "cve_nvd": "🛡️ قاعدة بيانات CVE",
+      "trivy_db": "🛡️ قاعدة بيانات ثغرات Trivy",
+      "data_countries": "📄 البيانات: الدول"
+    },
+    "check_kind": {
+      "blocklist": "🛡️ قائمة الحظر: {id}",
+      "data": "📄 البيانات: {id}"
     }
   },
   "status_values": {
@@ -408,6 +422,7 @@
     "preference_cookies": "ملفات تعريف الارتباط الخاصة بالتفضيلات",
     "analytics_cookies": "ملفات تعريف الارتباط الخاصة بالتحليلات",
     "analytics_provider": "نستخدم",
+    "analytics_sharing": "يتصل المتصفح مباشرةً بـ {provider} لأغراض التحليلات، ولذلك يتلقى {provider} عنوان IP الخاص بالزائر.",
     "no_analytics": "نحن لا نستخدم تتبّع التحليلات على هذا الموقع.",
     "manage_cookies": "إدارة تفضيلات ملفات تعريف الارتباط",
     "data_we_collect": "البيانات التي نجمعها",
@@ -436,6 +451,11 @@
     "purpose": "الغرض",
     "data_sent": "البيانات المُرسَلة",
     "no_third_party": "نحن لا نستخدم حاليًا أي خدمات تابعة لأطراف ثالثة تتلقى بياناتك.",
+    "third_party": {
+      "browser_ip": "يتصل المتصفح مباشرةً بهذا المزوّد، ولذلك يتلقى عنوان IP الخاص بالزائر. الغرض: {purpose}.",
+      "analytics_purpose": "قياس استخدام الموقع وتحسين الخدمة.",
+      "captcha_purpose": "حماية النماذج من إساءة الاستخدام الآلية."
+    },
     "view_policy": "عرض السياسة",
     "contact_us": "اتصل بنا",
     "privacy_inquiries": "للاستفسارات المتعلقة بالخصوصية، يُرجى الاتصال بنا.",
@@ -641,6 +661,8 @@
     "copy_onion_address": "نسخ عنوان onion",
     "i2p_support": "دعم I2P",
     "copy_i2p_address": "نسخ عنوان I2P",
+    "terms": "الشروط",
+    "api": "API",
     "cookie_preferences": "تفضيلات ملفات تعريف الارتباط",
     "copyright": "© {year} {org}"
   },
@@ -1408,6 +1430,7 @@
   },
   "mcp": {
     "title": "خادم MCP",
+    "no_project_guidance": "لم يكتب هذا المشروع إرشادات MCP بعد.",
     "subtitle": "اربط مساعد ذكاء اصطناعي بهذا التطبيق.",
     "overview": "نظرة عامة",
     "overview_text": "استخدم نقطة Model Context Protocol عبر Streamable HTTP لاستدعاء عمليات واجهة API كأدوات.",
@@ -1424,6 +1447,7 @@
     "client_config": "إعداد العميل",
     "verify": "التحقق من الاتصال",
     "tools": "الأدوات",
+    "available_tools": "الأدوات المتاحة",
     "tools_info": "أدوات الحساب القياسي ({count})؛ قد يرى رمز المشغل أدوات إضافية.",
     "no_tools": "لا تتوفر أدوات لرمز قياسي.",
     "limits": "السلوك والحدود",
@@ -1628,6 +1652,14 @@
     "disk_low": {
       "subject": "مساحة القرص منخفضة على {fqdn}",
       "body": "مساحة القرص منخفضة على {fqdn}.\n\nالمسار: {path}\nالمستخدم: {used_percent}%\nالبايتات الحرة: {free_bytes}\nالوقت: {timestamp}"
+    },
+    "maintenance_entered": {
+      "subject": "بدء الصيانة - {app_name}",
+      "body": "دخل {app_name} وضع الصيانة.\n\nالسبب: {reason}\nمنذ: {since}\n\nتعرض نقطة فحص الصحة {app_url}/server/healthz الحالة الحالية وإرشادات الاستعادة."
+    },
+    "self_healing_exhausted": {
+      "subject": "يلزم تدخل المشغّل - {app_name}",
+      "body": "استنفد {app_name} محاولات الاستعادة الذاتية ويلزم تدخل المشغّل.\n\nالسبب: {reason}\nالمحاولات: {attempts}\nالصيانة منذ: {since}\n\nعالج السبب وأعد تشغيل الخدمة للخروج من وضع الصيانة. راجع الحالة والإرشادات على {app_url}/server/healthz."
     },
     "maintenance_recovered": {
       "subject": "التعافي من وضع الصيانة - {app_name}",

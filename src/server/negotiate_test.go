@@ -65,7 +65,7 @@ func TestBinaryTextSuffixReturnsNotFound(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := urlNormalizeMiddleware(apiResponseFormatMiddlewareWithRegistry(http.NotFoundHandler(), registry))
-	request := httptest.NewRequest(http.MethodGet, "/cli/binaries/shortner-cli-linux-amd64.txt", nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/cli/binaries/shortner-cli-linux-amd64.txt", nil)
 	request.Header.Set("User-Agent", "curl/8.0")
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)

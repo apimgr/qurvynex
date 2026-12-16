@@ -190,6 +190,7 @@
     "component_status": "组件状态",
     "server_statistics": "服务器统计",
     "last_checked": "最后检查：",
+    "auto_refreshing": "自动刷新倒计时",
     "healthy": "健康",
     "degraded": "降级",
     "unhealthy": "异常",
@@ -242,7 +243,20 @@
       "stats": "服务器统计"
     },
     "check": {
-      "unknown": "检查：{key}"
+      "unknown": "检查：{key}",
+      "geoip_asn": "🌍 GeoIP ASN 数据库",
+      "geoip_country": "🌍 GeoIP 国家数据库",
+      "geoip_city_ipv4": "🌍 GeoIP 城市 IPv4",
+      "geoip_city_ipv6": "🌍 GeoIP 城市 IPv6",
+      "blocklist_firehol_level1": "🛡️ 封锁列表：FireHOL 一级",
+      "blocklist_ads": "🛡️ 封锁列表：广告",
+      "cve_nvd": "🛡️ CVE 数据库",
+      "trivy_db": "🛡️ Trivy 漏洞数据库",
+      "data_countries": "📄 数据：国家"
+    },
+    "check_kind": {
+      "blocklist": "🛡️ 封锁列表：{id}",
+      "data": "📄 数据：{id}"
     }
   },
   "status_values": {
@@ -408,6 +422,7 @@
     "preference_cookies": "偏好 Cookie",
     "analytics_cookies": "分析 Cookie",
     "analytics_provider": "我们使用",
+    "analytics_sharing": "浏览器会为分析直接连接 {provider}，因此 {provider} 会收到访客的 IP 地址。",
     "no_analytics": "本站不使用分析追踪。",
     "manage_cookies": "管理 Cookie 偏好设置",
     "data_we_collect": "我们收集的数据",
@@ -436,6 +451,11 @@
     "purpose": "用途",
     "data_sent": "发送的数据",
     "no_third_party": "我们目前不使用任何会接收您数据的第三方服务。",
+    "third_party": {
+      "browser_ip": "浏览器会直接联系此提供商，因此其会收到访客的 IP 地址。用途：{purpose}。",
+      "analytics_purpose": "衡量网站使用情况并改进服务。",
+      "captcha_purpose": "保护表单免受自动化滥用。"
+    },
     "view_policy": "查看政策",
     "contact_us": "联系我们",
     "privacy_inquiries": "如有隐私相关问题，请联系我们。",
@@ -641,6 +661,8 @@
     "copy_onion_address": "复制 onion 地址",
     "i2p_support": "I2P 支持",
     "copy_i2p_address": "复制 I2P 地址",
+    "terms": "条款",
+    "api": "API",
     "cookie_preferences": "Cookie 偏好设置",
     "copyright": "© {year} {org}"
   },
@@ -1385,6 +1407,7 @@
   "mcp": {
     "title": "MCP 服务器",
     "subtitle": "将 AI 助手连接到此应用。",
+    "no_project_guidance": "此项目尚未编写 MCP 使用指南。",
     "overview": "概览",
     "overview_text": "使用 Streamable HTTP 的 Model Context Protocol 端点，将此应用的 API 操作作为工具调用。",
     "endpoint": "端点",
@@ -1400,6 +1423,7 @@
     "client_config": "客户端配置",
     "verify": "验证连接",
     "tools": "工具",
+    "available_tools": "可用工具",
     "tools_info": "标准令牌可用工具（{count} 个）；操作员令牌可能会看到其他工具。",
     "no_tools": "标准令牌没有可用工具。",
     "limits": "行为和限制",
@@ -1604,6 +1628,14 @@
     "disk_low": {
       "subject": "{fqdn} 的磁盘空间不足",
       "body": "{fqdn} 的磁盘空间不足。\n\n路径：{path}\n已使用：{used_percent}%\n可用字节：{free_bytes}\n时间：{timestamp}"
+    },
+    "maintenance_entered": {
+      "subject": "维护模式已启动 - {app_name}",
+      "body": "{app_name} 已进入维护模式。\n\n原因：{reason}\n开始时间：{since}\n\n健康检查端点 {app_url}/server/healthz 提供当前状态和恢复指引。"
+    },
+    "self_healing_exhausted": {
+      "subject": "需要操作员处理 - {app_name}",
+      "body": "{app_name} 已用尽自动恢复尝试次数，需要操作员处理。\n\n原因：{reason}\n尝试次数：{attempts}\n维护开始时间：{since}\n\n请修复原因并重启服务以退出维护模式。状态和指引请见 {app_url}/server/healthz。"
     },
     "maintenance_recovered": {
       "subject": "已从维护模式恢复 - {app_name}",

@@ -17,6 +17,7 @@ import (
 	"github.com/apimgr/shortner/src/applog"
 	"github.com/apimgr/shortner/src/common/i18n"
 	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/shortner/src/metrics"
 )
 
 func TestCLIAutodiscoverListsAvailableBinariesAndMinimum(t *testing.T) {
@@ -120,10 +121,10 @@ func TestCLIBinaryHandlerServesOnlyAvailablePlatformAssets(t *testing.T) {
 		t.Fatal(err)
 	}
 	router := chi.NewRouter()
-	router.Handle("/cli/binaries/{name}", http.HandlerFunc((&cliUpdateDeps{binaryDir: dir}).binaryHandler))
+	router.Handle("/api/{api_version}/cli/binaries/{filename}", http.HandlerFunc((&cliUpdateDeps{binaryDir: dir}).binaryHandler))
 
 	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/cli/binaries/shortner-cli-windows-amd64", nil))
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/cli/binaries/shortner-cli-windows-amd64", nil))
 	if rec.Code != http.StatusOK || rec.Body.String() != string(windowsBinary) {
 		t.Fatalf("status/body = %d/%q", rec.Code, rec.Body.String())
 	}
@@ -135,9 +136,9 @@ func TestCLIBinaryHandlerServesOnlyAvailablePlatformAssets(t *testing.T) {
 	}
 
 	for _, target := range []string{
-		"/cli/binaries/shortner-cli-linux-amd64",
-		"/cli/binaries/shortner-cli-linux-amd64.exe",
-		"/cli/binaries/../../server.yml",
+		"/api/v1/cli/binaries/shortner-cli-linux-amd64",
+		"/api/v1/cli/binaries/shortner-cli-linux-amd64.exe",
+		"/api/v1/cli/binaries/../../server.yml",
 	} {
 		missing := httptest.NewRecorder()
 		router.ServeHTTP(missing, httptest.NewRequest(http.MethodGet, target, nil))
@@ -147,22 +148,46 @@ func TestCLIBinaryHandlerServesOnlyAvailablePlatformAssets(t *testing.T) {
 	}
 }
 
+func TestCLIBinaryDownloadUsesVersionedRouteWithoutRootAlias(t *testing.T) {
+	dir := t.TempDir()
+	want := []byte("linux cli")
+	if err := os.WriteFile(filepath.Join(dir, "shortner-cli-linux-amd64"), want, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Default("unused")
+	cfg.CLI.BinaryDownload.Dir = dir
+	server := New(Options{Config: cfg, Metrics: metrics.New(cfg.Server.Metrics), DataDir: dir})
+	request := func(path string) *httptest.ResponseRecorder {
+		recorder := httptest.NewRecorder()
+		server.httpServer.Handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
+		return recorder
+	}
+	versioned := request("/api/v1/cli/binaries/shortner-cli-linux-amd64")
+	if versioned.Code != http.StatusOK || versioned.Body.String() != string(want) {
+		t.Fatalf("versioned route response = %d %q", versioned.Code, versioned.Body.String())
+	}
+	legacy := request("/cli/binaries/shortner-cli-linux-amd64")
+	if legacy.Code != http.StatusNotFound {
+		t.Fatalf("root alias status = %d, want 404", legacy.Code)
+	}
+}
+
 func TestCLIBinaryHandlerRejectsNonGetMethods(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "shortner-cli-linux-amd64"), []byte("binary"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	router := chi.NewRouter()
-	router.Handle("/cli/binaries/{name}", http.HandlerFunc((&cliUpdateDeps{binaryDir: dir}).binaryHandler))
+	router.Handle("/api/{api_version}/cli/binaries/{filename}", http.HandlerFunc((&cliUpdateDeps{binaryDir: dir}).binaryHandler))
 	handler := headMethodMiddleware(router)
 
 	head := httptest.NewRecorder()
-	handler.ServeHTTP(head, httptest.NewRequest(http.MethodHead, "/cli/binaries/shortner-cli-linux-amd64", nil))
+	handler.ServeHTTP(head, httptest.NewRequest(http.MethodHead, "/api/v1/cli/binaries/shortner-cli-linux-amd64", nil))
 	if head.Code != http.StatusOK || head.Body.Len() != 0 {
 		t.Fatalf("HEAD status/body = %d/%q, want 200 and empty", head.Code, head.Body.String())
 	}
 	post := httptest.NewRecorder()
-	handler.ServeHTTP(post, httptest.NewRequest(http.MethodPost, "/cli/binaries/shortner-cli-linux-amd64", nil))
+	handler.ServeHTTP(post, httptest.NewRequest(http.MethodPost, "/api/v1/cli/binaries/shortner-cli-linux-amd64", nil))
 	if post.Code != http.StatusMethodNotAllowed || post.Header().Get("Allow") != "GET, HEAD" {
 		t.Fatalf("POST status/Allow = %d/%q", post.Code, post.Header().Get("Allow"))
 	}
@@ -183,8 +208,8 @@ func TestCLIBinaryHandlerAuditsRejectedCLIAuthWithoutLoggingToken(t *testing.T) 
 	cfg.CLI.BinaryDownload.RequireAuth = true
 	cfg.Server.Token = "adm_DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
 	router := chi.NewRouter()
-	router.Handle("/cli/binaries/{name}", http.HandlerFunc((&cliUpdateDeps{cfg: cfg, audit: audit}).binaryHandler))
-	request := httptest.NewRequest(http.MethodGet, "/cli/binaries/shortner-cli-linux-amd64", nil)
+	router.Handle("/api/{api_version}/cli/binaries/{filename}", http.HandlerFunc((&cliUpdateDeps{cfg: cfg, audit: audit}).binaryHandler))
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/cli/binaries/shortner-cli-linux-amd64", nil)
 	request.Header.Set("Authorization", "Bearer adm_EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE")
 	request.Header.Set("User-Agent", "shortner-cli/1.2.3")
 	rec := httptest.NewRecorder()

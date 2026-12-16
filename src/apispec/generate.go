@@ -133,6 +133,9 @@ func Verify() (err error) {
 	if err != nil {
 		return err
 	}
+	if err := validateRouteInventories(projectRoot); err != nil {
+		return err
+	}
 	runsDir := filepath.Join(projectTmpDir, "runs")
 	if err := os.MkdirAll(runsDir, 0o755); err != nil {
 		return fmt.Errorf("create API verification run directory: %w", err)

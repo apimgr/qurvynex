@@ -571,11 +571,83 @@ func (fd *frontendDeps) privacyHandler(w http.ResponseWriter, r *http.Request) {
 		Sharing:            priv.Data.Sharing,
 		ExportAvailable:    priv.Retention.ExportAvailable,
 		DeletionAvailable:  priv.Retention.DeletionAvailable,
-		ThirdPartyServices: priv.ThirdParty.Services,
+		ThirdPartyServices: privacyThirdPartyServices(fd.cfg, lang),
 		RetentionPeriod:    retentionPeriod,
 		OverlayRequest:     fd.resolver.IsOverlay(r),
 	}
 	_ = renderPage(w, http.StatusOK, "privacy", data)
+}
+
+func privacyThirdPartyServices(cfg *config.Config, language string) []config.PrivacyThirdPartyService {
+	if cfg == nil {
+		return nil
+	}
+	services := append([]config.PrivacyThirdPartyService(nil), cfg.Server.Privacy.ThirdParty.Services...)
+	add := func(service config.PrivacyThirdPartyService) {
+		for index, existing := range services {
+			if strings.EqualFold(strings.TrimSpace(existing.Name), service.Name) {
+				services[index] = service
+				return
+			}
+		}
+		services = append(services, service)
+	}
+	if _, enabled := trackerFor(cfg.Server.Tracking); enabled {
+		name := trackingTypeName(cfg.Server.Tracking.Type)
+		add(config.PrivacyThirdPartyService{
+			Name: name, Purpose: privacyDisclosureTranslation(language, "privacy.third_party.analytics_purpose", "Consent-based visitor analytics"),
+			DataSent:  privacyBrowserIPDisclosure(language, privacyDisclosureTranslation(language, "privacy.third_party.analytics_purpose", "Consent-based visitor analytics")),
+			PolicyURL: trackingPolicyURL(cfg.Server.Tracking.Type),
+		})
+	}
+	if provider := strings.ToLower(strings.TrimSpace(cfg.Server.Pages.Contact.Captcha)); provider == "recaptcha" || provider == "hcaptcha" {
+		if strings.TrimSpace(cfg.Server.Pages.Contact.CaptchaSiteKey) != "" && strings.TrimSpace(cfg.Server.Pages.Contact.CaptchaSecretKey) != "" {
+			name, policy := "Google reCAPTCHA", "https://policies.google.com/privacy"
+			if provider == "hcaptcha" {
+				name, policy = "hCaptcha", "https://www.hcaptcha.com/privacy"
+			}
+			add(config.PrivacyThirdPartyService{
+				Name: name, Purpose: privacyDisclosureTranslation(language, "privacy.third_party.captcha_purpose", "Spam prevention on the contact form"),
+				DataSent: privacyBrowserIPDisclosure(language, privacyDisclosureTranslation(language, "privacy.third_party.captcha_purpose", "Spam prevention on the contact form")), PolicyURL: policy,
+			})
+		}
+	}
+	return services
+}
+
+func privacyDisclosureTranslation(language, key, fallback string) string {
+	translated := i18n.Translate(language, key)
+	if translated == key || strings.TrimSpace(translated) == "" {
+		return fallback
+	}
+	return translated
+}
+
+func privacyBrowserIPDisclosure(language, purpose string) string {
+	return i18n.TranslateFormat(language, "privacy.third_party.browser_ip", map[string]string{"purpose": purpose})
+}
+
+func trackingPolicyURL(provider string) string {
+	switch provider {
+	case "google":
+		return "https://policies.google.com/privacy"
+	case "matomo", "piwik":
+		return "https://matomo.org/privacy-policy/"
+	case "owa":
+		return "https://www.openwebanalytics.com/privacy/"
+	case "fathom":
+		return "https://usefathom.com/privacy"
+	case "plausible":
+		return "https://plausible.io/data-policy"
+	case "umami":
+		return "https://umami.is/privacy"
+	case "simple":
+		return "https://simpleanalytics.com/privacy"
+	case "cloudflare":
+		return "https://www.cloudflare.com/privacypolicy/"
+	default:
+		return ""
+	}
 }
 
 func trackingTypeName(trackingType string) string {

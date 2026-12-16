@@ -483,7 +483,7 @@ func (c *Client) CheckAuthStatus(ctx context.Context) (int, error) {
 // os-arch pair into w and reports how many bytes were written.
 func (c *Client) DownloadCLIBinary(ctx context.Context, projectName, osArch string, w io.Writer) (int64, error) {
 	name := projectName + "-cli-" + osArch
-	url := urlutil.BuildAPIURL(c.baseURL, "/cli/binaries/{name}", map[string]string{"name": name}, nil)
+	url := urlutil.BuildAPIURL(c.baseURL, c.apiPath("/cli/binaries/{filename}"), map[string]string{"filename": name}, nil)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {

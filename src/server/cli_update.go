@@ -247,20 +247,20 @@ func (d *cliUpdateDeps) binaryHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	name := chi.URLParam(r, "name")
-	if !cliBinaryName.MatchString(name) || strings.ContainsAny(name, `/\\`) {
+	filename := chi.URLParam(r, "filename")
+	if !cliBinaryName.MatchString(filename) || strings.ContainsAny(filename, `/\\`) {
 		http.NotFound(w, r)
 		return
 	}
-	match := cliBinaryName.FindStringSubmatch(name)
+	match := cliBinaryName.FindStringSubmatch(filename)
 	if match[1] != "windows" && match[3] != "" {
 		http.NotFound(w, r)
 		return
 	}
 	if match[1] == "windows" && match[3] == "" {
-		name += ".exe"
+		filename += ".exe"
 	}
-	path := filepath.Join(d.binaryDir, name)
+	path := filepath.Join(d.binaryDir, filename)
 	file, err := os.Open(path)
 	if err != nil {
 		http.NotFound(w, r)

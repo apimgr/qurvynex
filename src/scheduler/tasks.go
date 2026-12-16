@@ -71,6 +71,7 @@ type Deps struct {
 	// method is inert on a nil receiver, which is exactly PART 17's
 	// "no SMTP = no email, ever" behaviour.
 	Notifier             *notify.Notifier
+	CookieKeyRotation    func(context.Context) error
 	Logger               *applog.Logger
 	MaintainSecrets      func(context.Context) error
 	HealthRefresh        func(context.Context) error
@@ -93,7 +94,13 @@ func BuiltinTasks(cfg config.Scheduler, deps Deps) []TaskDef {
 		if t, ok := cfg.Tasks[id]; ok {
 			return t
 		}
-		return defaults[id]
+		if t, ok := defaults[id]; ok {
+			return t
+		}
+		if id == "cookie_key_rotation" {
+			return config.SchedulerTaskYAML{Schedule: "20 3 * * *", Enabled: true}
+		}
+		return config.SchedulerTaskYAML{}
 	}
 
 	tasks := []TaskDef{
@@ -112,6 +119,7 @@ func BuiltinTasks(cfg config.Scheduler, deps Deps) []TaskDef {
 		{ID: "database_check", Name: "Database Connection Check", Run: databaseCheckTask(deps)},
 		{ID: "token_cleanup", Name: "Token Cleanup", Run: tokenCleanupTask(deps.DB, deps.Tokens)},
 		{ID: "security_cleanup", Name: "Security Report Cleanup", Run: securityCleanupTask(deps)},
+		{ID: "cookie_key_rotation", Name: "Cookie Signing Key Rotation", Run: cookieKeyRotationTask(deps)},
 		{ID: "log_rotation", Name: "Log Rotation", Run: logRotationTask(deps.Logs, deps.AuditLog)},
 		{ID: "disk_check", Name: "Disk Space Check", Run: diskCheckTask(deps)},
 		{ID: "healthcheck_self", Name: "Self Health Check", Run: healthcheckSelfTask(deps.DB)},
@@ -172,6 +180,22 @@ func BuiltinTasks(cfg config.Scheduler, deps Deps) []TaskDef {
 		}
 	}
 	return tasks
+}
+
+func cookieKeyRotationTask(deps Deps) TaskFunc {
+	return func(ctx context.Context) error {
+		if deps.CookieKeyRotation == nil {
+			return nil
+		}
+		if err := deps.CookieKeyRotation(ctx); err != nil && deps.Logger != nil {
+			message := redactDatabaseProbeError(err)
+			if message == "" {
+				message = "rotation failed"
+			}
+			_ = deps.Logger.WriteLine(applog.LevelWarn, "security: cookie signing key rotation failed: "+message+"\n")
+		}
+		return nil
+	}
 }
 
 func taskCanDisable(id string) bool {

@@ -68,16 +68,17 @@ func TestDatabaseProbeErrorRedactsCredentials(t *testing.T) {
 func TestBuiltinTasksOmitsModeBoundTasksWhenDisabled(t *testing.T) {
 	cfg := config.Default("").Server.Scheduler
 	tasks := BuiltinTasks(cfg, Deps{})
-	if len(tasks) != 17 {
-		t.Fatalf("len(BuiltinTasks()) = %d, want 17 with overlay features disabled", len(tasks))
+	if len(tasks) != 18 {
+		t.Fatalf("len(BuiltinTasks()) = %d, want 18 with overlay features disabled", len(tasks))
 	}
 	want := map[string]bool{
 		"ssl_renewal": true, "geoip_update": true, "blocklist_update": true, "keyserver_retry": true,
 		"cve_update": true, "update_check": true, "token_cleanup": true,
 		"log_rotation": true, "disk_check": true, "backup_daily": true, "backup_hourly": true,
 		"healthcheck_self": true, "health_probe": true, "security_cleanup": true, "public_ip_refresh": true,
-		"ip_block_cleanup": true,
-		"database_check":   true,
+		"ip_block_cleanup":    true,
+		"cookie_key_rotation": true,
+		"database_check":      true,
 	}
 	for _, task := range tasks {
 		if !want[task.ID] {
@@ -93,6 +94,20 @@ func TestBuiltinTasksOmitsModeBoundTasksWhenDisabled(t *testing.T) {
 	}
 	if len(want) != 0 {
 		t.Errorf("missing task ids: %v", want)
+	}
+}
+
+func TestCookieKeyRotationTaskRetriesFailuresWithoutFailingScheduler(t *testing.T) {
+	calls := 0
+	task := cookieKeyRotationTask(Deps{CookieKeyRotation: func(context.Context) error {
+		calls++
+		return errors.New("temporary database failure")
+	}})
+	if err := task(context.Background()); err != nil {
+		t.Fatalf("cookieKeyRotationTask() error = %v, want retryable warning only", err)
+	}
+	if calls != 1 {
+		t.Fatalf("cookie rotation calls = %d, want 1", calls)
 	}
 }
 

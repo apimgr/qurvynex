@@ -107,6 +107,68 @@ func TestInitializeRemoteDatabaseResumesEncryptionRotationStages(t *testing.T) {
 	}
 }
 
+func TestRotateCookieSigningKeyUsesGracePeriodAndRefreshesKeyring(t *testing.T) {
+	ctx := context.Background()
+	store, err := db.Open(filepath.Join(t.TempDir(), "server.db"), db.DefaultPool(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	_, cookieEncoded, _, err := db.EnsureCoreSecrets(ctx, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldCookie, err := base64.RawStdEncoding.DecodeString(cookieEncoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyring, err := loadProjectSecretKeys(ctx, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	oldUpdated := now.Add(-100 * 24 * time.Hour).Format(time.RFC3339Nano)
+	if _, err := store.ExecContext(ctx, `UPDATE app_secrets SET updated_at=? WHERE name=?`, oldUpdated, db.SecretCookieSigning); err != nil {
+		t.Fatal(err)
+	}
+	if err := rotateCookieSigningKey(ctx, store, nil, keyring, now); err != nil {
+		t.Fatalf("rotateCookieSigningKey() error = %v", err)
+	}
+	current, previous := keyring.CookieKeys()
+	if len(current) != 32 || string(current) == string(oldCookie) {
+		t.Fatal("keyring current cookie key was not rotated")
+	}
+	if string(previous) != string(oldCookie) {
+		t.Fatal("keyring previous cookie key does not match the old key")
+	}
+	storedPrevious, err := db.GetPreviousSecret(ctx, store, db.SecretCookieSigning, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decodedPrevious, err := base64.RawStdEncoding.DecodeString(storedPrevious)
+	if err != nil || string(decodedPrevious) != string(oldCookie) {
+		t.Fatalf("stored previous cookie key = valid:%t, matches old:%t", err == nil, string(decodedPrevious) == string(oldCookie))
+	}
+	currentEncoded, err := db.GetSecret(ctx, store, db.SecretCookieSigning)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ExecContext(ctx, `UPDATE app_secrets SET updated_at=? WHERE name=?`, oldUpdated, db.SecretCookieSigning); err != nil {
+		t.Fatal(err)
+	}
+	rotated, err := db.RotateSecretDue(ctx, store, db.SecretCookieSigning, 90*24*time.Hour, 7*24*time.Hour, now.Add(24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rotated {
+		t.Fatal("cookie key rotated again while the previous key grace period was active")
+	}
+	currentAfterGraceCheck, err := db.GetSecret(ctx, store, db.SecretCookieSigning)
+	if err != nil || currentAfterGraceCheck != currentEncoded {
+		t.Fatal("cookie key changed while its previous value was still in grace")
+	}
+}
+
 func TestRotateEncryptionKeyRecoversEveryFileAndDatabaseBoundary(t *testing.T) {
 	for _, failure := range []string{"stage", "previous", "activate", "reencrypt"} {
 		t.Run(failure, func(t *testing.T) {

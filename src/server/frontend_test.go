@@ -509,6 +509,37 @@ func TestPrivacyHandlerUsesLocalizedAnalyticsDescription(t *testing.T) {
 	}
 }
 
+func TestPrivacyThirdPartyServicesAlwaysDiscloseEnabledProviders(t *testing.T) {
+	fd, _ := testFrontendDeps(t)
+	fd.cfg.Server.Tracking = config.Tracking{Type: "plausible", ID: "example.com"}
+	fd.cfg.Server.Pages.Contact.Captcha = "hcaptcha"
+	fd.cfg.Server.Pages.Contact.CaptchaSiteKey = "site-key"
+	fd.cfg.Server.Pages.Contact.CaptchaSecretKey = "secret-key"
+	fd.cfg.Server.Privacy.ThirdParty.Services = []config.PrivacyThirdPartyService{{
+		Name: "Custom service", Purpose: "Configured purpose", DataSent: "Configured data", PolicyURL: "https://custom.example/privacy",
+	}, {
+		Name: "Plausible", Purpose: "", DataSent: "", PolicyURL: ""}, {
+		Name: "hCaptcha", Purpose: "", DataSent: "", PolicyURL: "",
+	}}
+
+	services := privacyThirdPartyServices(fd.cfg, "en")
+	got := make(map[string]config.PrivacyThirdPartyService, len(services))
+	for _, service := range services {
+		got[service.Name] = service
+	}
+	for _, name := range []string{"Custom service", "Plausible", "hCaptcha"} {
+		if _, ok := got[name]; !ok {
+			t.Errorf("privacy disclosures missing %q: %#v", name, services)
+		}
+	}
+	if got["Plausible"].PolicyURL != "https://plausible.io/data-policy" || !strings.Contains(strings.ToLower(got["Plausible"].DataSent), "ip") || strings.Contains(got["Plausible"].DataSent, "{purpose}") {
+		t.Errorf("analytics disclosure is incomplete: %#v", got["Plausible"])
+	}
+	if got["hCaptcha"].PolicyURL != "https://www.hcaptcha.com/privacy" || !strings.Contains(strings.ToLower(got["hCaptcha"].DataSent), "ip") || strings.Contains(got["hCaptcha"].DataSent, "{purpose}") {
+		t.Errorf("CAPTCHA disclosure is incomplete: %#v", got["hCaptcha"])
+	}
+}
+
 func TestContactHandler_GET(t *testing.T) {
 	fd, _ := testFrontendDeps(t)
 	rec := httptest.NewRecorder()
