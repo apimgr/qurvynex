@@ -18,6 +18,7 @@ WORKDIR /app
 
 # Copy go.mod first for layer caching
 COPY go.mod go.sum ./
+COPY third_party/libsql-client-go/go.mod third_party/libsql-client-go/go.sum ./third_party/libsql-client-go/
 RUN go mod download
 
 # Copy source and build
