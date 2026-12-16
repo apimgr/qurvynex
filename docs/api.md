@@ -697,7 +697,7 @@ Server-rendered HTML. Every one of these works with JavaScript disabled.
 | `GET /feed.xml` | Atom 1.0 feed of recent public links |
 | `GET /rss.xml` | RSS 2.0 feed of the same links |
 | `GET /api/autodiscover` | Server and available CLI update metadata |
-| `GET /cli/binaries/{project}-cli-{os}-{arch}` | Download a verified CLI build from `{data_dir}/cli/` (public unless `cli.binary_download.require_auth` is enabled) |
+| `GET /api/{api_version}/cli/binaries/{filename}` | Download a verified CLI build from `{data_dir}/cli/` (public unless `cli.binary_download.require_auth` is enabled) |
 
 The DPO JSON response always includes `privacy_url`. It is an absolute URL
 built from the request's resolved origin, including the configured FQDN
