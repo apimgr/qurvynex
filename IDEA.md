@@ -231,6 +231,14 @@ template pages. Page routes are separate from the API inventory above.
 |------|--------------------|----------|--------|
 | Short link creation | Shared `.form-group`, `.input`, `.btn`, and `.stack` components; the form and result render directly without a card. | Form and success result | Default, validation error, successful result, one-time token reveal |
 
+### JavaScript features
+
+| File | Page or component | User action | Why HTML and CSS cannot do it |
+|------|------------------|-------------|-------------------------------|
+| `src/server/static/js/app.js` | `/server/healthz` | Lets a visitor pause or resume the 30-second health-page refresh; reduced-motion visitors start paused. | HTML and CSS cannot reload the page on a timer or expose a visitor-controlled pause state. The server-rendered Refresh link is the no-JavaScript path. |
+| `src/server/static/js/pages/swagger.js` | `/server/swagger` | Loads the OpenAPI document and lets visitors try documented API operations. | HTML cannot fetch and render the live schema or submit arbitrary documented requests. |
+| `src/server/static/js/pages/graphql.js` | `/server/graphql` | Lets visitors submit GraphQL queries and variables and inspect the result. | HTML cannot submit a query and render its asynchronous response. |
+
 ### Frontend design reference
 
 The prior implementation of this project was a Node.js app

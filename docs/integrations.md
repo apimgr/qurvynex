@@ -368,7 +368,7 @@ sampling; both are tunable under `web.headers.nel`.
 | `/.well-known/pgp-key.asc` | routed | The PGP public key, or `404` when none exists |
 | `/llms.txt`, `/.well-known/llms.txt` | on | AI-agent-oriented description of the service |
 
-`llms.txt` content is controlled by `web.llms.include_endpoints` and
+`llms.txt` is always served. Its generated content is controlled by `web.llms.include_endpoints` and
 `web.llms.include_schemas`, plus up to ten `custom_sections` entries in
 `{title, content}` form. Titles are 1–80 characters and content is Markdown
 up to 4096 characters. HTML is escaped; links may target HTTPS or relative

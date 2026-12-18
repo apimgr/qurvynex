@@ -1384,7 +1384,6 @@ ID; changing an ID shows the notice again.
 ```yaml
 web:
   llms:
-    enabled: true
     include_endpoints: true
     include_schemas: false
     custom_sections: []
@@ -1520,7 +1519,7 @@ The server configuration model exposes the following static YAML leaf keys. Dyna
 | `branding.favicon` | string | embedded default | No | Favicon asset path or embedded default used by rendered pages. |
 | `branding.logo` | string | embedded default | No | Logo asset path or embedded default used by rendered pages. |
 | `branding.tagline` | string | empty | No | Short tagline displayed with the site title. |
-| `branding.title` | string | empty | No | Human-readable application title displayed in page chrome and metadata. |
+| `branding.title` | string | `Shortner` (`app_name`) | No | Application display name used in branding, page titles, About, and email; an explicit value overrides it. |
 
 #### Server Cache
 

@@ -483,6 +483,11 @@ prevent migration. The versioned
 `/api/{api_version}/server/healthz.txt` route returns the same health data as
 flat `key: value` lines regardless of `Accept`.
 
+The HTML page always includes a Refresh link beside its last-checked time.
+JavaScript adds a 30-second countdown and a Pause/Resume button; browsers that
+request reduced motion start with refresh paused. The countdown is not
+announced on every tick, and the page never uses a timed meta refresh.
+
 Every field is safe for anyone to see. Response:
 
 ```json
@@ -667,10 +672,10 @@ Server-rendered HTML. Every one of these works with JavaScript disabled.
 | `POST /api/{api_version}/server/preferences/tokens` | Create a linked token |
 | `POST /api/{api_version}/server/preferences/tokens/primary/reveal` | Reveal primary token |
 | `POST /api/{api_version}/server/preferences/tokens/primary/rotate` | Rotate primary token |
-| `POST /api/{api_version}/server/preferences/tokens/{id}/reveal` | Reveal linked token |
-| `POST /api/{api_version}/server/preferences/tokens/{id}/rotate` | Rotate linked token |
-| `PATCH /api/{api_version}/server/preferences/tokens/{id}` | Rename linked token or change expiry |
-| `DELETE /api/{api_version}/server/preferences/tokens/{id}` | Revoke linked token |
+| `POST /api/{api_version}/server/preferences/tokens/{token_id}/reveal` | Reveal linked token |
+| `POST /api/{api_version}/server/preferences/tokens/{token_id}/rotate` | Rotate linked token |
+| `PATCH /api/{api_version}/server/preferences/tokens/{token_id}` | Rename linked token or change expiry |
+| `DELETE /api/{api_version}/server/preferences/tokens/{token_id}` | Revoke linked token |
 | `GET /api/{api_version}/server/security/policy` | Coordinated disclosure policy data |
 | `GET /api/{api_version}/server/dpo` | Public DPO contact data |
 | `GET /api/{api_version}/server/contact` | Type-specific report field descriptors, offered types, CAPTCHA descriptor, form token, security URL, and abuse email |

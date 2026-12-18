@@ -13,6 +13,9 @@
 
 ## CRITICAL - ALWAYS DO
 - Render pages with Go templates and progressively enhance forms and interactions.
+- Keep the health page usable without JavaScript with a same-URL Refresh link. Its JavaScript-only countdown has Pause/Resume, starts paused for reduced-motion visitors, is not a live region, and never uses meta refresh.
+- Keep shared JavaScript to the closed app.js list. Declare project-specific behavior in IDEA.md `### JavaScript features` and place it in the appropriate scoped file unless it belongs on every page.
+- Page-only scripts live under `static/js/pages/{page}.js`; component-only scripts live under `static/js/components/{component}.js`; shared `app.js` is loaded on every page. Inventory every non-closed-list feature in IDEA.md with its file, scope, action, and reason.
 - Use mobile-first responsive CSS and WCAG 2.1 AA accessible markup.
 - Give the shared `<main id="main-content">` the `site-main` class and apply flex layout through `.site-main`, never through its ID.
 - Render translated update-banner labels on the banner dock; runtime-created update UI reads those server-rendered labels.

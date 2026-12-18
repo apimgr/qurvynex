@@ -324,7 +324,7 @@ a directory listing. Only `GET` and `HEAD` are accepted.
 | `/.well-known/security.txt` | Always served |
 | `/.well-known/pgp-key.asc` | Always routed; `404` when no key exists |
 | `/robots.txt` | Always served, generated from `web.robots` |
-| `/llms.txt` and `/.well-known/llms.txt` | Enabled |
+| `/llms.txt` and `/.well-known/llms.txt` | Always served; no enable/disable setting |
 | `/.well-known/webfinger` | Disabled |
 | `/.well-known/openid-configuration` | Disabled |
 | `/.well-known/assetlinks.json` | Disabled |

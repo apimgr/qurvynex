@@ -21,6 +21,8 @@
 - Keep shared Go caches in `$PROJECT_TMP_DIR/go/mod/` and `$PROJECT_TMP_DIR/go/build/`; keep test runtime data under `$PROJECT_TMP_DIR/runs/{run-id}/`, remove each run on exit, and check for active processes before pruning stale runs.
 - Keep the 24-hour soak and 500,000-connection capacity checks as separate, explicitly started performance runs; never include them in `make test` or routine CI gates.
 - Cover updated CSS ownership/selector rules, submit input/button state behavior, WebSocket `HEAD`, MCP notification errors, independent own-origin checks, no-origin absolute URL handling, and streamed archive-import limits in the relevant unit or browser suites.
+- Cover the health page's no-JavaScript Refresh link and JavaScript Pause/Resume behavior, required always-served discovery files, clearnet-only well-known overrides, and I2P contact-email suppression.
+- Keep `healthcheck_self` distinct from cached health probes: it performs one loopback request against the actually bound HTTP/HTTPS listener, accepts 200 and maintenance 503, disables proxies, and times out after 10 seconds.
 
 ## KEY DECISIONS (pre-answered)
 | Question | Answer | Spec Reference |

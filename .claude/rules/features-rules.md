@@ -17,6 +17,7 @@
 - Encrypt backups using the specified password-based protection and verify before restore.
 - Daily and hourly incrementals each occupy one rolling slot and may protect different base fulls; neither consumes a count-retention slot. Size pruning counts all files but preserves both incrementals and both named bases, logging the specified warning if the protected sets alone exceed the target.
 - Keep update downloads, checksums/signatures, and release metadata validated.
+- Order stable server updates by strict SemVer and beta updates by timestamp or SemVer-beta within format; compare unlike formats by exact release publication time. CLI timestamp-beta and SemVer-beta versions are separate incomparable formats.
 - `update.branch` controls the server's update channel and the CLI release channel advertised by autodiscover; the client itself follows its configured server.
 - Release checksum manifests cover every other staged asset, excluding both checksum manifests, and are generated from one captured asset list.
 - Keep feature settings, localized UI, docs, and tests synchronized.

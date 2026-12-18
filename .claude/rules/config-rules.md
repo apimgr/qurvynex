@@ -26,8 +26,10 @@
 - Keep the `update.branch` channel distinct from the client's server-following release behavior.
 - `metrics.allow_unauthenticated` is the only metrics-auth exception; it must be explicitly enabled on a firewalled internal network and defaults to false.
 - Keep Loki and syslog remote credentials in `secrets.yml`; never persist them in `server.yml` or a push URL.
+- Default `branding.title` to IDEA.md's `app_name` (`Shortner`); use it as the application display name unless an explicit config value overrides it.
 - Keep server config, area files, secret files, help, and documentation synchronized.
 - Respect mode-specific behavior and server/operator allowlists.
+- Treat `server.mode` as fixed at process start; config reload reports a restart-required warning and never changes live mode state.
 - Keep `AppMode` limited to `AppModeProduction`, `AppModeDevelopment`, and `AppModeDebug`; `MODE=debug` defaults the separate debug flag on, while an explicitly supplied `--debug` or non-empty `DEBUG` value (truthy or falsey) always wins. Report the configured mode as `production`, `development`, or `debug`, with ` [debugging]` only when the flag is enabled.
 
 ## KEY DECISIONS (pre-answered)

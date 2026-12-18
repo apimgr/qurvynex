@@ -98,8 +98,9 @@ Build metadata is embedded via `-ldflags` into
 `src/common/version`: local Makefile builds use `$VERSION`, then a non-empty
 `release.txt`, then the seven-character commit ID (or `devel` outside git).
 CI never reads `release.txt` or `$VERSION`: stable releases use SemVer from the
-pushed tag with its leading `v` removed, beta builds use
-`YYYYMMDDHHMMSS-beta`, and devel builds use the seven-character commit ID.
+pushed tag with an optional leading `v` or `V` removed, beta builds use either
+`YYYYMMDDHHMMSS-beta` or `MAJOR.MINOR.PATCH-beta` (also allowing an optional
+leading `v` or `V`), and devel builds use the seven-character commit ID.
 `--version` prints `{project_name} {project_version} ({short_commit})` on its
 first line, followed by the build date, Go version, and OS/architecture.
 `CommitID`, `BuildEpoch`, and `OfficialSite` (from `site.txt`) are also
@@ -282,8 +283,8 @@ Workflows live in `.github/workflows/`:
 | Workflow | Trigger | Jobs |
 |----------|---------|------|
 | `ci.yml` | code-changing push / PR, plus a weekly Monday cron | Markdown/docs/`.claude`-only branch changes are filtered; weekly full-history security scanning remains enabled. Jobs: `lint`, `secret-scan`, `workflow-policy`, `test` (60% gate), `build`, `vuln-scan`, `image-scan` |
-| `release.yml` | tag push (`v*`) | 8-platform build matrix, SBOM, sha256/sha512 checksums, build provenance attestation, GitHub Release |
-| `beta.yml` | timestamped `*-beta` tag push | Prerelease build |
+| `release.yml` | stable SemVer tag push (optional `v`/`V`) | 8-platform build matrix, SBOM, sha256/sha512 checksums, build provenance attestation, GitHub Release |
+| `beta.yml` | timestamp or SemVer `*-beta` tag push | Prerelease build |
 | `devel.yml` | 3am UTC cron and code-changing push to the default branch | Rolling platform-binary `devel` release artifacts; Markdown/docs/`.claude`-only pushes are filtered |
 | `docker.yml` | non-documentation main push / version or beta tag / 4am UTC schedule / dispatch | Multi-arch (`linux/amd64`, `linux/arm64`) standard and `:devel` images pushed to `ghcr.io` |
 
@@ -295,7 +296,7 @@ container image publishing. Third-party CI images and GitHub Actions are
 pinned to immutable digests or full commit SHAs; the maintained
 `casjaysdev/go:latest` toolchain image is the documented exception.
 
-The beta workflow starts when a timestamped `YYYYMMDDHHMMSS-beta` tag is pushed.
+The beta workflow starts when a timestamp or SemVer `*-beta` tag is pushed.
 There is no Makefile target that creates or publishes release tags.
 
 ## Code Style

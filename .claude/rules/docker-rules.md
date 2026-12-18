@@ -14,6 +14,7 @@
 - Use `docker/docker-compose.test.yml` only through the project test scripts and isolate runtime data in project-scoped temp directories.
 - Scan built images and verify published image metadata and behavior.
 - Branch-triggered image builds follow the documentation-only filter; version/beta tags and scheduled runs remain independent triggers.
+- Normalize optional `v` or `V` from stable and SemVer-beta image versions; preserve the beta suffix and keep timestamp beta tags unchanged.
 - `docker/Dockerfile.dev` and the `:devel` image are built/published only by the dedicated Docker workflow job (04:00 UTC schedule and eligible main push); `devel.yml` publishes platform binaries, never an image.
 - Remove an exact project container with `docker rm -v` so its anonymous volumes are removed too; never remove named or unrelated volumes.
 

@@ -24,10 +24,12 @@
 - Persist cookie-migration deadlines atomically in non-secret `server_state`; keep audit records in the prescribed append-only, verifiable format.
 - Keep `server.token` stable: generate it only when absent or blank; never silently replace or rotate a nonempty configured value. Primary owner tokens never expire; cookie expiry and refresh do not change the token, and restore changes no token records.
 - Keep remote log delivery asynchronous with bounded queues, secret redaction, bounded retries, and non-recursive local queue warnings; remote failures never affect requests.
+- Route security events through the configured `security.log` formatter and redact credentials before local or remote delivery. Fail2ban support writes logs and documents operator-owned rules; it never edits Fail2ban or firewall state.
 - Use Loki as an outbound log sink. `/server/metrics/loki` exposes only the authenticated local delivery-status JSON defined in AI.md PART 20; it never returns Loki streams or log content.
 - Keep token views masked on ordinary GETs. Token issue, reveal, rotation, and revocation require their explicit POST actions; browser credentials use HttpOnly cookies and never JavaScript-readable storage.
 - Keep metrics bearer authentication enabled by default; the sole exception requires the explicit unauthenticated setting on a firewalled internal network.
 - Select display timezone from request context: Tor uses UTC; other requests use configured `TZ` (default `America/New_York`); requestless formatting takes an explicit IANA zone.
+- Never expose project, operator, or profile contact email on I2P requests; security/contact/DPO pages and footers omit it, while contact-form review may display the visitor's own submitted address.
 - A local SQLite mirror of a remote database is one SQLite file with one shared namespace; server and users tables must have unique remote names, and colliding shared table names receive both schema prefixes. Scoped queries resolve through the same table-name function.
 - Include the active database driver as `source_driver` in full and incremental backup manifests; restore may use it only to decide whether to seed an empty remote database, never to skip validation.
 

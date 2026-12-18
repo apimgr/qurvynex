@@ -18,6 +18,8 @@
 - Explain the canonical server update branch setting accurately; it is server configuration and does not alter the client's server-following update channel.
 - Warn about server/CLI version incompatibility only when their major versions differ; minor and patch differences are compatible.
 - Keep the rolling devel platform-binary artifacts in the standalone `devel.yml` workflow; the `:devel` container image is built only by the Docker workflow.
+- Strip optional leading `v` or `V` from stable and SemVer-beta tag versions; timestamp beta versions keep their full tag. Compare server update candidates by strict SemVer, beta format ordering, and publication time across formats.
+- Compare CLI versions by declared format: stable SemVer, timestamp beta, SemVer beta, or devel commit ID. Different beta formats and cross-format versions are incomparable.
 - Implement the client as a complete API client with the specified token discovery, first-run, and context behavior.
 - Update help, man pages, completions, docs, and tests when commands or flags change.
 - Keep the server `--maintenance` allowlist and help output exact to PART 8; security report export uses `security export TRACKING_ID --output FILE`, and the specified setup-token, PGP, secret rotation, masked token, and scheduler-history operations retain their authorization and confirmation rules.

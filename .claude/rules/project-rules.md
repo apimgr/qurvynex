@@ -19,6 +19,7 @@
 - Keep the Go source under `src/`, including `src/config`, `src/mode`, `src/paths`, `src/ssl`, `src/scheduler`, `src/svcmgr`, and `src/server`; keep container files under `docker/` and tests under `tests/`.
 - Keep `AGENTS.md` as a real, byte-for-byte copy of the root `CLAUDE.md` loader.
 - Use `server.yml` as the generated configuration filename; never commit generated config, secrets, or runtime state.
+- Always serve the required `security.txt` and `llms.txt` entries; do not add an enable/disable switch. A `{data_dir}/web/.well-known/llms.txt` override applies only to clearnet requests.
 
 ## KEY DECISIONS (pre-answered)
 | Question | Answer | Spec Reference |

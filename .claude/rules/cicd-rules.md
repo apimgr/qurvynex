@@ -20,6 +20,9 @@
 - Check CI only for pushes that start a branch workflow; after any such push, resolve failures and verify the resulting run.
 - Generate both checksum manifests from the same staged asset list; each covers all other release assets and neither includes either manifest.
 - Keep the 03:00 rolling devel platform-binary release separate from the 04:00 `:devel` container image; only the Docker workflow/job builds or publishes that image.
+- Accept stable tag refs as `MAJOR.MINOR.PATCH`, `vMAJOR.MINOR.PATCH`, or `VMAJOR.MINOR.PATCH`; beta refs are timestamp `YYYYMMDDHHMMSS-beta` or SemVer `MAJOR.MINOR.PATCH-beta`, optionally prefixed by `v` or `V`.
+- Release preflight rejects non-tag refs, invalid tags, whitespace/control characters, and tags that do not resolve to checked-out HEAD. Manual dispatch reruns an existing tag ref and never creates a tag.
+- Normalize an optional leading `v` or `V` from the embedded version, while preserving the exact immutable tag in the release record.
 
 ## KEY DECISIONS (pre-answered)
 | Question | Answer | Spec Reference |

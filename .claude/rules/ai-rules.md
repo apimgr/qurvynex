@@ -11,6 +11,7 @@
 
 ## CRITICAL - ALWAYS DO
 - Read the relevant complete AI.md PART and its FINAL checklist before changing code or docs.
+- Before editing, inventory the whole topic: list its terms, synonyms, paths, limits, and scope words; grep them across implementation, tests, docs, configuration, i18n, templates, examples, checklists, CI, Makefile, rule guides, IDEA.md, TODO.AI.md, and AI.md; read each hit and classify it as change, keep with reason, or reference; repeat the search after edits and report the inventory.
 - After AI.md changes, refresh every rule guide when AI.md is newer; use only current AI.md text and preserve each guide's assigned PART scope.
 - Treat IDEA.md as product intent and variables; AI.md controls implementation. Do not edit project variables without user confirmation.
 - Search before adding; preserve existing user work and make targeted changes.

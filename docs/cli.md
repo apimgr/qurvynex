@@ -158,9 +158,11 @@ running release's publication time, or the embedded build epoch when the
 running release has no matching metadata. `defer_days` applies only to
 scheduled `stable` and `beta` checks.
 
-Stable releases must use strict `vMAJOR.MINOR.PATCH` tags and are ordered by
-SemVer. Beta releases use `YYYYMMDDHHMMSS-beta` tags and are ordered by their
-UTC timestamp. The beta channel compares the newest eligible stable and beta
+Stable releases use strict `MAJOR.MINOR.PATCH` tags with an optional `v` or
+`V` prefix and are ordered by SemVer. Beta tags use either
+`YYYYMMDDHHMMSS-beta` (ordered by UTC timestamp) or
+`MAJOR.MINOR.PATCH-beta` with an optional `v` or `V` prefix (ordered by
+SemVer). The beta channel compares the newest eligible stable and beta
 candidate by GitHub publication time, with stable winning a tie. The devel
 channel selects the newest eligible candidate by publication time.
 

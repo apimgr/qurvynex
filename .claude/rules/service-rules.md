@@ -14,6 +14,8 @@
 - Provide and maintain the supported systemd, OpenRC/runit, SysV, and launchd service integrations from PART 24.
 - Test service lifecycle behavior in the prescribed isolated environment.
 - Keep generated unit files, CLI help, installation docs, and platform support aligned.
+- Treat `server.mode` as a restart-required setting; a config reload logs it and leaves process mode unchanged. Keep raw protocol listener profiles separate with their own bind address, port, TLS, and authentication behavior.
+- Read `data.dir`, `log.dir`, `cache.dir`, and `backup.dir` from merged config before staged-update inspection; CLI and environment overrides retain precedence. No raw listener profiles are enabled for this project's HTTP-only ingress.
 
 ## KEY DECISIONS (pre-answered)
 | Question | Answer | Spec Reference |
