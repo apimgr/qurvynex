@@ -1767,7 +1767,6 @@ The server configuration model exposes the following static YAML leaf keys. Dyna
 | `log.syslog.transport` | string | `udp` | No | Network transport used to send records to the syslog receiver. |
 | `log.security.compress` | boolean | false | No | Compresses rotated security log stream files. |
 | `log.security.custom` | string | empty | No | Custom rotation configuration for the security log stream. |
-| `log.security.enabled` | boolean | false | No | Enables writing the security log stream. |
 | `log.security.file` | string | empty | No | File path used for the security log stream. |
 | `log.security.type` | string | `fail2ban` | No | Output format used for the security log stream. |
 | `log.security.group` | string | empty | No | Group ownership applied to the security log stream file. |

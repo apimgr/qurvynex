@@ -55,10 +55,12 @@ tracking ID.
     `shortner --maintenance pgp`; the public key endpoint returns `404`
     until a key has been generated or imported.
 
-Maintainers can update status, severity, comments, and the expected
-disclosure date with `shortner --maintenance security update`. Status
-changes send a content-free email when SMTP is available; the message is
-PGP-encrypted when the researcher supplied a public key.
+Maintainers can update status, severity, comments, the expected disclosure
+date, and an assigned CVE ID with
+`shortner --maintenance security update`. CVE IDs must match
+`CVE-YYYY-NNNN` (at least four sequence digits). A new CVE assignment sends
+the researcher a content-free milestone email when SMTP is available; status
+and CVE messages are PGP-encrypted when the researcher supplied a public key.
 
 Researchers receive a private status link after submission. Its random token
 is stored only as a SHA-256 hash and can be used once per day. The page shows
@@ -94,6 +96,30 @@ exposed:
 
 This is why the health endpoint carries a version and uptime but never a
 path or a hostname, and why error messages never name a file.
+
+## Fail2ban integration
+
+The server writes security events to `security.log` using the configured
+`log.security.type` format. For the default `fail2ban` format, these rules can
+be copied into Fail2ban's filter and jail directories after replacing the
+log path with the installation's `log.dir`:
+
+```ini
+# filter.d/shortner.conf
+[Definition]
+failregex = ^\S+ \[security\] Failed login attempt from <HOST> for user .*$
+            ^\S+ \[security\] Rate limit exceeded from <HOST>$
+
+# jail.d/shortner.local
+[shortner]
+enabled  = true
+filter   = shortner
+logpath  = /var/log/apimgr/shortner/security.log
+maxretry = 5
+```
+
+Fail2ban remains operator-managed. The application does not install or edit
+filters, jails, actions, or firewall rules.
 
 ## Authorization Model
 
