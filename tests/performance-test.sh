@@ -369,11 +369,25 @@ for shard_index in $(seq 0 $((generator_count - 1))); do
   generator_pids+=("$!")
 done
 
-for generator_index in "${!generator_pids[@]}"; do
-  if wait "${generator_pids[$generator_index]}"; then
-    continue
+pending_generator_pids=("${generator_pids[@]}")
+while ((${#pending_generator_pids[@]})); do
+  if wait -n -p completed_generator_pid "${pending_generator_pids[@]}"; then
+    next_generator_pids=()
+    for generator_pid in "${pending_generator_pids[@]}"; do
+      if [ "$generator_pid" != "${completed_generator_pid:-}" ]; then
+        next_generator_pids+=("$generator_pid")
+      fi
+    done
+    pending_generator_pids=("${next_generator_pids[@]}")
   else
     generator_status=$?
+    generator_index=0
+    for generator_pid in "${generator_pids[@]}"; do
+      if [ "$generator_pid" = "${completed_generator_pid:-}" ]; then
+        break
+      fi
+      generator_index=$((generator_index + 1))
+    done
     printf 'Generator %s failed (exit %s).\n' "$generator_index" "$generator_status" >&2
     exit "$generator_status"
   fi

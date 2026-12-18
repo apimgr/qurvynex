@@ -109,10 +109,12 @@ func runPerformanceProbeScheduler(ctx context.Context, connections []*performanc
 				return
 			}
 		}
-		jobs := make(chan *performanceConnection, workers)
+		jobs := make(chan scheduledPerformanceProbe, workers)
 		type probeResult struct {
 			connection *performanceConnection
 			lastHealth time.Time
+			dueAt      time.Time
+			startedAt  time.Time
 			err        error
 		}
 		completed := make(chan probeResult, workers)
@@ -121,7 +123,9 @@ func runPerformanceProbeScheduler(ctx context.Context, connections []*performanc
 		for range workers {
 			go func() {
 				defer pool.Done()
-				for connection := range jobs {
+				for probe := range jobs {
+					connection := probe.connection
+					startedAt := time.Now()
 					connection.mu.Lock()
 					err := connection.conn.SetDeadline(time.Now().Add(10 * time.Second))
 					if err == nil {
@@ -135,7 +139,7 @@ func runPerformanceProbeScheduler(ctx context.Context, connections []*performanc
 						err = fmt.Errorf("connection %d last healthy %s ago local=%s remote=%s: %w", connection.probeIndex, time.Since(lastHealth).Round(time.Millisecond), connection.conn.LocalAddr(), connection.conn.RemoteAddr(), err)
 					}
 					connection.mu.Unlock()
-					completed <- probeResult{connection: connection, lastHealth: lastHealth, err: err}
+					completed <- probeResult{connection: connection, lastHealth: lastHealth, dueAt: probe.dueAt, startedAt: startedAt, err: err}
 				}
 			}()
 		}
@@ -149,9 +153,9 @@ func runPerformanceProbeScheduler(ctx context.Context, connections []*performanc
 				return
 			}
 			for inflight < workers && len(probes) > 0 && !probes[0].dueAt.After(time.Now()) {
-				connection := heap.Pop(&probes).(scheduledPerformanceProbe).connection
+				probe := heap.Pop(&probes).(scheduledPerformanceProbe)
 				select {
-				case jobs <- connection:
+				case jobs <- probe:
 					inflight++
 				case <-ctx.Done():
 					return
@@ -180,7 +184,7 @@ func runPerformanceProbeScheduler(ctx context.Context, connections []*performanc
 			case completedProbe := <-completed:
 				inflight--
 				if completedProbe.err != nil {
-					result <- completedProbe.err
+					result <- fmt.Errorf("%w; probe_started_late_by=%s inflight=%d queued=%d registered=%d", completedProbe.err, completedProbe.startedAt.Sub(completedProbe.dueAt).Round(time.Millisecond), inflight, len(probes), added)
 					return
 				}
 				heap.Push(&probes, scheduledPerformanceProbe{connection: completedProbe.connection, dueAt: completedProbe.lastHealth.Add(interval)})
@@ -601,7 +605,7 @@ func TestPerformanceWorkerCountSharesRequestBudget(t *testing.T) {
 		wantErr       bool
 	}{
 		{name: "one shard preserves the current budget", activeRequest: 1024, shards: 1, divisor: 2, want: 512},
-		{name: "capacity health workers divide across shards", activeRequest: 1024, shards: 18, divisor: 4, want: 14},
+		{name: "capacity health workers reserve room for dials", activeRequest: 1024, shards: 3, divisor: 2, want: 170},
 		{name: "capacity dial workers divide across shards", activeRequest: 1024, shards: 18, divisor: 4, want: 14},
 		{name: "capacity latency samples use a bounded request budget", activeRequest: 1024, shards: 3, divisor: 64, want: 5},
 		{name: "rejects shards exceeding the budget", activeRequest: 32, shards: 18, divisor: 2, wantErr: true},
@@ -917,7 +921,7 @@ func TestPerformanceConnectionCapacity(t *testing.T) {
 		t.Fatalf("invalid performance shard index %q", os.Getenv("SHORTNER_PERF_SHARD_INDEX"))
 	}
 	command, lines, stdin := startPerformanceServer(t, idleTimeout)
-	workers, workerErr := performanceWorkerCount(lines.activeRequests, shardCount, 4)
+	workers, workerErr := performanceWorkerCount(lines.activeRequests, shardCount, 2)
 	if workerErr != nil {
 		t.Fatalf("set shared capacity health-request budget: %v", workerErr)
 	}
