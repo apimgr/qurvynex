@@ -283,7 +283,7 @@ func assertHealthPageRendering(t *testing.T, root *html.Node, rendered string) {
 		t.Errorf("health page rendered %d status cells, want at least 9", statuses)
 	}
 
-	var stats, refresh, countdown, lastChecked bool
+	var stats, refreshLink, autoRefresh, countdown, lastChecked bool
 	var inspect func(*html.Node)
 	inspect = func(node *html.Node) {
 		if node.Type == html.ElementNode && node.Data == "dl" && attrValue(node, "class") == "info-list stats-grid" {
@@ -299,7 +299,10 @@ func assertHealthPageRendering(t *testing.T, root *html.Node, rendered string) {
 			}
 		}
 		if node.Type == html.ElementNode && node.Data == "p" && nodeHasClass(node, "auto-refresh") {
-			refresh = true
+			autoRefresh = true
+		}
+		if node.Type == html.ElementNode && node.Data == "a" && attrValue(node, "href") == "/server/healthz" && nodeText(node) == "Refresh" {
+			refreshLink = true
 		}
 		if node.Type == html.ElementNode && node.Data == "span" && attrValue(node, "id") == "countdown" {
 			countdown = true
@@ -312,8 +315,8 @@ func assertHealthPageRendering(t *testing.T, root *html.Node, rendered string) {
 		}
 	}
 	inspect(root)
-	if !stats || !refresh || !countdown || !lastChecked {
-		t.Errorf("health page missing required statistics or refresh markup: stats=%t refresh=%t countdown=%t last_checked=%t", stats, refresh, countdown, lastChecked)
+	if !stats || !refreshLink || autoRefresh || countdown || !lastChecked {
+		t.Errorf("health page missing no-JavaScript refresh contract: stats=%t refresh_link=%t auto_refresh=%t countdown=%t last_checked=%t", stats, refreshLink, autoRefresh, countdown, lastChecked)
 	}
 }
 

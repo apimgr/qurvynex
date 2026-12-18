@@ -10,7 +10,7 @@ func TestUpdateCheckStateRoundTrip(t *testing.T) {
 	sqlDB := openTestDB(t)
 	ctx := context.Background()
 	want := UpdateCheckState{
-		Channel: "beta", CurrentVersion: "v1.2.3", LatestVersion: "20261213060000-beta",
+		Channel: "beta", CurrentVersion: "1.2.3", LatestVersion: "20261213060000-beta",
 		Available: true, CheckedAt: time.Date(2026, 12, 13, 10, 30, 42, 0, time.FixedZone("offset", -5*60*60)),
 	}
 	if err := SaveUpdateCheckState(ctx, sqlDB, want); err != nil {

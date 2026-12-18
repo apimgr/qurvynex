@@ -409,7 +409,7 @@ func (fd *frontendDeps) tokenLinkedRotateHandler(w http.ResponseWriter, r *http.
 		return
 	}
 	if r.FormValue("confirm") != "rotate" {
-		fd.tokenRedirect(w, r, "/server/preferences/tokens#token-"+chi.URLParam(r, "id"))
+		fd.tokenRedirect(w, r, "/server/preferences/tokens#token-"+tokenRouteID(r))
 		return
 	}
 	id := tokenRouteID(r)
@@ -983,7 +983,7 @@ func formatOptionalTime(t *time.Time) string {
 	return t.UTC().Format(time.RFC3339)
 }
 func tokenRouteID(r *http.Request) string {
-	return chi.URLParam(r, "id")
+	return chi.URLParam(r, "token_id")
 }
 func bearerToken(r *http.Request) string {
 	value := strings.TrimSpace(r.Header.Get("Authorization"))

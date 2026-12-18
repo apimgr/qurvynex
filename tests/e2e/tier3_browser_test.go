@@ -166,6 +166,34 @@ func TestTier3ThemeToggleDegradesGracefully(t *testing.T) {
 	}
 }
 
+// TestTier3HealthRefreshPauseControl verifies the health page exposes a
+// working pause control while keeping the server-rendered Refresh link.
+func TestTier3HealthRefreshPauseControl(t *testing.T) {
+	ctx, browserErrs := browserContext(t)
+	var refreshLink string
+	var before string
+	var after string
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(browserBaseURL+"/server/healthz"),
+		chromedp.WaitVisible("p.auto-refresh button", chromedp.ByQuery),
+		chromedp.Evaluate(`document.querySelector('[data-health-last-checked] a')?.textContent.trim()`, &refreshLink),
+		chromedp.Evaluate(`document.querySelector('p.auto-refresh button').getAttribute('aria-pressed')`, &before),
+		chromedp.Click("p.auto-refresh button", chromedp.ByQuery),
+		chromedp.Evaluate(`document.querySelector('p.auto-refresh button').getAttribute('aria-pressed')`, &after),
+	); err != nil {
+		t.Fatalf("loading and toggling health refresh control: %v", err)
+	}
+	if refreshLink != "Refresh" {
+		t.Errorf("server-rendered refresh link = %q, want Refresh", refreshLink)
+	}
+	if before == after {
+		t.Errorf("Pause/Resume click did not toggle aria-pressed: before=%q after=%q", before, after)
+	}
+	if errs := browserErrs.list(); len(errs) > 0 {
+		t.Errorf("browser reported console or network errors on health page: %s", strings.Join(errs, " | "))
+	}
+}
+
 // TestTier3MobileAndLanguagePreferences checks mobile layout and confirms
 // selecting a language changes server-rendered strings in the browser.
 func TestTier3MobileAndLanguagePreferences(t *testing.T) {

@@ -225,3 +225,15 @@ func TestSecurityContactEmailUsesOnlyTorContactOnionRequests(t *testing.T) {
 		t.Fatalf("Tor contact = %q, want configured Tor-only address", got)
 	}
 }
+
+func TestSecurityContactEmailIsOmittedForI2PRequests(t *testing.T) {
+	fd := testSecurityFrontendDeps(t)
+	fd.cfg.Server.Contact.Security.Email = "clearnet@example.com"
+	fd.cfg.Server.Tor.ContactEmail = "tor@example.com"
+	fd.resolver.SetOverlayHost(OverlayI2P, "shortnerexample.b32.i2p")
+	req := htmlRequest(http.MethodGet, "/server/security", nil)
+	req.Host = "shortnerexample.b32.i2p"
+	if got := fd.securityContactEmail(req); got != "" {
+		t.Fatalf("I2P contact = %q, want omitted", got)
+	}
+}

@@ -3,8 +3,9 @@ name: Release
 on:
   push:
     tags:
-      - 'v*'
-      - '[0-9]*.[0-9]*.[0-9]*'
+      - '[vV][0-9]*'
+      - '[0-9]*'
+      - '!*-beta'
   workflow_dispatch: {}
 
 concurrency:
@@ -47,6 +48,11 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Validate immutable stable tag
+        run: |
+          [[ "$GITEA_REF_TYPE" == tag && "$GITEA_REF_NAME" =~ ^[vV]?[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'release requires a stable SemVer tag ref' >&2; exit 1; }
+          [[ "$GITEA_REF_NAME" != *[[:space:]]* ]] || { echo 'tag contains whitespace' >&2; exit 1; }
+          [[ "$(git rev-parse "refs/tags/$GITEA_REF_NAME^{commit}")" == "$(git rev-parse HEAD)" ]] || { echo 'tag must point to checked out HEAD' >&2; exit 1; }
       - name: Set project temp and Go cache paths
         run: |
           TMP_ROOT="${TMPDIR:-$HOME/.local/tmp}"
@@ -77,7 +83,9 @@ jobs:
         env:
           SECRET_OFFICIAL_SITE: ${{ secrets.OFFICIAL_SITE }}
         run: |
-          echo "VERSION=${GITEA_REF_NAME#v}" >> "$GITEA_ENV"
+          VERSION="${GITEA_REF_NAME#v}"
+          VERSION="${VERSION#V}"
+          echo "VERSION=${VERSION}" >> "$GITEA_ENV"
           echo "COMMIT_ID=$(git rev-parse --short=7 HEAD)" >> "$GITEA_ENV"
           BUILD_EPOCH=$(date -u +%s)
           echo "BUILD_EPOCH=${BUILD_EPOCH}" >> "$GITEA_ENV"
@@ -171,15 +179,10 @@ jobs:
         run: |
           TAG="${GITEA_REF_NAME}"
           # VERSION for version.txt (strip v if present)
-          echo "VERSION=${TAG#v}" >> $GITEA_ENV
-          # RELEASE_TAG: add v prefix only if semver without v
-          if [[ "$TAG" == v* ]]; then
-            echo "RELEASE_TAG=$TAG" >> $GITEA_ENV
-          elif [[ "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
-            echo "RELEASE_TAG=v$TAG" >> $GITEA_ENV
-          else
-            echo "RELEASE_TAG=$TAG" >> $GITEA_ENV
-          fi
+          VERSION="${TAG#v}"
+          VERSION="${VERSION#V}"
+          echo "VERSION=${VERSION}" >> $GITEA_ENV
+          echo "RELEASE_TAG=$TAG" >> $GITEA_ENV
 
       - name: Create version.txt
         run: echo "${{ env.VERSION }}" > binaries/version.txt

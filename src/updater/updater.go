@@ -114,7 +114,7 @@ func (r Release) Version() string {
 	if r.TagName == DevelTag {
 		return fmt.Sprintf("%s (published %s)", DevelTag, r.PublishedAt.UTC().Format(time.RFC3339))
 	}
-	return r.TagName
+	return strings.TrimPrefix(strings.TrimPrefix(r.TagName, "v"), "V")
 }
 
 // Key returns a stable per-version identity used to fire the "update
@@ -233,7 +233,14 @@ func Select(releases []Release, currentVersion, branch string, buildEpoch int64,
 			continue
 		}
 		if _, ok := parseBetaTag(r.TagName); ok && r.Prerelease && branch != BranchStable {
-			if Eligible(r, scheduledDefer(branch, deferDays), now) && newerThanCurrent(r, currentVersion, runningPublishedAt, releaseBeta) && (beta == nil || compareBetaTags(r.TagName, beta.TagName) > 0) {
+			betaOrder := 0
+			if beta != nil {
+				betaOrder = compareBetaTags(r.TagName, beta.TagName)
+				if betaOrder == 0 && !sameBetaFormat(r.TagName, beta.TagName) && r.PublishedAt.After(beta.PublishedAt) {
+					betaOrder = 1
+				}
+			}
+			if Eligible(r, scheduledDefer(branch, deferDays), now) && newerThanCurrent(r, currentVersion, runningPublishedAt, releaseBeta) && (beta == nil || betaOrder > 0) {
 				beta = &r
 			}
 		}
@@ -266,8 +273,8 @@ const (
 	releaseBeta
 )
 
-var stableTagPattern = regexp.MustCompile(`^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
-var betaTagPattern = regexp.MustCompile(`^([0-9]{14})-beta$`)
+var stableTagPattern = regexp.MustCompile(`^[vV]?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
+var betaTagPattern = regexp.MustCompile(`^(?:([0-9]{14})|[vV]?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))-beta$`)
 
 func parseStableTag(tag string) ([3]uint64, bool) {
 	match := stableTagPattern.FindStringSubmatch(tag)
@@ -290,8 +297,11 @@ func parseBetaTag(tag string) (time.Time, bool) {
 	if match == nil {
 		return time.Time{}, false
 	}
-	parsed, err := time.Parse("20060102150405", match[1])
-	return parsed.UTC(), err == nil
+	if match[1] != "" {
+		parsed, err := time.Parse("20060102150405", match[1])
+		return parsed.UTC(), err == nil
+	}
+	return time.Time{}, true
 }
 
 func compareStableTags(left, right string) int {
@@ -314,7 +324,13 @@ func compareStableTags(left, right string) int {
 func compareBetaTags(left, right string) int {
 	a, aok := parseBetaTag(left)
 	b, bok := parseBetaTag(right)
-	if !aok || !bok || a.Equal(b) {
+	if !aok || !bok {
+		return 0
+	}
+	if a.IsZero() && b.IsZero() {
+		return compareStableTags(strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(left, "v"), "V"), "-beta"), strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(right, "v"), "V"), "-beta"))
+	}
+	if a.IsZero() || b.IsZero() || a.Equal(b) {
 		return 0
 	}
 	if a.Before(b) {
@@ -340,7 +356,7 @@ func newerThanCurrent(candidate Release, current string, runningPublishedAt time
 		}
 	}
 	if format == releaseBeta {
-		if _, ok := parseBetaTag(current); ok {
+		if _, ok := parseBetaTag(current); ok && sameBetaFormat(candidate.TagName, current) {
 			return compareBetaTags(candidate.TagName, current) > 0
 		}
 	}
@@ -351,6 +367,14 @@ func newerThanCurrent(candidate Release, current string, runningPublishedAt time
 		return candidate.PublishedAt.After(runningPublishedAt.Add(time.Hour))
 	}
 	return candidate.PublishedAt.After(runningPublishedAt)
+}
+
+func sameBetaFormat(left, right string) bool {
+	leftMatch, rightMatch := betaTagPattern.FindStringSubmatch(left), betaTagPattern.FindStringSubmatch(right)
+	if leftMatch == nil || rightMatch == nil {
+		return false
+	}
+	return (leftMatch[1] != "") == (rightMatch[1] != "")
 }
 
 // Eligible reports whether r has been public long enough to be adopted,

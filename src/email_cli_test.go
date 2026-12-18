@@ -336,8 +336,8 @@ func TestOperatorRecipients(t *testing.T) {
 
 func TestAppName(t *testing.T) {
 	cfg := config.Default("")
-	if got := appName(cfg); got != internalName {
-		t.Errorf("appName() = %q, want the compiled-in project name %q", got, internalName)
+	if got := appName(cfg); got != "Shortner" {
+		t.Errorf("appName() = %q, want the IDEA.md display name %q", got, "Shortner")
 	}
 	cfg.Server.Branding.Title = "  My Links  "
 	if got := appName(cfg); got != "My Links" {

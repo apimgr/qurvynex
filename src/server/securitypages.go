@@ -178,7 +178,7 @@ func (fd *frontendDeps) dpoHandler(w http.ResponseWriter, r *http.Request) {
 	data := dpoPageData{
 		Base:    fd.newPageData(r, requestCSRFToken(r, fd.cfg), t(r, "dpo.title"), fd.cfg.Server.Branding.Description),
 		Name:    dpo.Name,
-		Email:   firstNonEmpty(dpo.Email, fd.cfg.Server.Contact.General.Email),
+		Email:   fd.operatorContactEmail(r, firstNonEmpty(dpo.Email, fd.cfg.Server.Contact.General.Email)),
 		Address: dpo.Address,
 	}
 	_ = renderPage(w, http.StatusOK, "dpo", data)
@@ -187,6 +187,9 @@ func (fd *frontendDeps) dpoHandler(w http.ResponseWriter, r *http.Request) {
 // securityContactEmail resolves the CC address the same way security.txt
 // does, defaulting to security@{fqdn} for the host this client used.
 func (fd *frontendDeps) securityContactEmail(r *http.Request) string {
+	if fd.resolver.OverlayOf(r) == OverlayI2P {
+		return ""
+	}
 	_, fqdn, _ := fd.resolver.GetURLVars(r)
 	if strings.HasSuffix(strings.ToLower(fqdn), ".onion") {
 		return strings.TrimSpace(fd.cfg.Server.Tor.ContactEmail)

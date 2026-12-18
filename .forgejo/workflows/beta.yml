@@ -2,7 +2,7 @@ name: Beta Release
 
 on:
   push:
-    # A beta is published by pushing a YYYYMMDDHHMMSS-beta tag; there is no beta branch
+    # Beta releases are immutable timestamp or SemVer-beta tags.
     tags:
       - '*-beta'
   workflow_dispatch:
@@ -29,10 +29,12 @@ jobs:
       - name: Compute version
         id: set
         run: |
-          # The pushed tag YYYYMMDDHHMMSS-beta carries the stamp; a manual run computes one
-          if [[ "${FORGEJO_REF_TYPE}" == "tag" ]]; then STAMP="${FORGEJO_REF_NAME%-beta}"; else STAMP="$(date -u +%Y%m%d%H%M%S)"; fi
-          echo "version=${STAMP}-beta" >> "$FORGEJO_OUTPUT"
-          echo "tag=${STAMP}-beta" >> "$FORGEJO_OUTPUT"
+          [[ "$FORGEJO_REF_TYPE" == tag && "$FORGEJO_REF_NAME" =~ ^([0-9]{14}|[vV]?[0-9]+\.[0-9]+\.[0-9]+)-beta$ ]] || { echo 'beta workflow requires an existing timestamp or SemVer-beta tag ref' >&2; exit 1; }
+          [[ "$(git rev-parse "refs/tags/$FORGEJO_REF_NAME^{commit}")" == "$(git rev-parse HEAD)" ]] || { echo 'tag must point to checked out HEAD' >&2; exit 1; }
+          VERSION="${FORGEJO_REF_NAME#v}"
+          VERSION="${VERSION#V}"
+          echo "version=${VERSION}" >> "$FORGEJO_OUTPUT"
+          echo "tag=${FORGEJO_REF_NAME}" >> "$FORGEJO_OUTPUT"
 
   build:
     needs: [version]

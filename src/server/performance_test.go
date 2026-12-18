@@ -131,6 +131,9 @@ func runPerformanceProbeScheduler(ctx context.Context, connections []*performanc
 						err = resetErr
 					}
 					lastHealth := connection.lastHealthAt
+					if err != nil {
+						err = fmt.Errorf("connection %d last healthy %s ago local=%s remote=%s: %w", connection.probeIndex, time.Since(lastHealth).Round(time.Millisecond), connection.conn.LocalAddr(), connection.conn.RemoteAddr(), err)
+					}
 					connection.mu.Unlock()
 					completed <- probeResult{connection: connection, lastHealth: lastHealth, err: err}
 				}

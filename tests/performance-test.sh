@@ -316,9 +316,9 @@ fi
 
 remainder=$((connection_count % generator_count))
 for shard_index in $(seq 0 $((generator_count - 1))); do
-  shard_connections="$shard_size"
-  if [ "$shard_index" -ge "$remainder" ]; then
-    shard_connections=$((shard_connections - 1))
+  shard_connections=$((connection_count / generator_count))
+  if [ "$shard_index" -lt "$remainder" ]; then
+    shard_connections=$((shard_connections + 1))
   fi
   generator_name="$container_name-gen-$shard_index"
   IFS=$'\t' read -r _ planned_index generator_primary source_addresses < <(sed -n "$((shard_index + 2))p" "$test_dir/address-plan")

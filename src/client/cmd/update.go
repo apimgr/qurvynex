@@ -391,7 +391,8 @@ func (r *runner) confirmUpdate() (bool, error) {
 
 var (
 	stableVersionPattern = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$`)
-	betaVersionPattern   = regexp.MustCompile(`^[0-9]{14}-beta$`)
+	betaTimestampPattern = regexp.MustCompile(`^[0-9]{14}-beta$`)
+	betaSemVerPattern    = regexp.MustCompile(`^[vV]?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-beta$`)
 	develVersionPattern  = regexp.MustCompile(`^[0-9a-fA-F]{7,40}$`)
 )
 
@@ -408,7 +409,7 @@ func compareVersions(a, b string) int {
 			return 0
 		}
 		return -1
-	case "beta":
+	case "beta-timestamp":
 		if a < b {
 			return -1
 		}
@@ -416,6 +417,8 @@ func compareVersions(a, b string) int {
 			return 1
 		}
 		return 0
+	case "beta-semver":
+		return compareSemVer(strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(a, "v"), "V"), "-beta"), strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(b, "v"), "V"), "-beta"))
 	case "stable":
 		return compareSemVer(a, b)
 	default:
@@ -424,10 +427,13 @@ func compareVersions(a, b string) int {
 }
 
 func versionFormat(value string) string {
-	if betaVersionPattern.MatchString(value) {
+	if betaTimestampPattern.MatchString(value) {
 		if _, err := time.Parse("20060102150405-beta", value); err == nil {
-			return "beta"
+			return "beta-timestamp"
 		}
+	}
+	if betaSemVerPattern.MatchString(value) && semverIsValid(strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(value, "v"), "V"), "-beta")) {
+		return "beta-semver"
 	}
 	if semverIsValid(value) {
 		return "stable"

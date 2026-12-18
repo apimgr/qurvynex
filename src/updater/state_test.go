@@ -18,7 +18,7 @@ func TestStateRoundTrip(t *testing.T) {
 	want := State{
 		Branch:           BranchBeta,
 		CheckedAt:        time.Date(2026, 8, 19, 6, 0, 0, 0, time.UTC),
-		AvailableVersion: "v1.2.3",
+		AvailableVersion: "1.2.3",
 		NotifiedKey:      "v1.2.3",
 	}
 	if err := SaveState(path, want); err != nil {
@@ -44,7 +44,7 @@ func TestStateRoundTrip(t *testing.T) {
 func TestMarkFailedUpdateUsesPendingReleaseKey(t *testing.T) {
 	path := StatePath(t.TempDir())
 	wantKey := "devel@2026-12-13T06:00:00Z"
-	state := State{PendingUpdateKey: wantKey, PendingInstalledVersion: "devel (published 2026-12-13T06:00:00Z)", PendingPreviousVersion: "v1.2.3"}
+	state := State{PendingUpdateKey: wantKey, PendingInstalledVersion: "devel (published 2026-12-13T06:00:00Z)", PendingPreviousVersion: "1.2.3"}
 	if err := SaveState(path, state); err != nil {
 		t.Fatal(err)
 	}

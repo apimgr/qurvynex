@@ -63,6 +63,8 @@ type deps struct {
 	access          *applog.Logger
 	serverLog       *applog.Logger
 	errorLog        *applog.Logger
+	securityLog     *applog.Logger
+	securityFormat  string
 	remoteLogs      *remotelog.RemoteLogs
 	accessLogFormat string
 	errorLogFormat  string
@@ -860,6 +862,9 @@ func (d *deps) rateLimitMiddleware(next http.Handler) http.Handler {
 			}
 		}
 		if !allowed {
+			if d.securityLog != nil {
+				_ = d.securityLog.WriteLine(applog.LevelWarn, applog.FormatSecurity(d.securityFormat, time.Now(), "security.rate_limit_exceeded", ip, ""))
+			}
 			if d.metrics != nil {
 				d.metrics.RateLimitRequestsTotal.WithLabelValues(class.String(), "limited").Inc()
 				d.metrics.RateLimitBlockedTotal.WithLabelValues(class.String()).Inc()
@@ -1046,6 +1051,10 @@ func (d *deps) authMiddleware(next http.Handler) http.Handler {
 				status = "success"
 			}
 			d.metrics.AuthAttemptsTotal.WithLabelValues("api_token", status).Inc()
+		}
+		if token != "" && !isOperator && ownerToken == nil && d.securityLog != nil {
+			ip := d.resolver.ResolveClientIP(r)
+			_ = d.securityLog.WriteLine(applog.LevelWarn, applog.FormatSecurity(d.securityFormat, time.Now(), "security.auth_failure", ip, "unknown"))
 		}
 		ctx := context.WithValue(r.Context(), ctxKeyOperator, isOperator)
 		if ownerToken != nil {

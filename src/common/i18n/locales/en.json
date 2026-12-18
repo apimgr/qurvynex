@@ -191,6 +191,9 @@
     "server_statistics": "Server statistics",
     "last_checked": "Last checked:",
     "auto_refreshing": "Auto-refreshing in",
+    "refresh": "Refresh",
+    "pause": "Pause",
+    "resume": "Resume",
     "healthy": "Healthy",
     "degraded": "Degraded",
     "unhealthy": "Unhealthy",
@@ -1003,7 +1006,7 @@
       "invalid_token": "Invalid operator token."
     },
     "security": {
-      "security_usage": "Usage: {binary_name} --maintenance security list [--status STATUS] | show TRACKING_ID | export TRACKING_ID --output FILE | update TRACKING_ID [--status STATUS] [--comment TEXT] [--disclosure-date YYYY-MM-DD] [--severity LEVEL]",
+      "security_usage": "Usage: {binary_name} --maintenance security list [--status STATUS] | show TRACKING_ID | export TRACKING_ID --output FILE | update TRACKING_ID [--status STATUS] [--comment TEXT] [--disclosure-date YYYY-MM-DD] [--severity LEVEL] [--cve CVE-ID]",
       "security_invalid_status": "{binary_name}: invalid security report status \"{status}\"",
       "security_list_header": "TRACKING ID\tSTATUS\tSEVERITY\tCOMPONENT\tCREATED AT\tUPDATED AT",
       "security_details": "Tracking ID: {tracking_id}\nStatus: {status}\nSeverity: {severity}\nComponent: {component}\nCreated at: {created}\nUpdated at: {updated}\nResearcher comment: {comment}\nDisclosure date: {disclosure}",

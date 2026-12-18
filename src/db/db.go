@@ -554,6 +554,7 @@ var createStatements = []string{
 		researcher_language TEXT NOT NULL DEFAULT 'en',
 		disclosure_date TEXT,
 		cve_requested INTEGER NOT NULL DEFAULT 0,
+		cve_id TEXT,
 		token_hash TEXT NOT NULL DEFAULT '',
 		token_last_used TEXT,
 		closed_at INTEGER NOT NULL DEFAULT 0,
@@ -627,6 +628,7 @@ var schemaUpdates = []string{
 	`ALTER TABLE scheduler_tasks ADD COLUMN locked_by TEXT`,
 	`ALTER TABLE scheduler_tasks ADD COLUMN locked_at INTEGER`,
 	`ALTER TABLE api_tokens ADD COLUMN token_last4 TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE security_reports ADD COLUMN cve_id TEXT`,
 }
 
 var schemaMigrationDegraded atomic.Bool

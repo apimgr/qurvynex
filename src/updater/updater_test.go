@@ -82,8 +82,8 @@ func TestCreateUpdateTempDirIsProjectScoped(t *testing.T) {
 func TestReleaseVersionAndKey(t *testing.T) {
 	published := time.Date(2026, 8, 19, 6, 0, 0, 0, time.UTC)
 	stable := Release{TagName: "v1.2.3", PublishedAt: published}
-	if got := stable.Version(); got != "v1.2.3" {
-		t.Errorf("Version() = %q, want v1.2.3", got)
+	if got := stable.Version(); got != "1.2.3" {
+		t.Errorf("Version() = %q, want 1.2.3", got)
 	}
 	if got := stable.Key(); got != "v1.2.3" {
 		t.Errorf("Key() = %q, want v1.2.3", got)
@@ -221,6 +221,23 @@ func TestSelectUsesVersionOrderingAndStrictReleaseTags(t *testing.T) {
 	}
 	if got := Select(releases, "v1.9.0", BranchBeta, 0, 0, now); got == nil || got.TagName != "20261213060000-beta" {
 		t.Fatalf("beta candidate = %v, want valid timestamp beta", got)
+	}
+}
+
+func TestSelectSupportsUppercaseAndUnprefixedStableAndSemVerBetaTags(t *testing.T) {
+	now := time.Now().UTC()
+	stableTags := []string{"1.2.4", "V1.2.5"}
+	releases := []Release{
+		{TagName: stableTags[0], PublishedAt: ago(10)},
+		{TagName: stableTags[1], PublishedAt: ago(5)},
+		{TagName: "v1.2.6-beta", Prerelease: true, PublishedAt: ago(4)},
+		{TagName: "1.2.7-beta", Prerelease: true, PublishedAt: ago(3)},
+	}
+	if got := Select(releases, "1.2.3", BranchStable, 0, 0, now); got == nil || got.TagName != "V1.2.5" {
+		t.Fatalf("stable candidate = %v, want V1.2.5", got)
+	}
+	if got := Select(releases, "1.2.6-beta", BranchBeta, 0, 0, now); got == nil || got.TagName != "1.2.7-beta" {
+		t.Fatalf("beta candidate = %v, want 1.2.7-beta", got)
 	}
 }
 
@@ -472,17 +489,17 @@ func TestStageAndApplyUpdateVerifiesOfficialRelease(t *testing.T) {
 	}
 	restartStagedBinary = func() error { return nil }
 	t.Cleanup(func() { replaceStagedBinary, restartStagedBinary = prevReplace, prevRestart })
-	if err := ApplyStaged(context.Background(), dataDir, "v1.0.0", BranchStable, 0); err != nil {
+	if err := ApplyStaged(context.Background(), dataDir, "1.0.0", BranchStable, 0); err != nil {
 		t.Fatalf("ApplyStaged() error = %v", err)
 	}
 	if _, err := os.Stat(stagedPath); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("staged binary remains after apply: %v", err)
 	}
-	if !HasPendingUpdate("v2.0.0") {
+	if !HasPendingUpdate("2.0.0") {
 		t.Error("pending readiness record is missing after apply")
 	}
 	state := LoadState(StatePath(dataDir))
-	if state.PendingInstalledVersion != "v2.0.0" || state.PendingPreviousVersion != "v1.0.0" {
+	if state.PendingInstalledVersion != "2.0.0" || state.PendingPreviousVersion != "1.0.0" {
 		t.Errorf("pending installed event state = %+v", state)
 	}
 }
@@ -592,7 +609,7 @@ func TestApplyStagedSurfacesReplaceAndRestartFailures(t *testing.T) {
 			}
 			t.Cleanup(func() { replaceStagedBinary, restartStagedBinary = prevReplace, prevRestart })
 
-			err := ApplyStaged(context.Background(), dataDir, "v1.0.0", BranchStable, 0)
+			err := ApplyStaged(context.Background(), dataDir, "1.0.0", BranchStable, 0)
 			wantErr := tt.replaceErr
 			if wantErr == nil {
 				wantErr = tt.restartErr
@@ -617,7 +634,7 @@ func TestApplyStagedSurfacesReplaceAndRestartFailures(t *testing.T) {
 			if tt.restartErr == nil && (state.PendingInstalledVersion != "" || state.PendingPreviousVersion != "") {
 				t.Errorf("replacement failure left pending installed state: %+v", state)
 			}
-			if tt.restartErr != nil && (state.PendingInstalledVersion != "v2.0.0" || state.PendingPreviousVersion != "v1.0.0") {
+			if tt.restartErr != nil && (state.PendingInstalledVersion != "2.0.0" || state.PendingPreviousVersion != "1.0.0") {
 				t.Errorf("restart failure lost pending installed state: %+v", state)
 			}
 		})

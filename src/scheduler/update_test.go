@@ -48,7 +48,7 @@ func newUpdateDeps(t *testing.T, cfg config.Update) (Deps, string, func() string
 	t.Cleanup(func() { _ = store.Close() })
 	deps := Deps{Update: UpdateDeps{
 		Cfg:            cfg,
-		CurrentVersion: "v1.0.0",
+		CurrentVersion: "1.0.0",
 		BuildEpoch:     time.Now().Add(-48 * time.Hour).Unix(),
 		StatePath:      statePath,
 		Database:       store,
@@ -74,7 +74,7 @@ func TestUpdateCheckTaskInertWhenUnconfigured(t *testing.T) {
 		{"zero value", UpdateDeps{}},
 		{"no version", UpdateDeps{StatePath: "/nonexistent/update.json"}},
 		{"development build", UpdateDeps{CurrentVersion: "devel", StatePath: "/nonexistent/update.json"}},
-		{"no state path", UpdateDeps{CurrentVersion: "v1.0.0"}},
+		{"no state path", UpdateDeps{CurrentVersion: "1.0.0"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -95,8 +95,8 @@ func TestUpdateCheckTaskNotifiesOncePerVersion(t *testing.T) {
 		t.Fatalf("task error = %v", err)
 	}
 	state := updater.LoadState(statePath)
-	if state.AvailableVersion != "v2.0.0" {
-		t.Errorf("AvailableVersion = %q, want v2.0.0", state.AvailableVersion)
+	if state.AvailableVersion != "2.0.0" {
+		t.Errorf("AvailableVersion = %q, want 2.0.0", state.AvailableVersion)
 	}
 	if state.NotifiedKey != "v2.0.0" {
 		t.Errorf("NotifiedKey = %q, want v2.0.0", state.NotifiedKey)
@@ -111,8 +111,8 @@ func TestUpdateCheckTaskNotifiesOncePerVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if check.CurrentVersion != "v1.0.0" || check.LatestVersion != "v2.0.0" || !check.Available {
-		t.Errorf("persisted update result = %+v, want v1.0.0 -> v2.0.0 available", check)
+	if check.CurrentVersion != "1.0.0" || check.LatestVersion != "2.0.0" || !check.Available {
+		t.Errorf("persisted update result = %+v, want 1.0.0 -> 2.0.0 available", check)
 	}
 
 	// AI.md PART 22 "Surfacing rules": the notice fires when a version is
@@ -128,7 +128,7 @@ func TestUpdateCheckTaskNotifiesOncePerVersion(t *testing.T) {
 func TestUpdateCheckTaskClearsStaleMarker(t *testing.T) {
 	stubUpdater(t, nil, nil)
 	deps, statePath, _ := newUpdateDeps(t, config.Update{Branch: "stable"})
-	if err := updater.SaveState(statePath, updater.State{AvailableVersion: "v1.0.0", NotifiedKey: "v1.0.0"}); err != nil {
+	if err := updater.SaveState(statePath, updater.State{AvailableVersion: "1.0.0", NotifiedKey: "v1.0.0"}); err != nil {
 		t.Fatalf("setup: %v", err)
 	}
 
@@ -187,7 +187,7 @@ func TestUpdateCheckTaskAutoInstall(t *testing.T) {
 	if exitCode != 75 {
 		t.Errorf("restart exit code = %d, want 75", exitCode)
 	}
-	if !strings.Contains(readLog(), "staged v2.0.0") {
+	if !strings.Contains(readLog(), "staged 2.0.0") {
 		t.Errorf("log = %q, want the staging line", readLog())
 	}
 }

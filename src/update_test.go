@@ -50,14 +50,14 @@ func TestRunUpdateCheck(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("code = %d, want 0", code)
 	}
-	for _, want := range []string{"Current version: ", "Update channel:  stable", "Update available: v9.9.9"} {
+	for _, want := range []string{"Current version: ", "Update channel:  stable", "Update available: 9.9.9"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output = %q, want %q", out, want)
 		}
 	}
 	// The result is cached so --status can report it without a second call.
-	if got := updater.LoadState(updater.StatePath(p.Data)).AvailableVersion; got != "v9.9.9" {
-		t.Errorf("cached version = %q, want v9.9.9", got)
+	if got := updater.LoadState(updater.StatePath(p.Data)).AvailableVersion; got != "9.9.9" {
+		t.Errorf("cached version = %q, want 9.9.9", got)
 	}
 }
 
@@ -107,7 +107,7 @@ func TestRunUpdateInstall(t *testing.T) {
 			if installed != "v9.9.9" {
 				t.Errorf("installed = %q, want v9.9.9", installed)
 			}
-			if !strings.Contains(out, "Downloading v9.9.9") {
+			if !strings.Contains(out, "Downloading 9.9.9") {
 				t.Errorf("output = %q, want the download notice", out)
 			}
 			// No server is running (the PID file does not exist), so the
@@ -177,7 +177,7 @@ func TestRunUpdateHelp(t *testing.T) {
 
 func TestRunUpdateHelpShowsCachedLatest(t *testing.T) {
 	p := updatePaths(t)
-	state := updater.State{Branch: "beta", AvailableVersion: "v9.9.9"}
+	state := updater.State{Branch: "beta", AvailableVersion: "9.9.9"}
 	if err := updater.SaveState(updater.StatePath(p.Data), state); err != nil {
 		t.Fatalf("setup: %v", err)
 	}
@@ -186,7 +186,7 @@ func TestRunUpdateHelpShowsCachedLatest(t *testing.T) {
 	if code != 0 {
 		t.Errorf("code = %d, want 0", code)
 	}
-	if !strings.Contains(out, "Latest:  v9.9.9") {
+	if !strings.Contains(out, "Latest:  9.9.9") {
 		t.Errorf("output = %q, want cached latest version", out)
 	}
 }
@@ -260,8 +260,8 @@ func TestRecordUpdateState(t *testing.T) {
 		t.Fatal(err)
 	}
 	state := updater.LoadState(updater.StatePath(p.Data))
-	if state.Branch != "beta" || state.AvailableVersion != "v1.2.3" {
-		t.Fatalf("state = %+v, want branch beta / v1.2.3", state)
+	if state.Branch != "beta" || state.AvailableVersion != "1.2.3" {
+		t.Fatalf("state = %+v, want branch beta / 1.2.3", state)
 	}
 	if state.NotifiedKey != "" {
 		t.Errorf("NotifiedKey = %q, want unchanged notification state", state.NotifiedKey)

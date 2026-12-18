@@ -161,7 +161,10 @@ func restartRequiredSettings(previous, next *config.Config) []string {
 	if previous == nil || next == nil {
 		return nil
 	}
-	settings := make([]string, 0, 6)
+	settings := make([]string, 0, 7)
+	if previous.Server.Mode != next.Server.Mode {
+		settings = append(settings, "server.mode")
+	}
 	if previous.Server.Port != next.Server.Port {
 		settings = append(settings, "server.port")
 	}

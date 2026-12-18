@@ -1,6 +1,6 @@
 {{define "health-status-icon"}}{{if eq . "ok"}}✅{{else if eq . "warning"}}⚠️{{else}}❌{{end}}{{end}}
 
-{{define "content"}}<article>
+{{define "content"}}<article data-health-auto-refresh data-auto-refresh-label="{{t .Base.Lang "health.auto_refreshing"}}" data-pause-label="{{t .Base.Lang "health.pause"}}" data-resume-label="{{t .Base.Lang "health.resume"}}">
 <header class="page-header"><h1 class="page-title">{{.Health.Project.Name}}</h1>{{if .Health.Project.Tagline}}<p class="page-lead">{{.Health.Project.Tagline}}</p>{{end}}<p>{{.Health.Project.Description}}</p></header>
 <div class="status-banner status-{{if eq .Health.Status "healthy"}}ok{{else if or (eq .Health.Status "degraded") (eq .Health.Status "restart_required")}}warning{{else}}error{{end}}" role="status"><span class="status-icon" aria-hidden="true">{{if eq .Health.Status "healthy"}}✅{{else if or (eq .Health.Status "degraded") (eq .Health.Status "restart_required")}}⚠️{{else}}❌{{end}}</span><span>{{if eq .Health.Status "maintenance"}}{{tf .Base.Lang "health.status_value" "value" (t .Base.Lang "status_values.maintenance")}}{{else}}{{tf .Base.Lang "health.status_value" "value" (t .Base.Lang (printf "health.%s" .Health.Status))}}{{end}}</span></div>
 {{if and (eq .Health.Status "degraded") .Health.DegradedReasons}}<ul class="health-degraded-reasons" aria-label="{{t .Base.Lang "health.degraded_reasons_title"}}">{{range .Health.DegradedReasons}}<li>{{t $.Base.Lang (printf "health.degraded_reasons.%s" .)}}</li>{{end}}</ul>{{end}}
@@ -54,6 +54,5 @@
 <dt>📅 {{t .Base.Lang "health.requests_24h"}}</dt><dd>{{.Requests24h}}</dd>
 <dt>🔌 {{t .Base.Lang "health.active_connections"}}</dt><dd>{{.ActiveConns}}</dd>
 </dl></section>
-<p>{{t .Base.Lang "health.last_checked"}} <time datetime="{{.Health.Timestamp.Format "2006-01-02T15:04:05Z07:00"}}">{{.TimestampHuman}}</time></p>
-<p class="auto-refresh">{{t .Base.Lang "health.auto_refreshing"}} <span id="countdown">30</span>s</p>
+<p data-health-last-checked>{{t .Base.Lang "health.last_checked"}} <time datetime="{{.Health.Timestamp.Format "2006-01-02T15:04:05Z07:00"}}">{{.TimestampHuman}}</time> <a href="{{href .Base.CurrentPath}}">{{t .Base.Lang "health.refresh"}}</a></p>
 </article>{{end}}

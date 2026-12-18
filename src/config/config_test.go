@@ -1185,6 +1185,25 @@ func TestPeekServerStartupSettingsMergesDaemonizeDropIns(t *testing.T) {
 	}
 }
 
+func TestPeekDirectorySettingsMergesDropIns(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "server.yml")
+	if err := os.WriteFile(path, []byte("data:\n  dir: /base/data\nlog:\n  dir: /base/log\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dropDir := filepath.Join(root, "server.d")
+	if err := os.Mkdir(dropDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dropDir, "10-directories.yml"), []byte("data:\n  dir: /drop/data\ncache:\n  dir: /drop/cache\nbackup:\n  dir: /drop/backup\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dataDir, logDir, cacheDir, backupDir := PeekDirectorySettings(path)
+	if dataDir != "/drop/data" || logDir != "/base/log" || cacheDir != "/drop/cache" || backupDir != "/drop/backup" {
+		t.Fatalf("PeekDirectorySettings() = (%q, %q, %q, %q)", dataDir, logDir, cacheDir, backupDir)
+	}
+}
+
 func TestPeekServerDefaultLanguageMergesDropInsWithoutMigratingConfig(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "server.yml")

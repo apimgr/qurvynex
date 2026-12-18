@@ -185,7 +185,9 @@ maintainer_email: casjay@yahoo.com
   recipient routing, CAPTCHA, single-use signed tokens, origin checks, and
   in-memory rate controls. Content filters, strike bans, and a silent honeypot
   limit abuse; Tor and I2P submissions do not share a per-IP limit or strike
-  ban. Security reports are encrypted at rest.
+  ban. Security reports are encrypted at rest. Maintainers can track status,
+  severity, comments, expected disclosure dates, and CVE assignments; assigning
+  a CVE sends a content-free milestone notice to the researcher.
 
 ### API routes
 

@@ -117,7 +117,7 @@ func TestSwaggerPageListsAnnotatedOperationsWithoutJavaScript(t *testing.T) {
 		"GET /api/{api_version}/server/preferences/tokens",
 		"GET /metrics",
 		"data-api-version=\"v1\"",
-		"/static/js/swagger-docs.js",
+		"/static/js/pages/swagger.js",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("Swagger page does not include %q", want)

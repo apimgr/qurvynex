@@ -550,7 +550,7 @@ func (fd *frontendDeps) privacyHandler(w http.ResponseWriter, r *http.Request) {
 	data := privacyPageData{
 		Base:         fd.newPageData(r, requestCSRFToken(r, fd.cfg), t(r, "privacy.title"), t(r, "privacy.page_lead")),
 		Extension:    fd.operatorHTML(r, "privacy", fd.operatorVariables(r)),
-		ContactEmail: strings.TrimSpace(fd.cfg.Server.Contact.DPO.Email),
+		ContactEmail: fd.operatorContactEmail(r, fd.cfg.Server.Contact.DPO.Email),
 
 		DataCollection: sanitize.RenderMarkdown(translatedPrivacyText(r, "privacy.default_data_collection", privacyDataCollectionText), r.Host),
 		DataSecurity:   sanitize.RenderMarkdown(translatedPrivacyText(r, "privacy.default_data_security", privacyDataSecurityText)+privacyTransportDisclosure(r), r.Host),
@@ -798,7 +798,7 @@ func (fd *frontendDeps) contactHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	typeValue := r.URL.Query().Get("type")
 	if !oneOf(typeValue, contactReportTypes...) {
-		data := contactPageData{Base: fd.newPageData(r, requestCSRFToken(r, fd.cfg), t(r, "contact.title"), fd.cfg.Server.Branding.Description), Enabled: true, Chooser: true, Types: contactReportTypes, AbuseEmail: fd.contactAbuseEmail()}
+		data := contactPageData{Base: fd.newPageData(r, requestCSRFToken(r, fd.cfg), t(r, "contact.title"), fd.cfg.Server.Branding.Description), Enabled: true, Chooser: true, Types: contactReportTypes, AbuseEmail: fd.operatorContactEmail(r, fd.contactAbuseEmail())}
 		_ = renderPage(w, http.StatusOK, "contact", data)
 		return
 	}
@@ -1022,7 +1022,7 @@ func (fd *frontendDeps) consumeContactNonce(nonce string, now time.Time) bool {
 
 func (fd *frontendDeps) newContactPageData(r *http.Request, base PageData, message string, captcha captchaDescriptor) contactPageData {
 	return contactPageData{
-		Base: base, Enabled: true, AbuseEmail: fd.contactAbuseEmail(),
+		Base: base, Enabled: true, AbuseEmail: fd.operatorContactEmail(r, fd.contactAbuseEmail()),
 		Reasons: contactAbuseReasons, RequestKinds: contactPrivacyKinds,
 		FormToken: fd.contactToken(time.Now()), Captcha: captcha, Error: message,
 		Type: r.FormValue("type"), ReportedURL: r.FormValue("reported_url"), Reason: r.FormValue("reason"),
@@ -1033,6 +1033,13 @@ func (fd *frontendDeps) newContactPageData(r *http.Request, base PageData, messa
 
 func (fd *frontendDeps) contactAbuseEmail() string {
 	return firstNonEmpty(fd.cfg.Server.Contact.Abuse.Email, fd.cfg.Server.Contact.General.Email)
+}
+
+func (fd *frontendDeps) operatorContactEmail(r *http.Request, email string) string {
+	if fd.resolver.OverlayOf(r) != OverlayNone {
+		return ""
+	}
+	return strings.TrimSpace(email)
 }
 
 func (fd *frontendDeps) contactSuccessMessage(r *http.Request) string {

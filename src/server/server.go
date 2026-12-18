@@ -81,6 +81,7 @@ type Server struct {
 	i2pConfigUpdater      interface{ UpdateConfig(config.I2P) error }
 	outputLang            string
 	binaryName            string
+	healthPath            string
 	onReady               func()
 	// overlayServers tracks the AI.md PART 31 overlay backend listeners
 	// (Tor, I2P) started by ServeOverlay so Shutdown can stop them with the
@@ -114,6 +115,7 @@ type Options struct {
 	AccessLog     *applog.Logger
 	ServerLog     *applog.Logger
 	ErrorLog      *applog.Logger
+	SecurityLog   *applog.Logger
 	RemoteLogs    *remotelog.RemoteLogs
 	Version       string
 	CommitID      string
@@ -232,6 +234,8 @@ func New(opts Options) *Server {
 		access:          opts.AccessLog,
 		serverLog:       opts.ServerLog,
 		errorLog:        opts.ErrorLog,
+		securityLog:     opts.SecurityLog,
+		securityFormat:  cfg.Server.Logs.Security.Format,
 		remoteLogs:      opts.RemoteLogs,
 		accessLogFormat: cfg.Server.Logs.Access.Format,
 		errorLogFormat:  cfg.Server.Logs.Error.Format,
@@ -303,6 +307,7 @@ func New(opts Options) *Server {
 		secretKeys:            secretKeys,
 		audit:                 opts.AuditLog,
 		configDir:             opts.ConfigDir,
+		dataDir:               opts.DataDir,
 		notifier:              opts.Notifier,
 		metrics:               opts.Metrics,
 		store:                 opts.Store,
@@ -376,10 +381,10 @@ func New(opts Options) *Server {
 		front.Post("/server/preferences/token/revoke", fd.tokenPrimaryRevokeHandler)
 		front.Post("/server/preferences/token/forget", fd.tokenForgetHandler)
 		front.Post("/server/preferences/tokens", fd.tokenCreateHandler)
-		front.Post("/server/preferences/tokens/{id}/reveal", fd.tokenLinkedRevealHandler)
-		front.Post("/server/preferences/tokens/{id}/rotate", fd.tokenLinkedRotateHandler)
-		front.Post("/server/preferences/tokens/{id}/update", fd.tokenLinkedUpdateHandler)
-		front.Post("/server/preferences/tokens/{id}/revoke", fd.tokenLinkedRevokeHandler)
+		front.Post("/server/preferences/tokens/{token_id}/reveal", fd.tokenLinkedRevealHandler)
+		front.Post("/server/preferences/tokens/{token_id}/rotate", fd.tokenLinkedRotateHandler)
+		front.Post("/server/preferences/tokens/{token_id}/update", fd.tokenLinkedUpdateHandler)
+		front.Post("/server/preferences/tokens/{token_id}/revoke", fd.tokenLinkedRevokeHandler)
 
 		front.Get("/static/css/runtime.css", fd.runtimeCSSHandler)
 		front.Head("/static/css/runtime.css", fd.runtimeCSSHandler)
@@ -460,6 +465,7 @@ func New(opts Options) *Server {
 		i2pConfigUpdater: i2pConfigUpdaterFrom(opts.I2P),
 		outputLang:       opts.OutputLang,
 		binaryName:       opts.BinaryName,
+		healthPath:       strings.TrimRight(cfg.Server.BaseURL, "/") + "/api/" + cfg.Server.APIVersion + "/server/healthz",
 		onReady:          opts.OnReady,
 	}
 	appHandler := headMethodMiddleware(RecoverMiddleware(buildStampMiddleware(assetStamp(opts.Version, opts.CommitID), frontendHandler)))
@@ -913,6 +919,76 @@ func (s *Server) Start() error {
 	case <-s.stopped:
 		return nil
 	}
+}
+
+// SelfHealthCheck probes the already-bound clearnet listener directly,
+// bypassing proxy settings and accepting maintenance-mode 503 responses.
+func (s *Server) SelfHealthCheck(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	s.lifecycleMu.Lock()
+	if !s.started || len(s.endpoints) == 0 {
+		s.lifecycleMu.Unlock()
+		return fmt.Errorf("healthcheck_self: HTTP listener is unavailable")
+	}
+	endpoint := s.endpoints[0]
+	for _, candidate := range s.endpoints {
+		candidate.mu.Lock()
+		tlsEnabled := candidate.current != nil && candidate.current.TLSConfig != nil
+		candidate.mu.Unlock()
+		if tlsEnabled {
+			endpoint = candidate
+			break
+		}
+	}
+	listener := endpoint.broker.listener
+	endpoint.mu.Lock()
+	tlsEnabled := endpoint.current != nil && endpoint.current.TLSConfig != nil
+	endpoint.mu.Unlock()
+	path := s.healthPath
+	s.lifecycleMu.Unlock()
+	if listener == nil {
+		return fmt.Errorf("healthcheck_self: bound listener is unavailable")
+	}
+	address, ok := listener.Addr().(*net.TCPAddr)
+	if !ok {
+		return fmt.Errorf("healthcheck_self: unsupported listener address")
+	}
+	ip := healthCheckLoopbackIP(address.IP)
+	scheme := "http"
+	transport := &http.Transport{Proxy: nil}
+	if tlsEnabled {
+		scheme = "https"
+		// The certificate is selected for the public host, but the self-probe
+		// deliberately connects through loopback without hostname verification.
+		transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	}
+	client := &http.Client{
+		Transport:     transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	defer transport.CloseIdleConnections()
+	url := scheme + "://" + net.JoinHostPort(ip.String(), strconv.Itoa(address.Port)) + path
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return fmt.Errorf("healthcheck_self: build request: %w", err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("healthcheck_self: request failed: %w", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusServiceUnavailable {
+		return fmt.Errorf("healthcheck_self: unexpected HTTP status %d", resp.StatusCode)
+	}
+	return nil
+}
+
+func healthCheckLoopbackIP(boundIP net.IP) net.IP {
+	if boundIP != nil && boundIP.To4() == nil {
+		return net.IPv6loopback
+	}
+	return net.IPv4(127, 0, 0, 1)
 }
 
 // RefreshHealthChecks refreshes the scheduled public health snapshot. Core

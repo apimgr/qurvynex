@@ -75,6 +75,7 @@ type Deps struct {
 	Logger               *applog.Logger
 	MaintainSecrets      func(context.Context) error
 	HealthRefresh        func(context.Context) error
+	SelfHealthCheck      func(context.Context) error
 	DatasetHealthRefresh func(context.Context) error
 	WarmSecurityCache    func(context.Context)
 	IPBlockCleanup       func(context.Context) error
@@ -122,7 +123,7 @@ func BuiltinTasks(cfg config.Scheduler, deps Deps) []TaskDef {
 		{ID: "cookie_key_rotation", Name: "Cookie Signing Key Rotation", Run: cookieKeyRotationTask(deps)},
 		{ID: "log_rotation", Name: "Log Rotation", Run: logRotationTask(deps.Logs, deps.AuditLog)},
 		{ID: "disk_check", Name: "Disk Space Check", Run: diskCheckTask(deps)},
-		{ID: "healthcheck_self", Name: "Self Health Check", Run: healthcheckSelfTask(deps.DB)},
+		{ID: "healthcheck_self", Name: "Self Health Check", Run: healthcheckSelfTask(deps.SelfHealthCheck)},
 		{ID: "ssl_renewal", Name: "SSL Certificate Renewal", Run: sslRenewalTask(deps)},
 		{ID: "geoip_update", Name: "GeoIP Database Update", Run: geoipUpdateTask(deps)},
 		{ID: "public_ip_refresh", Name: "Public IP Refresh", Run: func(ctx context.Context) error {
@@ -422,16 +423,13 @@ func logRotationTask(logs []*applog.Logger, audit ...interface{ RotateIfDue(time
 	}
 }
 
-// healthcheckSelfTask verifies the database is reachable, per AI.md PART 18
-// "healthcheck_self".
-func healthcheckSelfTask(sqlDB db.Handle) TaskFunc {
+// healthcheckSelfTask requests this server's health endpoint, per AI.md PART 18.
+func healthcheckSelfTask(check func(context.Context) error) TaskFunc {
 	return func(ctx context.Context) error {
-		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		defer cancel()
-		if err := sqlDB.PingContext(ctx); err != nil {
-			return fmt.Errorf("healthcheck_self: database unreachable: %w", err)
+		if check == nil {
+			return errors.New("healthcheck_self: HTTP listener is unavailable")
 		}
-		return nil
+		return check(ctx)
 	}
 }
 

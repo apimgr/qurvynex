@@ -20,6 +20,7 @@ func testWellKnownDeps(t *testing.T) *wellKnownDeps {
 		cfg:           cfg,
 		resolver:      NewProxyResolver(nil),
 		configDir:     t.TempDir(),
+		dataDir:       t.TempDir(),
 		installSecret: "test-install-secret",
 	}
 }
@@ -233,24 +234,46 @@ func TestRobotsHandlerMethodNotAllowed(t *testing.T) {
 	}
 }
 
-// TestLlmsHandlerDisabledIs404 proves /llms.txt 404s when the feature is
-// off, and TestLlmsHandlerEnabled proves the body once it is on.
-func TestLlmsHandlerDisabledIs404(t *testing.T) {
+// TestLlmsHandlerAlwaysServed proves the required discovery file has no toggle.
+func TestLlmsHandlerAlwaysServed(t *testing.T) {
 	wd := testWellKnownDeps(t)
-	wd.cfg.Web.LLMs.Enabled = false
-
 	req := httptest.NewRequest(http.MethodGet, "/llms.txt", nil)
 	rec := httptest.NewRecorder()
 	wd.llmsHandler(rec, req)
 
-	if rec.Code != http.StatusNotFound {
-		t.Errorf("status = %d, want 404 when llms.txt is disabled", rec.Code)
+	if rec.Code != http.StatusOK {
+		t.Errorf("status = %d, want 200 for required llms.txt", rec.Code)
+	}
+}
+
+func TestLlmsOperatorOverrideIsClearnetOnly(t *testing.T) {
+	wd := testWellKnownDeps(t)
+	path := filepath.Join(wd.dataDir, "web", ".well-known", "llms.txt")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("operator override\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	clearnet := httptest.NewRequest(http.MethodGet, "/llms.txt", nil)
+	clearnet.Host = "example.com"
+	clearnetRec := httptest.NewRecorder()
+	wd.llmsHandler(clearnetRec, clearnet)
+	if !strings.Contains(clearnetRec.Body.String(), "operator override") {
+		t.Fatal("clearnet response did not use the operator override")
+	}
+	tor := httptest.NewRequest(http.MethodGet, "/llms.txt", nil)
+	tor.Host = "exampleonionaddress.onion"
+	wd.resolver.SetOverlayHost(OverlayTor, tor.Host)
+	torRec := httptest.NewRecorder()
+	wd.llmsHandler(torRec, tor)
+	if strings.Contains(torRec.Body.String(), "operator override") {
+		t.Fatal("Tor response used the operator override")
 	}
 }
 
 func TestLlmsHandlerEnabled(t *testing.T) {
 	wd := testWellKnownDeps(t)
-	wd.cfg.Web.LLMs.Enabled = true
 	wd.cfg.Web.LLMs.IncludeEndpoints = true
 	wd.cfg.Server.Compliance.GDPR = true
 
@@ -276,7 +299,6 @@ func TestLlmsHandlerEnabled(t *testing.T) {
 // TestLlmsHandlerMethodNotAllowed covers the shared method gate.
 func TestLlmsHandlerMethodNotAllowed(t *testing.T) {
 	wd := testWellKnownDeps(t)
-	wd.cfg.Web.LLMs.Enabled = true
 	req := httptest.NewRequest(http.MethodPut, "/llms.txt", nil)
 	rec := httptest.NewRecorder()
 	wd.llmsHandler(rec, req)

@@ -31,6 +31,7 @@ type wellKnownDeps struct {
 	cfg                   *config.Config
 	resolver              *ProxyResolver
 	configDir             string
+	dataDir               string
 	branding              *brandingStateStore
 	routes                *routecontract.Registry
 	installSecret         string
@@ -80,13 +81,17 @@ func (wd *wellKnownDeps) wellKnownHandler(w http.ResponseWriter, r *http.Request
 		sendError(w, r, apperr.New(apperr.CodeNotFound))
 		return
 	}
-	if !wellKnownEnabled(wd.cfg, entry) {
+	if !wellKnownEnabled(entry) {
 		sendError(w, r, apperr.New(apperr.CodeNotFound))
 		return
 	}
 
 	switch entry {
 	case "security.txt":
+		if body, ok := wd.operatorWellKnownBody(r, entry); ok {
+			writeText(w, r, body)
+			return
+		}
 		writeText(w, r, wd.securityTxt(r))
 	case "llms.txt":
 		wd.llmsHandler(w, r)
@@ -101,7 +106,7 @@ func (wd *wellKnownDeps) wellKnownHandler(w http.ResponseWriter, r *http.Request
 // for this deployment. Optional entries stay disabled until the matching
 // product feature is explicitly configured, per AI.md PART 11's
 // "Optional-entry rule".
-func wellKnownEnabled(cfg *config.Config, entry string) bool {
+func wellKnownEnabled(entry string) bool {
 	allowlisted := false
 	for _, e := range wellKnownAllowlist {
 		if e == entry {
@@ -114,10 +119,8 @@ func wellKnownEnabled(cfg *config.Config, entry string) bool {
 	}
 
 	switch entry {
-	case "security.txt", "pgp-key.asc":
+	case "security.txt", "llms.txt", "pgp-key.asc":
 		return true
-	case "llms.txt":
-		return cfg.Web.LLMs.Enabled
 	}
 	return false
 }
@@ -262,6 +265,9 @@ func preferredSecurityLanguages(cfg config.I18N, overlay bool) string {
 // security@{fqdn} for the host this client actually used, per AI.md
 // PART 12's `server.contact.security.email` setting and its per-request fallback.
 func (wd *wellKnownDeps) securityContact(r *http.Request) string {
+	if wd.resolver.OverlayOf(r) == OverlayI2P {
+		return ""
+	}
 	_, fqdn, _ := wd.resolver.GetURLVars(r)
 	if strings.HasSuffix(strings.ToLower(fqdn), ".onion") {
 		return strings.TrimSpace(wd.cfg.Server.Tor.ContactEmail)
@@ -283,8 +289,8 @@ func (wd *wellKnownDeps) llmsHandler(w http.ResponseWriter, r *http.Request) {
 		sendError(w, r, apperr.New(apperr.CodeMethodNotAllowed))
 		return
 	}
-	if !wd.cfg.Web.LLMs.Enabled {
-		sendError(w, r, apperr.New(apperr.CodeNotFound))
+	if body, ok := wd.operatorWellKnownBody(r, "llms.txt"); ok {
+		writeText(w, r, body)
 		return
 	}
 	writeText(w, r, wd.llmsTxt(r))
@@ -343,6 +349,17 @@ func (wd *wellKnownDeps) llmsTxt(r *http.Request) string {
 		fmt.Fprintf(&b, "Security: %s\n", contact)
 	}
 	return b.String()
+}
+
+func (wd *wellKnownDeps) operatorWellKnownBody(r *http.Request, entry string) (string, bool) {
+	if wd.dataDir == "" || wd.resolver.IsOverlay(r) || (entry != "security.txt" && entry != "llms.txt") {
+		return "", false
+	}
+	body, err := os.ReadFile(filepath.Join(wd.dataDir, "web", ".well-known", entry))
+	if err != nil {
+		return "", false
+	}
+	return string(body), true
 }
 
 func validLLMCustomSection(section config.LLMCustomSection) bool {

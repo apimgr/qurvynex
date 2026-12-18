@@ -191,6 +191,9 @@
     "server_statistics": "Estadísticas del servidor",
     "last_checked": "Última comprobación:",
     "auto_refreshing": "Actualización automática en",
+    "refresh": "Actualizar",
+    "pause": "Pausar",
+    "resume": "Reanudar",
     "healthy": "Correcto",
     "degraded": "Degradado",
     "unhealthy": "Con fallos",
@@ -1003,7 +1006,7 @@
       "invalid_token": "Token de operador no válido."
     },
     "security": {
-      "security_usage": "Uso: {binary_name} --maintenance security list [--status STATUS] | show TRACKING_ID | export TRACKING_ID --output FILE | update TRACKING_ID [--status STATUS] [--comment TEXT] [--disclosure-date YYYY-MM-DD] [--severity LEVEL]",
+      "security_usage": "Uso: {binary_name} --maintenance security list [--status STATUS] | show TRACKING_ID | export TRACKING_ID --output FILE | update TRACKING_ID [--status STATUS] [--comment TEXT] [--disclosure-date YYYY-MM-DD] [--severity LEVEL] [--cve CVE-ID]",
       "security_invalid_status": "{binary_name}: estado de informe de seguridad no válido «{status}»",
       "security_list_header": "ID DE SEGUIMIENTO\tESTADO\tGRAVEDAD\tCOMPONENTE\tCREADO\tACTUALIZADO",
       "security_details": "ID de seguimiento: {tracking_id}\nEstado: {status}\nGravedad: {severity}\nComponente: {component}\nCreado: {created}\nActualizado: {updated}\nComentario del investigador: {comment}\nFecha de divulgación: {disclosure}",

@@ -79,7 +79,7 @@ func runSecurityReportMaintenance(binaryName string, p paths.Paths, args []strin
 			return securityReportUsage(binaryName)
 		}
 		output := args[3]
-		return runSecurityReportExport(binaryName, p, sqlDB, args[1], output)
+		return runSecurityReportExport(binaryName, p, cfg, sqlDB, args[1], output)
 	case "update":
 		return runSecurityReportUpdate(binaryName, p, cfg, sqlDB, ctx, args[1:])
 	default:
@@ -87,7 +87,7 @@ func runSecurityReportMaintenance(binaryName string, p paths.Paths, args []strin
 	}
 }
 
-func runSecurityReportExport(binaryName string, p paths.Paths, sqlDB db.Handle, trackingID, output string) int {
+func runSecurityReportExport(binaryName string, p paths.Paths, cfg *config.Config, sqlDB db.Handle, trackingID, output string) int {
 	rep, err := db.GetSecurityReport(context.Background(), sqlDB, trackingID)
 	if err != nil {
 		return securityReportError(binaryName, err)
@@ -119,13 +119,13 @@ func runSecurityReportExport(binaryName string, p paths.Paths, sqlDB db.Handle, 
 			return securityReportError(binaryName, err)
 		}
 	}
-	if err := writeSecurityReportExportAudit(p.Logs, trackingID, time.Now()); err != nil {
+	if err := writeSecurityReportExportAudit(p.Logs, securityLogKind(cfg), trackingID, time.Now()); err != nil {
 		return securityReportError(binaryName, err)
 	}
 	return 0
 }
 
-func writeSecurityReportExportAudit(logDir, trackingID string, now time.Time) (resultErr error) {
+func writeSecurityReportExportAudit(logDir string, kind config.LogKind, trackingID string, now time.Time) (resultErr error) {
 	if err := paths.EnsureDir(logDir); err != nil {
 		return err
 	}
@@ -133,12 +133,16 @@ func writeSecurityReportExportAudit(logDir, trackingID string, now time.Time) (r
 	if err != nil {
 		return err
 	}
+	if err := logger.SetRotationPolicy(kind.Rotate, kind.Keep, kind.Compress); err != nil {
+		_ = logger.Close()
+		return err
+	}
 	defer func() {
 		if err := logger.Close(); err != nil {
 			resultErr = errors.Join(resultErr, fmt.Errorf("close security audit log: %w", err))
 		}
 	}()
-	return logger.WriteLine(applog.LevelInfo, fmt.Sprintf("{\"time\":%q,\"event\":\"security.report_exported\",\"tracking_id\":%q}", now.UTC().Format("2006-01-02T15:04:05.000Z"), trackingID))
+	return logger.WriteLine(applog.LevelWarn, applog.FormatSecurityFields(kind.Format, now, "security.report_exported", map[string]string{"tracking_id": trackingID}))
 }
 
 func runSecurityReportUpdate(binaryName string, p paths.Paths, cfg *config.Config, sqlDB db.Handle, ctx context.Context, args []string) int {
@@ -171,7 +175,15 @@ func runSecurityReportUpdate(binaryName string, p paths.Paths, cfg *config.Confi
 			update.Severity = stringPointer(strings.ToLower(strings.TrimPrefix(arg, "--severity=")))
 			continue
 		}
-		if arg != "--status" && arg != "--comment" && arg != "--disclosure-date" && arg != "--severity" {
+		if strings.HasPrefix(arg, "--cve=") {
+			value := strings.TrimPrefix(arg, "--cve=")
+			if !db.IsSecurityReportCVEID(value) {
+				return securityReportUsage(binaryName)
+			}
+			update.CVEID = stringPointer(value)
+			continue
+		}
+		if arg != "--status" && arg != "--comment" && arg != "--disclosure-date" && arg != "--severity" && arg != "--cve" {
 			return securityReportUsage(binaryName)
 		}
 		if i+1 >= len(args) {
@@ -191,24 +203,40 @@ func runSecurityReportUpdate(binaryName string, p paths.Paths, cfg *config.Confi
 			update.DisclosureAt = date
 		case "--severity":
 			update.Severity = stringPointer(strings.ToLower(args[i]))
+		case "--cve":
+			if !db.IsSecurityReportCVEID(args[i]) {
+				return securityReportUsage(binaryName)
+			}
+			update.CVEID = stringPointer(args[i])
 		}
 	}
 	now := time.Now().UTC()
+	previous, err := db.GetSecurityReport(ctx, sqlDB, id)
+	if err != nil {
+		return securityReportError(binaryName, err)
+	}
 	rep, oldStatus, err := db.UpdateSecurityReport(ctx, sqlDB, id, update, now)
 	if err != nil {
 		return securityReportError(binaryName, err)
 	}
-	if err := writeSecurityReportAudit(p.Logs, id, oldStatus, rep.Status, now); err != nil {
-		return securityReportError(binaryName, err)
+	cveChanged := update.CVEID != nil && previous.CVEID != rep.CVEID
+	cveIDForLog := ""
+	if cveChanged {
+		cveIDForLog = rep.CVEID
 	}
-	if oldStatus != rep.Status {
-		sendSecurityReportStatusNotice(cfg, p, rep)
+	if cveChanged {
+		sendSecurityReportStatusNotice(cfg, p, rep, rep.CVEID)
+	} else if oldStatus != rep.Status {
+		sendSecurityReportStatusNotice(cfg, p, rep, "")
+	}
+	if err := writeSecurityReportAudit(p.Logs, securityLogKind(cfg), id, oldStatus, rep.Status, cveIDForLog, now); err != nil {
+		return securityReportError(binaryName, err)
 	}
 	fmt.Println(cliTF("cli.security.security_updated", map[string]string{"tracking_id": rep.TrackingID, "status": rep.Status}))
 	return 0
 }
 
-func sendSecurityReportStatusNotice(cfg *config.Config, p paths.Paths, rep *db.SecurityReport) {
+func sendSecurityReportStatusNotice(cfg *config.Config, p paths.Paths, rep *db.SecurityReport, cveID string) {
 	if cfg == nil || rep == nil || len(rep.ContactEnc) == 0 {
 		return
 	}
@@ -235,10 +263,14 @@ func sendSecurityReportStatusNotice(cfg *config.Config, p paths.Paths, rep *db.S
 	if err != nil {
 		log.Printf("notify: template %s: %v", notify.EventSecurityReportStatus, err)
 	}
+	status := rep.Status
+	if cveID != "" {
+		status += "\nCVE ID: " + cveID
+	}
 	subject, body := tmpl.RenderLanguage(rep.ResearcherLanguage, map[string]string{
 		"app_name":    appName(cfg),
 		"tracking_id": rep.TrackingID,
-		"status":      rep.Status,
+		"status":      status,
 	})
 	if contact.GPG != "" {
 		recipients, err := pgp.ParsePublic(contact.GPG)
@@ -278,7 +310,17 @@ func formatDisclosureDate(value time.Time) string {
 	return value.UTC().Format("2006-01-02")
 }
 
-func writeSecurityReportAudit(logDir, trackingID, oldStatus, newStatus string, now time.Time) (resultErr error) {
+func securityLogKind(cfg *config.Config) config.LogKind {
+	if cfg == nil {
+		return config.Default("").Server.Logs.Security
+	}
+	if kind, ok := cfg.Server.Logs.EffectiveLogKind("security"); ok {
+		return kind
+	}
+	return config.Default("").Server.Logs.Security
+}
+
+func writeSecurityReportAudit(logDir string, kind config.LogKind, trackingID, oldStatus, newStatus, cveID string, now time.Time) (resultErr error) {
 	if err := paths.EnsureDir(logDir); err != nil {
 		return err
 	}
@@ -286,17 +328,24 @@ func writeSecurityReportAudit(logDir, trackingID, oldStatus, newStatus string, n
 	if err != nil {
 		return err
 	}
+	if err := logger.SetRotationPolicy(kind.Rotate, kind.Keep, kind.Compress); err != nil {
+		_ = logger.Close()
+		return err
+	}
 	defer func() {
 		if err := logger.Close(); err != nil {
 			resultErr = errors.Join(resultErr, fmt.Errorf("close security audit log: %w", err))
 		}
 	}()
-	entry := map[string]string{"time": now.UTC().Format("2006-01-02T15:04:05.000Z"), "event": "security.report_updated", "tracking_id": trackingID, "old_status": oldStatus, "new_status": newStatus}
-	data, err := json.Marshal(entry)
-	if err != nil {
-		return err
+	fields := map[string]string{
+		"tracking_id": trackingID,
+		"old_status":  oldStatus,
+		"new_status":  newStatus,
 	}
-	return logger.WriteLine(applog.LevelInfo, string(data)+"\n")
+	if cveID != "" {
+		fields["cve_id"] = cveID
+	}
+	return logger.WriteLine(applog.LevelWarn, applog.FormatSecurityFields(kind.Format, now, "security.report_updated", fields))
 }
 
 // parseSecurityDisclosureDate accepts only the CLI's documented ISO date shape.

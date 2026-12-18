@@ -9,7 +9,7 @@ on:
       - 'docs/**'
       - '.claude/**'
     tags:
-      - 'v*'
+      - '[vV]*'
       - '*.*.*'
       - '*-beta'
   schedule:
@@ -102,6 +102,7 @@ jobs:
           echo "YYMM=${YYMM}" >> "$GITHUB_ENV"
           if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF" != refs/tags/*-beta ]]; then
             VERSION="${GITHUB_REF_NAME#v}"
+            VERSION="${VERSION#V}"
             echo "IS_TAG=true" >> "$GITHUB_ENV"
           elif [[ "$GITHUB_REF" == refs/tags/*-beta ]]; then
             VERSION="${GITHUB_REF_NAME}"

@@ -1,3 +1,4 @@
 ^AI\.md$
 ^go\.sum$
 (^|/)testdata/
+(^|/)\.env\.(example|sample)$

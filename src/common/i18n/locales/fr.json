@@ -191,6 +191,9 @@
     "server_statistics": "Statistiques du serveur",
     "last_checked": "Dernière vérification :",
     "auto_refreshing": "Actualisation automatique dans",
+    "refresh": "Actualiser",
+    "pause": "Mettre en pause",
+    "resume": "Reprendre",
     "healthy": "Sain",
     "degraded": "Dégradé",
     "unhealthy": "Défaillant",
@@ -1003,7 +1006,7 @@
       "invalid_token": "Jeton opérateur invalide."
     },
     "security": {
-      "security_usage": "Utilisation : {binary_name} --maintenance security list [--status STATUS] | show TRACKING_ID | export TRACKING_ID --output FILE | update TRACKING_ID [--status STATUS] [--comment TEXT] [--disclosure-date YYYY-MM-DD] [--severity LEVEL]",
+      "security_usage": "Utilisation : {binary_name} --maintenance security list [--status STATUS] | show TRACKING_ID | export TRACKING_ID --output FILE | update TRACKING_ID [--status STATUS] [--comment TEXT] [--disclosure-date YYYY-MM-DD] [--severity LEVEL] [--cve CVE-ID]",
       "security_invalid_status": "{binary_name} : statut de rapport de sécurité invalide « {status} »",
       "security_list_header": "ID DE SUIVI\tSTATUT\tGRAVITÉ\tCOMPOSANT\tCRÉÉ\tMIS À JOUR",
       "security_details": "ID de suivi : {tracking_id}\nStatut : {status}\nGravité : {severity}\nComposant : {component}\nCréé le : {created}\nMis à jour le : {updated}\nCommentaire du chercheur : {comment}\nDate de divulgation : {disclosure}",

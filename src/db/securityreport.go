@@ -34,6 +34,7 @@ type SecurityReport struct {
 	ResearcherComment  string
 	ResearcherLanguage string
 	CVERequested       bool
+	CVEID              string
 	TokenHash          string
 	TokenLastUsed      time.Time
 	ClosedAt           time.Time
@@ -48,6 +49,7 @@ type SecurityReportUpdate struct {
 	Comments     *string
 	DisclosureAt *time.Time
 	Severity     *string
+	CVEID        *string
 }
 
 const (
@@ -79,6 +81,28 @@ func IsSecurityReportSeverity(severity string) bool {
 	default:
 		return false
 	}
+}
+
+// IsSecurityReportCVEID accepts the public CVE identifier format defined by
+// AI.md PART 11: CVE-YYYY-NNNN with at least four sequence digits.
+func IsSecurityReportCVEID(value string) bool {
+	if len(value) < 13 || len(value) > 32 || !strings.HasPrefix(value, "CVE-") || value[8] != '-' {
+		return false
+	}
+	for _, r := range value[4:8] {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	if len(value[9:]) < 4 {
+		return false
+	}
+	for _, r := range value[9:] {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // NewTrackingID allocates the `sec_` + 16 random hex chars identifier
@@ -137,18 +161,18 @@ func GetSecurityReport(ctx context.Context, sqlDB Handle, trackingID string) (*S
 	return scanSecurityReport(sqlDB.QueryRowContext(ctx, securityReportSelect+` WHERE tracking_id = ?`, trackingID))
 }
 
-const securityReportSelect = `SELECT tracking_id, id_window, created_at, updated_at, severity, component, status, body_enc, body_alg, contact_enc, researcher_language, credit_pref, credit_name, researcher_comment, disclosure_date, cve_requested, token_hash, token_last_used, closed_at, last_viewed_at FROM security_reports`
+const securityReportSelect = `SELECT tracking_id, id_window, created_at, updated_at, severity, component, status, body_enc, body_alg, contact_enc, researcher_language, credit_pref, credit_name, researcher_comment, disclosure_date, cve_requested, cve_id, token_hash, token_last_used, closed_at, last_viewed_at FROM security_reports`
 
 func scanSecurityReport(row interface{ Scan(...any) error }) (*SecurityReport, error) {
 	var (
-		rep                                       SecurityReport
-		created, updated, closed, viewed          int64
-		body                                      []byte
-		creditName, disclosureDate, tokenLastUsed sql.NullString
-		cveRequested                              int
+		rep                                              SecurityReport
+		created, updated, closed, viewed                 int64
+		body                                             []byte
+		creditName, disclosureDate, cveID, tokenLastUsed sql.NullString
+		cveRequested                                     int
 	)
 	err := row.Scan(&rep.TrackingID, &rep.IDWindow, &created, &updated, &rep.Severity, &rep.Component, &rep.Status, &body, &rep.BodyAlg,
-		&rep.ContactEnc, &rep.ResearcherLanguage, &rep.CreditPref, &creditName, &rep.ResearcherComment, &disclosureDate, &cveRequested, &rep.TokenHash, &tokenLastUsed, &closed, &viewed)
+		&rep.ContactEnc, &rep.ResearcherLanguage, &rep.CreditPref, &creditName, &rep.ResearcherComment, &disclosureDate, &cveRequested, &cveID, &rep.TokenHash, &tokenLastUsed, &closed, &viewed)
 	if err != nil {
 		return nil, HandleQueryError(err)
 	}
@@ -159,6 +183,7 @@ func scanSecurityReport(row interface{ Scan(...any) error }) (*SecurityReport, e
 	rep.UpdatedAt = time.Unix(updated, 0).UTC()
 	rep.CreditName = creditName.String
 	rep.CVERequested = cveRequested != 0
+	rep.CVEID = cveID.String
 	rep.Comments = rep.ResearcherComment
 	if disclosureDate.Valid {
 		rep.DisclosureAt, _ = time.Parse("2006-01-02", disclosureDate.String)
@@ -332,6 +357,13 @@ func UpdateSecurityReport(ctx context.Context, sqlDB Handle, trackingID string, 
 			}
 			severity = *update.Severity
 		}
+		cveID := current.CVEID
+		if update.CVEID != nil {
+			if !IsSecurityReportCVEID(*update.CVEID) {
+				return fmt.Errorf("db: invalid security report CVE id %q", *update.CVEID)
+			}
+			cveID = *update.CVEID
+		}
 		disclosure := current.DisclosureAt
 		if update.DisclosureAt != nil {
 			disclosure = update.DisclosureAt.UTC()
@@ -342,7 +374,7 @@ func UpdateSecurityReport(ctx context.Context, sqlDB Handle, trackingID string, 
 				closed = now.UTC()
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE security_reports SET status=?, severity=?, researcher_comment=?, comments=?, disclosure_date=?, disclosure_at=?, closed_at=?, updated_at=? WHERE tracking_id=?`, newStatus, severity, comments, comments, nullableDate(disclosure), unixOrZero(disclosure), unixOrZero(closed), unixOrZero(now), trackingID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE security_reports SET status=?, severity=?, cve_id=?, researcher_comment=?, comments=?, disclosure_date=?, disclosure_at=?, closed_at=?, updated_at=? WHERE tracking_id=?`, newStatus, severity, nullString(cveID), comments, comments, nullableDate(disclosure), unixOrZero(disclosure), unixOrZero(closed), unixOrZero(now), trackingID); err != nil {
 			return HandleQueryError(err)
 		}
 		if newStatus == StatusDisclosed && current.CreditPref != "no" {

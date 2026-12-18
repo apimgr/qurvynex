@@ -208,6 +208,129 @@ func FormatFail2ban(t time.Time, message string) string {
 	return fmt.Sprintf("%s [security] %s\n", timeRFC3339(t), sanitizeLine(message))
 }
 
+// FormatSecurity renders a security event in the configured security.log
+// format. Event data is sanitized before it enters any line-oriented format.
+func FormatSecurity(format string, t time.Time, event, ip, user string) string {
+	return FormatSecurityFields(format, t, event, map[string]string{"ip": ip, "user": user})
+}
+
+// FormatSecurityEntry renders only the allowlisted metadata for an audited
+// security event; report bodies and unreviewed details never enter this log.
+func FormatSecurityEntry(format string, entry Entry) string {
+	fields := map[string]string{}
+	if entry.Actor.IP != "" {
+		fields["ip"] = entry.Actor.IP
+	}
+	allowed := map[string][]string{
+		"security.audit_chain_broken":          {"file", "line", "reason"},
+		"security.browser_report":              {"route", "media_type", "report_count"},
+		"security.cookie_signing_key_rotated":  {"operator_reason", "recovered"},
+		"security.csp_violation":               {"blocked_uri", "violated_directive"},
+		"security.country_blocked":             {"country"},
+		"security.csrf_failure":                {"endpoint", "reason"},
+		"security.encryption_key_rotated":      {"operator_reason"},
+		"security.installation_secret_rotated": {"operator_reason"},
+		"security.ip_allowlisted":              {"cidr", "description"},
+		"security.ip_allowlist_removed":        {"cidr"},
+		"security.ip_blocked":                  {"reason", "duration"},
+		"security.ip_unblocked":                {"reason"},
+		"security.private_key_exported":        {"os_user", "reason"},
+		"security.rate_limit_exceeded":         {"endpoint", "limit"},
+		"security.report_received":             {"tracking_id", "notified", "severity", "component"},
+		"security.report_exported":             {"tracking_id"},
+		"security.report_updated":              {"tracking_id", "old_status", "new_status", "cve_id"},
+		"security.security_id_invalid":         {"user_agent", "supplied_id_hash"},
+		"security.suspicious_activity":         {"activity_type", "details"},
+	}
+	for _, key := range allowed[entry.Event] {
+		if value, ok := entry.Details[key]; ok {
+			if text, ok := securityFieldString(value); ok {
+				fields[key] = text
+			}
+		}
+	}
+	return FormatSecurityFields(format, entry.Time, entry.Event, fields)
+}
+
+func securityFieldString(value any) (string, bool) {
+	switch v := value.(type) {
+	case string:
+		return v, true
+	case bool:
+		return strconv.FormatBool(v), true
+	case int:
+		return strconv.Itoa(v), true
+	case int64:
+		return strconv.FormatInt(v, 10), true
+	case uint64:
+		return strconv.FormatUint(v, 10), true
+	default:
+		return "", false
+	}
+}
+
+// FormatSecurityFields renders a security event and its sanitized fields in
+// the configured security.log format.
+func FormatSecurityFields(format string, t time.Time, event string, fields map[string]string) string {
+	event = sanitizeLine(event)
+	cleanFields := make(map[string]string, len(fields))
+	for key, value := range fields {
+		cleanFields[sanitizeLine(key)] = sanitizeLine(value)
+	}
+	ip := cleanFields["ip"]
+	user := cleanFields["user"]
+	message := event
+	switch event {
+	case "security.auth_failure":
+		if user == "" {
+			user = "unknown"
+		}
+		message = "Failed login attempt from " + ip + " for user " + user
+	case "security.rate_limit_exceeded":
+		message = "Rate limit exceeded from " + ip
+	default:
+		for _, key := range sortedKeys(cleanFields) {
+			message += " " + key + "=" + cleanFields[key]
+		}
+	}
+	switch strings.ToLower(strings.TrimSpace(format)) {
+	case "", "fail2ban":
+		return FormatFail2ban(t, message)
+	case "syslog":
+		return FormatSyslogRFC5424(12, t, "-", "shortner", "-", event, message)
+	case "cef":
+		severity := 5
+		cleanFields["msg"] = message
+		return FormatCEF("apimgr", "shortner", "1", severity, event, message, cleanFields)
+	case "json":
+		cleanFields["event"] = event
+		cleanFields["level"] = "WARN"
+		cleanFields["time"] = t.UTC().Format(time.RFC3339)
+		var b strings.Builder
+		b.WriteByte('{')
+		for i, key := range sortedKeys(cleanFields) {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			b.WriteString(jsonString(key))
+			b.WriteByte(':')
+			b.WriteString(jsonString(cleanFields[key]))
+		}
+		b.WriteString("}\n")
+		return b.String()
+	default:
+		return FormatText(t, "WARN", "[security] "+message)
+	}
+}
+
+// FormatSyslogRFC5424 renders one RFC 5424 event using the default security
+// facility and the supplied application fields.
+func FormatSyslogRFC5424(priority int, t time.Time, hostname, app, pid, msgID, message string) string {
+	return fmt.Sprintf("<%d>1 %s %s %s %s %s - %s\n", priority,
+		t.UTC().Format(time.RFC3339Nano), sanitizeLine(hostname), sanitizeLine(app),
+		sanitizeLine(pid), sanitizeLine(msgID), sanitizeLine(message))
+}
+
 // FormatCEF renders a minimal ArcSight Common Event Format line for
 // security.log, per AI.md PART 11 "Security Log Formats" -> `cef`.
 // vendor/product/version identify this application as the CEF device.

@@ -191,6 +191,9 @@
     "server_statistics": "サーバー統計",
     "last_checked": "最終確認：",
     "auto_refreshing": "自動更新まで",
+    "refresh": "更新",
+    "pause": "一時停止",
+    "resume": "再開",
     "healthy": "正常",
     "degraded": "性能低下",
     "unhealthy": "異常",
@@ -997,7 +1000,7 @@
       "invalid_token": "操作者トークンが無効です。"
     },
     "security": {
-      "security_usage": "使用方法: {binary_name} --maintenance security list [--status STATUS] | show TRACKING_ID | export TRACKING_ID --output FILE | update TRACKING_ID [--status STATUS] [--comment TEXT] [--disclosure-date YYYY-MM-DD] [--severity LEVEL]",
+      "security_usage": "使用方法: {binary_name} --maintenance security list [--status STATUS] | show TRACKING_ID | export TRACKING_ID --output FILE | update TRACKING_ID [--status STATUS] [--comment TEXT] [--disclosure-date YYYY-MM-DD] [--severity LEVEL] [--cve CVE-ID]",
       "security_invalid_status": "{binary_name}: 不正なセキュリティ報告ステータス「{status}」",
       "security_list_header": "追跡 ID\t状態\t深刻度\tコンポーネント\t作成日時\t更新日時",
       "security_details": "追跡 ID: {tracking_id}\n状態: {status}\n深刻度: {severity}\nコンポーネント: {component}\n作成日時: {created}\n更新日時: {updated}\n報告者コメント: {comment}\n公開日: {disclosure}",

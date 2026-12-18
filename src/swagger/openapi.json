@@ -5749,7 +5749,7 @@
         }
       }
     },
-    "/api/{api_version}/server/preferences/tokens/{id}": {
+    "/api/{api_version}/server/preferences/tokens/{token_id}": {
       "delete": {
         "summary": "Revoke an API token",
         "description": "Documented API operation.",
@@ -5769,7 +5769,7 @@
           },
           {
             "in": "path",
-            "name": "id",
+            "name": "token_id",
             "required": true,
             "schema": {
               "type": "string"
@@ -5866,7 +5866,7 @@
           },
           {
             "in": "path",
-            "name": "id",
+            "name": "token_id",
             "required": true,
             "schema": {
               "type": "string"
@@ -5959,7 +5959,7 @@
         }
       }
     },
-    "/api/{api_version}/server/preferences/tokens/{id}/reveal": {
+    "/api/{api_version}/server/preferences/tokens/{token_id}/reveal": {
       "post": {
         "summary": "Reveal an API token",
         "description": "Documented API operation.",
@@ -5979,7 +5979,7 @@
           },
           {
             "in": "path",
-            "name": "id",
+            "name": "token_id",
             "required": true,
             "schema": {
               "type": "string"
@@ -6058,7 +6058,7 @@
         }
       }
     },
-    "/api/{api_version}/server/preferences/tokens/{id}/rotate": {
+    "/api/{api_version}/server/preferences/tokens/{token_id}/rotate": {
       "post": {
         "summary": "Rotate an API token",
         "description": "Documented API operation.",
@@ -6078,7 +6078,7 @@
           },
           {
             "in": "path",
-            "name": "id",
+            "name": "token_id",
             "required": true,
             "schema": {
               "type": "string"

@@ -535,11 +535,25 @@ func run(args []string) int {
 	// Variable Fallbacks"), then re-derive the paths that depend on them.
 	p.Config = paths.GetConfigDir(*configDir, p.Config)
 	p.ConfigFile = filepath.Join(p.Config, "server.yml")
+	peekDataDir, peekLogDir, peekCacheDir, peekBackupDir := config.PeekDirectorySettings(p.ConfigFile)
+	if peekDataDir != "" {
+		p.Data = peekDataDir
+	}
+	if peekLogDir != "" {
+		p.Logs = peekLogDir
+	}
+	if peekCacheDir != "" {
+		p.Cache = peekCacheDir
+	}
 	p.Data = paths.GetDataDir(*dataDir, p.Data)
 	p.Cache = paths.GetCacheDir(*cacheDir, p.Cache)
 	p.Logs = paths.GetLogDir(*logDir, p.Logs)
 	p.LogFile = filepath.Join(p.Logs, "server.log")
-	p.Backup = paths.GetBackupDir(*backupDir, p.Data)
+	if *backupDir == "" && os.Getenv("BACKUP_DIR") == "" && peekBackupDir != "" {
+		p.Backup = peekBackupDir
+	} else {
+		p.Backup = paths.GetBackupDir(*backupDir, p.Data)
+	}
 	p.PIDFile = paths.GetPIDFile(*pidFile, p.PIDFile)
 	p.DB = paths.GetDatabaseDir(p.Data, dockerPaths)
 	for _, directory := range []struct {
@@ -1131,6 +1145,21 @@ func run(args []string) int {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 		return 1
 	}
+	securityLog, err := applog.Open(filepath.Join(p.Logs, "security.log"), applog.LevelInfo)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
+		return 1
+	}
+	defer func() {
+		if !signal.ShutdownComplete() {
+			reportCleanupError(binaryName, "close security log", securityLog.Close())
+		}
+	}()
+	securityPolicy, _ := cfg.Server.Logs.EffectiveLogKind("security")
+	if err := securityLog.SetRotationPolicy(securityPolicy.Rotate, securityPolicy.Keep, securityPolicy.Compress); err != nil {
+		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
+		return 1
+	}
 	remoteLogs, remoteLogErr := remotelog.New(cfg.Server.Logs.Remote, p.Config, paths.InternalName, remotelog.ConfiguredSecrets(cfg), func(sink string) {
 		if appMetrics != nil {
 			appMetrics.RemoteLogDroppedEvents.WithLabelValues(sink).Inc()
@@ -1144,6 +1173,7 @@ func run(args []string) int {
 	remoteLogs.Attach(accessLog, "access")
 	remoteLogs.Attach(schedulerLog, "server")
 	remoteLogs.Attach(errorLog, "error")
+	remoteLogs.Attach(securityLog, "security")
 
 	var appCache cache.Cache = cache.NewMemory()
 	var closeCache func()
@@ -1223,6 +1253,9 @@ func run(args []string) int {
 		return 1
 	}
 	auditLog.SetMirror(func(entry applog.Entry) error {
+		if entry.Category == "security" {
+			_ = securityLog.WriteLine(applog.LevelWarn, applog.FormatSecurityEntry(cfg.Server.Logs.Security.Format, entry))
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		mirror := db.AuditMirrorEntry{
@@ -1698,11 +1731,16 @@ func run(args []string) int {
 		_, err := blockStore.ReleaseAllowlisted(allowlist)
 		return err
 	}
-	sched, err := newBuiltinScheduler(cfg, sqlDB, schedulerLog, accessLog, p, fqdnHost, geoManager, blocklistManager, auditLog, notifier, torManager, i2pManager, tlsConfig, refreshHealth, refreshDatasetHealth, publicIPRefresh, func(ctx context.Context) error {
+	sched, err := newBuiltinScheduler(cfg, sqlDB, schedulerLog, accessLog, securityLog, p, fqdnHost, geoManager, blocklistManager, auditLog, notifier, torManager, i2pManager, tlsConfig, refreshHealth, refreshDatasetHealth, publicIPRefresh, func(ctx context.Context) error {
 		return maintainProjectSecrets(ctx, sqlDB, auditLog, secretKeys, time.Now().UTC())
 	}, func(ctx context.Context) error {
 		return rotateCookieSigningKey(ctx, sqlDB, auditLog, secretKeys, time.Now().UTC())
-	}, ipBlockCleanup, warmSecurityCache)
+	}, ipBlockCleanup, warmSecurityCache, func(ctx context.Context) error {
+		if runningServer == nil {
+			return fmt.Errorf("healthcheck_self: HTTP listener is unavailable")
+		}
+		return runningServer.SelfHealthCheck(ctx)
+	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 		return 1
@@ -1714,21 +1752,22 @@ func run(args []string) int {
 		return runSchedulerCLI(binaryName, sched, cfg, p.ConfigFile, firstArg(fs.Args()), argAt(fs.Args(), 1))
 	}
 	srv := server.New(server.Options{
-		Config:     cfg,
-		BinaryName: binaryName,
-		OutputLang: cliLang,
-		DB:         sqlDB,
-		Store:      sqlDB,
-		DataDir:    p.Data,
-		CacheDir:   p.Cache,
-		AccessLog:  accessLog,
-		ServerLog:  schedulerLog,
-		ErrorLog:   errorLog,
-		RemoteLogs: remoteLogs,
-		Version:    version.Version,
-		CommitID:   version.CommitID,
-		BuildDate:  version.BuildDate,
-		StartTime:  time.Now(),
+		Config:      cfg,
+		BinaryName:  binaryName,
+		OutputLang:  cliLang,
+		DB:          sqlDB,
+		Store:       sqlDB,
+		DataDir:     p.Data,
+		CacheDir:    p.Cache,
+		AccessLog:   accessLog,
+		ServerLog:   schedulerLog,
+		ErrorLog:    errorLog,
+		SecurityLog: securityLog,
+		RemoteLogs:  remoteLogs,
+		Version:     version.Version,
+		CommitID:    version.CommitID,
+		BuildDate:   version.BuildDate,
+		StartTime:   time.Now(),
 		OnReady: func() {
 			notifyWindowsServiceReady()
 			if err := updater.MarkReadyForCurrentUpdate(p.Data, version.String()); err != nil {
@@ -1844,6 +1883,7 @@ func run(args []string) int {
 	})
 	signal.Register(remoteLogs.Close)
 	signal.Register(func() { reportCleanupError(binaryName, "close access log", accessLog.Close()) })
+	signal.Register(func() { reportCleanupError(binaryName, "close security log", securityLog.Close()) })
 	signal.Register(func() { reportCleanupError(binaryName, "close scheduler log", schedulerLog.Close()) })
 	if pidFileEnabled {
 		signal.Register(func() { reportCleanupError(binaryName, "remove PID file", pidfile.RemovePIDFile(pidPath)) })
@@ -2024,7 +2064,7 @@ func portIncludes(setting string, wanted int) bool {
 // newBuiltinScheduler builds a scheduler.Scheduler with every AI.md
 // PART 18 "Built-in Tasks (Required)" registered, using cfg's per-task
 // schedule/enabled overrides. It does not start the scheduler.
-func newBuiltinScheduler(cfg *config.Config, sqlDB db.Handle, schedulerLog, accessLog *applog.Logger, p paths.Paths, host string, geoManager *geoip.Manager, blocklistManager *blocklist.Manager, auditLog *applog.AuditLogger, notifier *notify.Notifier, torManager *tor.Manager, i2pManager *i2p.Manager, tlsConfig *tls.Config, healthRefresh, datasetHealthRefresh, publicIPRefresh, maintainSecrets, cookieKeyRotation, ipBlockCleanup func(context.Context) error, warmSecurityCache func(context.Context)) (*scheduler.Scheduler, error) {
+func newBuiltinScheduler(cfg *config.Config, sqlDB db.Handle, schedulerLog, accessLog, securityLog *applog.Logger, p paths.Paths, host string, geoManager *geoip.Manager, blocklistManager *blocklist.Manager, auditLog *applog.AuditLogger, notifier *notify.Notifier, torManager *tor.Manager, i2pManager *i2p.Manager, tlsConfig *tls.Config, healthRefresh, datasetHealthRefresh, publicIPRefresh, maintainSecrets, cookieKeyRotation, ipBlockCleanup func(context.Context) error, warmSecurityCache func(context.Context), selfHealthCheck func(context.Context) error) (*scheduler.Scheduler, error) {
 	sched, err := scheduler.New(sqlDB, schedulerLog, cfg.Server.Scheduler.Timezone, cfg.Server.Scheduler.CatchUpWindow)
 	if err != nil {
 		return nil, err
@@ -2037,7 +2077,7 @@ func newBuiltinScheduler(cfg *config.Config, sqlDB db.Handle, schedulerLog, acce
 		DBProbe:                 dbProbe,
 		DatabaseError:           cfg.Server.Notifications.DatabaseError,
 		Tokens:                  cfg.Server.Tokens,
-		Logs:                    []*applog.Logger{schedulerLog, accessLog},
+		Logs:                    []*applog.Logger{schedulerLog, accessLog, securityLog},
 		AuditLog:                auditLog,
 		DiskPaths:               []string{p.Data, p.Logs, p.Backup},
 		TempDir:                 filepath.Join(os.TempDir(), "apimgr"),
@@ -2053,6 +2093,7 @@ func newBuiltinScheduler(cfg *config.Config, sqlDB db.Handle, schedulerLog, acce
 		Logger:                      schedulerLog,
 		MaintainSecrets:             maintainSecrets,
 		HealthRefresh:               healthRefresh,
+		SelfHealthCheck:             selfHealthCheck,
 		DatasetHealthRefresh:        datasetHealthRefresh,
 		WarmSecurityCache:           warmSecurityCache,
 		PublicIPRefresh:             publicIPRefresh,

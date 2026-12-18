@@ -198,9 +198,16 @@ func TestTokenCleanupTask(t *testing.T) {
 }
 
 func TestHealthcheckSelfTask(t *testing.T) {
-	sqlDB := openTestDB(t)
-	if err := healthcheckSelfTask(sqlDB)(context.Background()); err != nil {
+	called := false
+	check := func(context.Context) error {
+		called = true
+		return nil
+	}
+	if err := healthcheckSelfTask(check)(context.Background()); err != nil {
 		t.Errorf("healthcheckSelfTask() error = %v", err)
+	}
+	if !called {
+		t.Fatal("healthcheckSelfTask() did not call the HTTP health check")
 	}
 }
 

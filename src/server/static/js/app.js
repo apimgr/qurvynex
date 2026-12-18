@@ -577,6 +577,48 @@
 
   enhanceNavigation();
 
+  function enhanceHealthAutoRefresh() {
+    var page = document.querySelector("[data-health-auto-refresh]");
+    var lastChecked = page && page.querySelector("[data-health-last-checked]");
+    if (!page || !lastChecked) return;
+
+    var remaining = 30;
+    var paused = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var paragraph = document.createElement("p");
+    paragraph.className = "auto-refresh";
+    paragraph.appendChild(document.createTextNode((page.dataset.autoRefreshLabel || "") + " "));
+
+    var countdown = document.createElement("span");
+    countdown.id = "countdown";
+    countdown.textContent = String(remaining);
+    paragraph.appendChild(countdown);
+    paragraph.appendChild(document.createTextNode("s "));
+
+    var button = document.createElement("button");
+    button.className = "btn btn-secondary btn-sm";
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(paused));
+    button.textContent = paused ? page.dataset.resumeLabel : page.dataset.pauseLabel;
+    button.addEventListener("click", function () {
+      paused = !paused;
+      button.setAttribute("aria-pressed", String(paused));
+      button.textContent = paused ? page.dataset.resumeLabel : page.dataset.pauseLabel;
+    });
+    paragraph.appendChild(button);
+    lastChecked.parentNode.insertBefore(paragraph, lastChecked.nextSibling);
+
+    function tick() {
+      if (!paused) remaining -= 1;
+      if (remaining <= 0) {
+        window.location.reload();
+        return;
+      }
+      countdown.textContent = String(remaining);
+      window.setTimeout(tick, 1000);
+    }
+    window.setTimeout(tick, 1000);
+  }
+
   document.querySelectorAll("[data-js-cookie-preferences]").forEach(function (link) {
     link.addEventListener("click", function (event) {
       var dialog = document.getElementById("cookie-preferences-modal");
@@ -620,6 +662,7 @@
 
   document.addEventListener("DOMContentLoaded", function () {
     registerServiceWorker();
+    enhanceHealthAutoRefresh();
     enhanceVisibleTokenCopy();
     document.querySelectorAll("[data-js-gallery-indeterminate]").forEach(function (input) {
       input.indeterminate = true;

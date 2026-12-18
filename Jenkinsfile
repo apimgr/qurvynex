@@ -54,14 +54,14 @@ pipeline {
             steps {
                 script {
                     // Determine build type and version
-                    if (env.TAG_NAME?.endsWith('-beta')) {
-                        // Beta build (tag YYYYMMDDHHMMSS-beta) - matches beta.yml
+                    if ((env.TAG_NAME ?: '') ==~ /^([0-9]{14}|[vV]?[0-9]+\.[0-9]+\.[0-9]+)-beta$/) {
+                        // Beta build (timestamp or SemVer-beta tag) - matches beta.yml
                         env.BUILD_TYPE = 'beta'
-                        env.VERSION = env.TAG_NAME
-                    } else if (env.TAG_NAME && env.TAG_NAME.startsWith('v')) {
-                        // Stable release tags begin with v, matching release.yml.
+                        env.VERSION = env.TAG_NAME.replaceFirst('^[vV]', '')
+                    } else if ((env.TAG_NAME ?: '') ==~ /^[vV]?[0-9]+\.[0-9]+\.[0-9]+$/) {
+                        // Stable SemVer tags allow an optional v or V prefix.
                         env.BUILD_TYPE = 'release'
-                        env.VERSION = env.TAG_NAME.replaceFirst('^v', '')
+                        env.VERSION = env.TAG_NAME.replaceFirst('^[vV]', '')
                     } else if (env.TAG_NAME) {
                         error("Unsupported release tag: ${env.TAG_NAME}")
                     } else if (env.BRANCH_NAME == 'main') {
@@ -73,6 +73,13 @@ pipeline {
                         // Other branches - dev build
                         env.BUILD_TYPE = 'dev'
                         env.VERSION = sh(script: 'date -u +"%Y%m%d%H%M%S"', returnStdout: true).trim() + '-dev'
+                    }
+                    if (env.TAG_NAME) {
+                        def tagCommit = sh(script: 'git rev-parse "refs/tags/$TAG_NAME^{commit}"', returnStdout: true).trim()
+                        def headCommit = sh(script: 'git rev-parse HEAD', returnStdout: true).trim()
+                        if (tagCommit != headCommit) {
+                            error("Release tag ${env.TAG_NAME} does not point to checked out HEAD")
+                        }
                     }
                     env.COMMIT_ID = sh(script: 'git rev-parse --short=7 HEAD', returnStdout: true).trim()
                     env.BUILD_EPOCH = sh(script: 'date -u +%s', returnStdout: true).trim()
@@ -602,7 +609,7 @@ pipeline {
         stage('Release: Stable') {
             agent { label 'amd64' }
             when {
-                expression { env.BUILD_TYPE == 'release' }
+                tag pattern: '^[vV]?[0-9]+\\.[0-9]+\\.[0-9]+$', comparator: 'REGEXP'
             }
             steps {
                 sh '''

@@ -1362,8 +1362,9 @@ func TestSecurityReportOperatorWorkflow(t *testing.T) {
 	next := StatusTriaged
 	comment := "We are reviewing this report."
 	disclosure := now.AddDate(0, 1, 0)
-	updated, old, err := UpdateSecurityReport(ctx, sqlDB, report.TrackingID, SecurityReportUpdate{Status: &next, Comments: &comment, DisclosureAt: &disclosure}, now)
-	if err != nil || old != StatusReceived || updated.Status != StatusTriaged || updated.Comments != comment || updated.ResearcherLanguage != "es" || !updated.UpdatedAt.Equal(now) {
+	cveID := "CVE-2026-1234"
+	updated, old, err := UpdateSecurityReport(ctx, sqlDB, report.TrackingID, SecurityReportUpdate{Status: &next, Comments: &comment, DisclosureAt: &disclosure, CVEID: &cveID}, now)
+	if err != nil || old != StatusReceived || updated.Status != StatusTriaged || updated.Comments != comment || updated.ResearcherLanguage != "es" || updated.CVEID != cveID || !updated.UpdatedAt.Equal(now) {
 		t.Fatalf("UpdateSecurityReport() = (%+v, %q, %v)", updated, old, err)
 	}
 	back := StatusReceived
@@ -1372,5 +1373,18 @@ func TestSecurityReportOperatorWorkflow(t *testing.T) {
 	}
 	if updated.Sealed != "ciphertext" {
 		t.Fatal("operator update altered encrypted content")
+	}
+}
+
+func TestSecurityReportCVEIDValidation(t *testing.T) {
+	for _, value := range []string{"CVE-2026-1234", "CVE-2026-123456"} {
+		if !IsSecurityReportCVEID(value) {
+			t.Errorf("IsSecurityReportCVEID(%q) = false", value)
+		}
+	}
+	for _, value := range []string{"CVE-26-1234", "CVE-2026-123", "cve-2026-1234", "CVE-2026-12A4", "CVE-2026-1234x"} {
+		if IsSecurityReportCVEID(value) {
+			t.Errorf("IsSecurityReportCVEID(%q) = true", value)
+		}
 	}
 }

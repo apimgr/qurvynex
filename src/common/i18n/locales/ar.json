@@ -191,6 +191,9 @@
     "server_statistics": "إحصائيات الخادم",
     "last_checked": "آخر فحص:",
     "auto_refreshing": "التحديث التلقائي خلال",
+    "refresh": "تحديث",
+    "pause": "إيقاف مؤقت",
+    "resume": "استئناف",
     "healthy": "سليم",
     "degraded": "متدهور",
     "unhealthy": "غير سليم",
@@ -1021,7 +1024,7 @@
       "invalid_token": "رمز المشغّل غير صالح."
     },
     "security": {
-      "security_usage": "الاستخدام: {binary_name} --maintenance security list [--status STATUS] | show TRACKING_ID | export TRACKING_ID --output FILE | update TRACKING_ID [--status STATUS] [--comment TEXT] [--disclosure-date YYYY-MM-DD] [--severity LEVEL]",
+      "security_usage": "الاستخدام: {binary_name} --maintenance security list [--status STATUS] | show TRACKING_ID | export TRACKING_ID --output FILE | update TRACKING_ID [--status STATUS] [--comment TEXT] [--disclosure-date YYYY-MM-DD] [--severity LEVEL] [--cve CVE-ID]",
       "security_invalid_status": "{binary_name}: حالة تقرير أمني غير صالحة \"{status}\"",
       "security_list_header": "معرّف التتبع\tالحالة\tالخطورة\tالمكوّن\tالإنشاء\tالتحديث",
       "security_details": "معرّف التتبع: {tracking_id}\nالحالة: {status}\nالخطورة: {severity}\nالمكوّن: {component}\nتاريخ الإنشاء: {created}\nتاريخ التحديث: {updated}\nتعليق الباحث: {comment}\nتاريخ الإفصاح: {disclosure}",

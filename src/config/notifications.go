@@ -100,7 +100,7 @@ type EmailEvents struct {
 	DiskLow              bool `yaml:"disk_low"`
 }
 
-// TLS mode values accepted by `server.notifications.email.smtp.tls`.
+// TLS mode values accepted by `notify.email.smtp_tls`.
 const (
 	SMTPTLSAuto     = "auto"
 	SMTPTLSStartTLS = "starttls"
@@ -215,10 +215,10 @@ func validateNotifications(cfg *Config, defaults *Config) []string {
 		n.WebUI.WarningDuration = def.WebUI.WarningDuration
 	}
 
-	n.Email.SMTP.TLS = validateEnum("server.notifications.email.smtp.tls",
+	n.Email.SMTP.TLS = validateEnum("notify.email.smtp_tls",
 		n.Email.SMTP.TLS, def.Email.SMTP.TLS, smtpTLSModes, &warnings)
 	if !validSMTPPort(n.Email.SMTP.Port) {
-		warnings = append(warnings, "invalid server.notifications.email.smtp.port "+
+		warnings = append(warnings, "invalid notify.email.smtp_port "+
 			strconv.Itoa(n.Email.SMTP.Port)+", using default "+strconv.Itoa(def.Email.SMTP.Port))
 		n.Email.SMTP.Port = def.Email.SMTP.Port
 	}
@@ -231,7 +231,7 @@ func validateNotifications(cfg *Config, defaults *Config) []string {
 	// rejected by every MTA at RCPT time, so it is dropped here rather than
 	// left to fail one delivery at a time.
 	if n.Email.From.Email != "" && !looksLikeEmail(n.Email.From.Email) {
-		warnings = append(warnings, "invalid server.notifications.email.from.email "+
+		warnings = append(warnings, "invalid notify.email.from_email "+
 			strconv.Quote(n.Email.From.Email)+", falling back to no-reply@{fqdn}")
 		n.Email.From.Email = ""
 	}

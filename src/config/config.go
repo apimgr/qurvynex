@@ -1201,6 +1201,7 @@ func Default(dbPath string) *Config {
 	return &Config{
 		Output: OutputConfig{Color: "auto"},
 		Server: Server{
+			Branding: Branding{Title: "Shortner"},
 			Mode:       "production",
 			Listen:     "[::]",
 			Port:       "8090",
@@ -2175,6 +2176,25 @@ func PeekServerStartupSettings(path string) (address, port string, daemonize boo
 	return strings.TrimSpace(address), strings.TrimSpace(port), daemonize, nil
 }
 
+// PeekDirectorySettings reads only the four startup directory overrides
+// needed before the staged-update check.
+func PeekDirectorySettings(path string) (dataDir, logDir, cacheDir, backupDir string) {
+	probe := peekServerStartupProbe(path)
+	if probe.Data.Dir != nil {
+		dataDir = strings.TrimSpace(*probe.Data.Dir)
+	}
+	if probe.Log.Dir != nil {
+		logDir = strings.TrimSpace(*probe.Log.Dir)
+	}
+	if probe.Cache.Dir != nil {
+		cacheDir = strings.TrimSpace(*probe.Cache.Dir)
+	}
+	if probe.Backup.Dir != nil {
+		backupDir = strings.TrimSpace(*probe.Backup.Dir)
+	}
+	return
+}
+
 // PeekServerDefaultLanguage reads only the configured CLI output language.
 // It does not load or migrate secrets, so immediate operator commands can
 // honor the language setting without changing configuration files.
@@ -2187,6 +2207,18 @@ func PeekServerDefaultLanguage(path string) string {
 }
 
 type startupProbe struct {
+	Data struct {
+		Dir *string `yaml:"dir"`
+	} `yaml:"data"`
+	Log struct {
+		Dir *string `yaml:"dir"`
+	} `yaml:"log"`
+	Cache struct {
+		Dir *string `yaml:"dir"`
+	} `yaml:"cache"`
+	Backup struct {
+		Dir *string `yaml:"dir"`
+	} `yaml:"backup"`
 	Server struct {
 		Address       *string `yaml:"address"`
 		Listen        *string `yaml:"listen"`
@@ -2233,6 +2265,18 @@ func peekServerStartupProbe(path string) startupProbe {
 		} else if overlay.Server.Listen != nil {
 			probe.Server.Listen = overlay.Server.Listen
 			probe.Server.Address = nil
+		}
+		if overlay.Data.Dir != nil {
+			probe.Data.Dir = overlay.Data.Dir
+		}
+		if overlay.Log.Dir != nil {
+			probe.Log.Dir = overlay.Log.Dir
+		}
+		if overlay.Cache.Dir != nil {
+			probe.Cache.Dir = overlay.Cache.Dir
+		}
+		if overlay.Backup.Dir != nil {
+			probe.Backup.Dir = overlay.Backup.Dir
 		}
 		if overlay.Server.Port != nil {
 			probe.Server.Port = overlay.Server.Port

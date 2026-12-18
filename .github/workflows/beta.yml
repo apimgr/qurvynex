@@ -28,9 +28,12 @@ jobs:
       - name: Compute version
         id: set
         run: |
-          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then STAMP="${GITHUB_REF_NAME%-beta}"; else STAMP="$(date -u +%Y%m%d%H%M%S)"; fi
-          echo "version=${STAMP}-beta" >> "$GITHUB_OUTPUT"
-          echo "tag=${STAMP}-beta" >> "$GITHUB_OUTPUT"
+          [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" =~ ^([0-9]{14}|[vV]?[0-9]+\.[0-9]+\.[0-9]+)-beta$ ]] || { echo 'beta workflow requires an existing timestamp or SemVer-beta tag ref' >&2; exit 1; }
+          [[ "$(git rev-parse "refs/tags/$GITHUB_REF_NAME^{commit}")" == "$(git rev-parse HEAD)" ]] || { echo 'tag must point to checked out HEAD' >&2; exit 1; }
+          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${VERSION#V}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
 
   build:
     needs: [version]

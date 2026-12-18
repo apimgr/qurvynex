@@ -276,7 +276,6 @@ type WebSecurity struct {
 
 // LLMs holds `web.llms`, per AI.md PART 11 "llms.txt (AI Discovery)".
 type LLMs struct {
-	Enabled          bool              `yaml:"enabled"`
 	IncludeEndpoints bool              `yaml:"include_endpoints"`
 	IncludeSchemas   bool              `yaml:"include_schemas"`
 	CustomSections   LLMCustomSections `yaml:"custom_sections"`
@@ -500,7 +499,6 @@ func DefaultWebSecurity() WebSecurity {
 // DefaultLLMs returns the `web.llms` defaults.
 func DefaultLLMs() LLMs {
 	return LLMs{
-		Enabled:          true,
 		IncludeEndpoints: true,
 		IncludeSchemas:   false,
 		CustomSections:   LLMCustomSections{},

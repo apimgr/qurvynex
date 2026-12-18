@@ -191,6 +191,9 @@
     "server_statistics": "Serverstatistik",
     "last_checked": "Zuletzt geprüft:",
     "auto_refreshing": "Automatische Aktualisierung in",
+    "refresh": "Aktualisieren",
+    "pause": "Pausieren",
+    "resume": "Fortsetzen",
     "healthy": "Fehlerfrei",
     "degraded": "Eingeschränkt",
     "unhealthy": "Gestört",
@@ -1003,7 +1006,7 @@
       "invalid_token": "Ungültiges Bediener-Token."
     },
     "security": {
-      "security_usage": "Verwendung: {binary_name} --maintenance security list [--status STATUS] | show TRACKING_ID | export TRACKING_ID --output FILE | update TRACKING_ID [--status STATUS] [--comment TEXT] [--disclosure-date YYYY-MM-DD] [--severity LEVEL]",
+      "security_usage": "Verwendung: {binary_name} --maintenance security list [--status STATUS] | show TRACKING_ID | export TRACKING_ID --output FILE | update TRACKING_ID [--status STATUS] [--comment TEXT] [--disclosure-date YYYY-MM-DD] [--severity LEVEL] [--cve CVE-ID]",
       "security_invalid_status": "{binary_name}: ungültiger Sicherheitsberichtstatus „{status}“",
       "security_list_header": "TRACKING-ID\tSTATUS\tSCHWEREGRAD\tKOMPONENTE\tERSTELLT\tAKTUALISIERT",
       "security_details": "Tracking-ID: {tracking_id}\nStatus: {status}\nSchweregrad: {severity}\nKomponente: {component}\nErstellt: {created}\nAktualisiert: {updated}\nKommentar der meldenden Person: {comment}\nOffenlegungsdatum: {disclosure}",

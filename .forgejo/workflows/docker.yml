@@ -9,7 +9,7 @@ on:
       - 'docs/**'
       - '.claude/**'
     tags:
-      - 'v*'
+      - '[vV]*'
       - '*.*.*'
       - '*-beta'
   schedule:
@@ -116,10 +116,14 @@ jobs:
           if [[ "${{ forgejo.ref }}" == refs/tags/* && "${{ forgejo.ref }}" != refs/tags/*-beta ]]; then
             VERSION="${FORGEJO_REF_NAME}"
             # Strip 'v' prefix
-            echo "VERSION=${VERSION#v}" >> $FORGEJO_ENV
+            VERSION="${VERSION#v}"
+            VERSION="${VERSION#V}"
+            echo "VERSION=${VERSION}" >> $FORGEJO_ENV
             echo "IS_TAG=true" >> $FORGEJO_ENV
           elif [[ "${{ forgejo.ref }}" == refs/tags/*-beta ]]; then
-            echo "VERSION=${FORGEJO_REF_NAME}" >> $FORGEJO_ENV
+            VERSION="${FORGEJO_REF_NAME#v}"
+            VERSION="${VERSION#V}"
+            echo "VERSION=${VERSION}" >> $FORGEJO_ENV
             echo "IS_TAG=false" >> $FORGEJO_ENV
           else
             echo "VERSION=$(git rev-parse --short=7 HEAD)" >> $FORGEJO_ENV

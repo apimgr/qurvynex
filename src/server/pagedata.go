@@ -164,6 +164,7 @@ type frontendDeps struct {
 	secretKeys            *security.SecretKeyring
 	audit                 *applog.AuditLogger
 	configDir             string
+	dataDir               string
 	// notifier sends the AI.md PART 17 email events the frontend raises.
 	// Nil-safe: every notify.Notifier method is inert on a nil receiver.
 	notifier      *notify.Notifier

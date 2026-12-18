@@ -74,6 +74,42 @@ func TestFormatFail2ban(t *testing.T) {
 	}
 }
 
+func TestFormatSecurityFail2banEventsMatchOperatorFilter(t *testing.T) {
+	ts := time.Date(2026, 5, 13, 10, 58, 0, 0, time.UTC)
+	login := FormatSecurity("fail2ban", ts, "security.auth_failure", "192.0.2.10", "unknown")
+	if !strings.Contains(login, "[security] Failed login attempt from 192.0.2.10 for user unknown") {
+		t.Errorf("login event does not match Fail2ban filter: %q", login)
+	}
+	rateLimit := FormatSecurity("fail2ban", ts, "security.rate_limit_exceeded", "192.0.2.10", "")
+	if !strings.Contains(rateLimit, "[security] Rate limit exceeded from 192.0.2.10") {
+		t.Errorf("rate-limit event does not match Fail2ban filter: %q", rateLimit)
+	}
+}
+
+func TestFormatSecurityEntryIncludesReportMetadataWithoutContent(t *testing.T) {
+	ts := time.Date(2026, 5, 13, 10, 58, 0, 0, time.UTC)
+	got := FormatSecurityEntry("text", Entry{
+		Time:     ts,
+		Event:    "security.report_received",
+		Category: "security",
+		Details: map[string]any{
+			"tracking_id": "sec_0123456789abcdef",
+			"notified":    true,
+			"severity":    "high",
+			"component":   "short URLs",
+			"body":        "private vulnerability details",
+		},
+	})
+	for _, want := range []string{"security.report_received", "tracking_id=sec_0123456789abcdef", "notified=true", "severity=high", "component=short URLs"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("FormatSecurityEntry() = %q, missing %q", got, want)
+		}
+	}
+	if strings.Contains(got, "private vulnerability details") {
+		t.Fatalf("FormatSecurityEntry() leaked report content: %q", got)
+	}
+}
+
 func TestFormatSyslogRFC3164(t *testing.T) {
 	ts := time.Date(2026, 5, 13, 10, 58, 0, 0, time.UTC)
 	got := FormatSyslogRFC3164("hostname", "shortner", 1234, ts, "auth: token_id=xxx ip=1.2.3.4 result=fail reason=invalid_token")

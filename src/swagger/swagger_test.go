@@ -126,7 +126,7 @@ func TestDocumentIncludesRegisteredAliasesAndContractDetails(t *testing.T) {
 	if openAPISchema["$ref"] != "#/components/schemas/OpenAPIDocument" {
 		t.Errorf("OpenAPI endpoint response schema = %v", openAPISchema["$ref"])
 	}
-	updateToken := document.Paths["/api/{api_version}/server/preferences/tokens/{id}"]["patch"]
+	updateToken := document.Paths["/api/{api_version}/server/preferences/tokens/{token_id}"]["patch"]
 	updateBody := updateToken["requestBody"].(map[string]any)["content"].(map[string]any)["application/json"].(map[string]any)
 	if updateBody["example"] == nil {
 		t.Error("token update request example is missing")

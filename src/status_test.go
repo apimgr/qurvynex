@@ -265,12 +265,12 @@ func TestPrintPendingUpdate(t *testing.T) {
 	}
 
 	if err := db.SaveUpdateCheckState(context.Background(), storeForStatusTest(t, dbPath), db.UpdateCheckState{
-		Channel: "beta", CurrentVersion: version.String(), LatestVersion: "v99.0.0", Available: true, CheckedAt: time.Now().UTC(),
+		Channel: "beta", CurrentVersion: version.String(), LatestVersion: "99.0.0", Available: true, CheckedAt: time.Now().UTC(),
 	}); err != nil {
 		t.Fatalf("save pending update state: %v", err)
 	}
 	out, _, _ = captureOutput(t, func() int { printPendingUpdate(p); return 0 })
-	if !strings.Contains(out, "Update available: ") || !strings.Contains(out, "v99.0.0") {
+	if !strings.Contains(out, "Update available: ") || !strings.Contains(out, "99.0.0") {
 		t.Errorf("output = %q, want the pending-update notice", out)
 	}
 	if !strings.Contains(out, "channel beta") {
