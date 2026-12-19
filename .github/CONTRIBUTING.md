@@ -16,6 +16,6 @@ relevant documentation and server-rendered pages. Pull requests should target
 ## Security reports
 
 Do not report vulnerabilities in public issues. Use [GitHub private
-vulnerability reporting](https://github.com/apimgr/shortner/security/advisories/new)
+vulnerability reporting](https://github.com/apimgr/qurvynex/security/advisories/new)
 as the primary channel. See [SECURITY.md](SECURITY.md) for the complete
 reporting and disclosure process.

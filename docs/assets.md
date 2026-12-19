@@ -1,6 +1,6 @@
 # Artwork and Static Assets
 
-Shortner's bundled artwork is original project content, owned by casjay and
+Qurvynex's bundled artwork is original project content, owned by casjay and
 released under the MIT License in `LICENSE.md`. The source SVG files are the
 editable masters; PNG and ICO files are generated runtime variants embedded in
 the server binary. Every item in the inventory below is covered by that license
@@ -10,9 +10,9 @@ and has no third-party source.
 
 | Asset ID | Category and accents | Master file | Master format, size, bytes | License | Approval and QA |
 |----------|----------------------|-------------|--------------------------|---------|-----------------|
-| `shortner-mark` | App mark; cyan, electric blue, navy, small violet accent | `src/server/static/icons/shortner-mark.svg` | SVG, 1024×1024, 3211 bytes | MIT; `LICENSE.md` | Generated project artwork; not claimed as canonical or formally approved. SVG XML parsed and rendered; every raster size reviewed in a contact sheet and representative smallest, standard, maskable, and Apple sizes inspected individually. |
-| `shortner-og` | Social card; cyan, electric blue, navy, white text, small violet accent | `src/server/static/images/shortner-og.svg` | SVG, 1200×630, 3349 bytes | MIT; `LICENSE.md` | Generated project artwork; not claimed as canonical or formally approved. SVG XML parsed and rendered; exact text checked at full size. |
-| `shortner-splash` | iPhone splash; cyan, electric blue, navy | `src/server/static/splash/iphone-splash.svg` | SVG, 1179×2556, 2066 bytes | MIT; `LICENSE.md` | Generated project artwork; not claimed as canonical or formally approved. SVG XML parsed and rendered; both raster sizes inspected. |
+| `qurvynex-mark` | App mark; cyan, electric blue, navy, small violet accent | `src/server/static/icons/qurvynex-mark.svg` | SVG, 1024×1024, 3211 bytes | MIT; `LICENSE.md` | Generated project artwork; not claimed as canonical or formally approved. SVG XML parsed and rendered; every raster size reviewed in a contact sheet and representative smallest, standard, maskable, and Apple sizes inspected individually. |
+| `qurvynex-og` | Social card; cyan, electric blue, navy, white text, small violet accent | `src/server/static/images/qurvynex-og.svg` | SVG, 1200×630, 3349 bytes | MIT; `LICENSE.md` | Generated project artwork; not claimed as canonical or formally approved. SVG XML parsed and rendered; exact text checked at full size. |
+| `qurvynex-splash` | iPhone splash; cyan, electric blue, navy | `src/server/static/splash/iphone-splash.svg` | SVG, 1179×2556, 2066 bytes | MIT; `LICENSE.md` | Generated project artwork; not claimed as canonical or formally approved. SVG XML parsed and rendered; both raster sizes inspected. |
 
 ## Runtime files
 
@@ -40,7 +40,7 @@ contact sheet, with the 16×16 and 32×32 favicons, 128×128 standard icon, and
 | `src/server/static/icons/icon-maskable-192.png` | PNG | 192×192 | sRGB | 29722 | Pass; contact-sheet inspection; opaque background and safe-area padding verified. |
 | `src/server/static/icons/icon-maskable-512.png` | PNG | 512×512 | sRGB | 129770 | Pass; inspected at native size; opaque background and safe-area padding verified. |
 | `src/server/static/icons/apple-touch-icon.png` | PNG | 180×180 | sRGBA | 29415 | Pass; contact-sheet inspection. |
-| `src/server/static/images/shortner-og.png` | PNG | 1200×630 | sRGB | 136617 | Pass; inspected at full size; `CasjaysDev` and `Shortner` spelling and legibility checked. |
+| `src/server/static/images/qurvynex-og.png` | PNG | 1200×630 | sRGB | 136617 | Pass; inspected at full size; `CasjaysDev` and `Qurvynex` spelling and legibility checked. |
 | `src/server/static/splash/iphone-1179x2556.png` | PNG | 1179×2556 | sRGB | 216166 | Pass; inspected at full size. |
 | `src/server/static/splash/iphone-1284x2778.png` | PNG | 1284×2778 | sRGB | 429245 | Pass; inspected at full size. |
 

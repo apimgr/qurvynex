@@ -2,8 +2,8 @@
 
 ## Files
 
-`{config_dir}` is `/etc/apimgr/shortner` for a system installation,
-`~/.config/apimgr/shortner` for a user installation, and `/config` in the
+`{config_dir}` is `/etc/apimgr/qurvynex` for a system installation,
+`~/.config/apimgr/qurvynex` for a user installation, and `/config` in the
 container. See [Installation](installation.md#filesystem-paths) for details.
 
 | File | Purpose |
@@ -88,7 +88,7 @@ are also applied on every start; command-line flags take precedence.
 | Variable | Effect |
 |----------|--------|
 | `NO_COLOR`, `TERM` | Terminal output policy |
-| `SHORTNER_OUTPUT_COLOR`, `SHORTNER_OUTPUT_EMOJI` | Named terminal preference overrides; non-TTY, `NO_COLOR`, and `TERM=dumb` rules still apply |
+| `QURVYNEX_OUTPUT_COLOR`, `QURVYNEX_OUTPUT_EMOJI` | Named terminal preference overrides; non-TTY, `NO_COLOR`, and `TERM=dumb` rules still apply |
 | `HOSTNAME` | OS/container-provided hostname fallback after `os.Hostname()`; not an operator setting and never saved |
 | `DOMAIN`, `PORT`, `LISTEN`, `MODE`, `DEBUG`, `PID_FILE`, `TZ` | Host, listener, mode, debug, PID path and server display timezone |
 | `CONFIG_DIR`, `DATA_DIR`, `LOG_DIR`, `DATABASE_DIR`, `BACKUP_DIR`, `CACHE_DIR` | Directory locations |
@@ -130,10 +130,10 @@ under Backup and Restore.
 
 | Command-scoped variable | Used by | Effect |
 |-------------------------|---------|--------|
-| `SHORTNER_OUTPUT_COLOR` | Every binary, for its own terminal output | Sets `output.color`; it cannot enable color on non-TTY output, override non-empty `NO_COLOR`, or enable ANSI under `TERM=dumb` |
-| `SHORTNER_OUTPUT_EMOJI` | Every binary, for its own terminal output | Sets `output.emoji`; it cannot override non-TTY output, non-empty `NO_COLOR`, or `TERM=dumb` |
-| `SHORTNER_BACKUP_PASSWORD` | Restore and backup test commands | Supplies the encrypted archive password; never logged |
-| `SHORTNER_BACKUP_PASSWORD_NEW` | Encrypted restore | Supplies the new password for future scheduled backups; stored encrypted in `secrets.yml`, never logged |
+| `QURVYNEX_OUTPUT_COLOR` | Every binary, for its own terminal output | Sets `output.color`; it cannot enable color on non-TTY output, override non-empty `NO_COLOR`, or enable ANSI under `TERM=dumb` |
+| `QURVYNEX_OUTPUT_EMOJI` | Every binary, for its own terminal output | Sets `output.emoji`; it cannot override non-TTY output, non-empty `NO_COLOR`, or `TERM=dumb` |
+| `QURVYNEX_BACKUP_PASSWORD` | Restore and backup test commands | Supplies the encrypted archive password; never logged |
+| `QURVYNEX_BACKUP_PASSWORD_NEW` | Encrypted restore | Supplies the new password for future scheduled backups; stored encrypted in `secrets.yml`, never logged |
 
 ## Upgrading
 
@@ -312,7 +312,7 @@ Configure both `cert` and `key` together. `min_version` accepts `TLS1.2` or
 `TLS1.3` and defaults to `TLS1.2`.
 
 The default address `[::]` listens on IPv4 and IPv6. If the kernel does not
-support IPv6 sockets, Shortner falls back to `0.0.0.0` and logs one warning.
+support IPv6 sockets, Qurvynex falls back to `0.0.0.0` and logs one warning.
 Setting `server.address` or `LISTEN` explicitly to `0.0.0.0` keeps the listener
 IPv4-only; it is never widened to all interfaces or another address.
 
@@ -330,11 +330,11 @@ token:
 ```
 
 The primary owner token is issued when a new anonymous owner is created.
-`shortner-cli` saves a token returned by a creation to its private `cli.yml`
+`qurvynex-cli` saves a token returned by a creation to its private `cli.yml`
 when no token was supplied for that run, then reuses it for later commands.
 Linked tokens can be named and given an expiry from the owner-token page.
 The primary-token cookie name is the fixed IDEA.md project variable
-`shortner_owner_token_zgnygola`. It is HttpOnly, Secure, SameSite=Strict,
+`qurvynex_owner_token_zgnygola`. It is HttpOnly, Secure, SameSite=Strict,
 and its configured browser-cookie lifetime slides forward on valid owner-cookie
 use. The primary token itself never expires. `idle_purge_days: 0` disables
 idle purging; owners with links are never purged.
@@ -344,7 +344,7 @@ token's SHA-256 hash. Entries live for at most 30 seconds, are capped at the
 token's expiry, and are removed immediately when a token is rotated, revoked,
 or moved during an owner merge. Cache hits still reject expired tokens.
 
-When `seo.og_image` is empty, Shortner uses its embedded default social
+When `seo.og_image` is empty, Qurvynex uses its embedded default social
 card. See [Artwork and Static Assets](assets.md) for the bundled asset
 inventory.
 
@@ -547,7 +547,7 @@ log:
     forward_debug: false
     address: ""
     transport: udp
-    app_name: shortner
+    app_name: qurvynex
     facility: user
     tls:
       verify_peer: true
@@ -584,7 +584,7 @@ The read-only Loki delivery-status endpoint uses its own generated
 ```yaml
 cache:
   type: "memory"
-  prefix: "shortner:"
+  prefix: "qurvynex:"
   ttl: "1h"
 ```
 
@@ -721,7 +721,7 @@ sources as every other setting. Put them in `server.yml` or an optional
 
 ```yaml
 branding:
-  title: "Shortner"
+  title: "Qurvynex"
   tagline: ""
   description: ""
   favicon: ""
@@ -796,7 +796,7 @@ protocol maximum of 50,000 URLs per sitemap page is always enforced.
 associate image assets with links.
 
 Public HTML pages emit route-specific robots directives, canonical URLs,
-Open Graph and Twitter metadata, and JSON-LD. The embedded Shortner artwork is
+Open Graph and Twitter metadata, and JSON-LD. The embedded Qurvynex artwork is
 the default Open Graph image when `seo.og_image` is empty. SEO
 verification values are validated before rendering; invalid entries are
 omitted with a startup warning. `canonical` overrides the request origin,
@@ -841,7 +841,7 @@ page:
       default: ""
       es: ""
     mcp: |
-      ## Shortner tools
+      ## Qurvynex tools
 
       Use the MCP tools to create short links, find links owned by your token,
       and inspect click statistics. Authenticated owner tokens can create,
@@ -853,7 +853,7 @@ page:
 
       The available operations come from the live OpenAPI registry. Link
       creation is hidden from anonymous MCP clients because it can issue an
-      owner credential; use an existing linked token created in Shortner's
+      owner credential; use an existing linked token created in Qurvynex's
       token preferences.
   contact:
     enabled: true
@@ -1103,8 +1103,8 @@ do not toggle it by hand. The scheduled-backup password is stored encrypted
 under `backup.encryption.password` in `secrets.yml`; the archive copy
 does not contain it. Encrypted restores need
 the archive password and a separate new scheduled-backup password. The CLI
-prompts for both; `SHORTNER_BACKUP_PASSWORD` and
-`SHORTNER_BACKUP_PASSWORD_NEW` support non-interactive use. An empty new
+prompts for both; `QURVYNEX_BACKUP_PASSWORD` and
+`QURVYNEX_BACKUP_PASSWORD_NEW` support non-interactive use. An empty new
 password stops restore before any live files change.
 
 Retention categories are exclusive: January 1 backups are yearly, other
@@ -1152,7 +1152,7 @@ update:
 Valid branches are `stable`, `beta`, and `devel`. With `auto_install`
 off — the default — the `update_check` task only notifies. `defer_days`
 (0–365) makes the scheduled check ignore releases younger than that many
-days; an explicit `shortner --update` bypasses the defer window.
+days; an explicit `qurvynex --update` bypasses the defer window.
 The `devel` channel ignores `defer_days`; its nightly release is newer only
 when its `published_at` is more than one hour after the running release's
 publication time, or the binary's embedded build epoch when release metadata
@@ -1388,7 +1388,7 @@ web:
     include_schemas: false
     custom_sections: []
   security:
-    report_url: "https://github.com/apimgr/shortner/security/advisories/new"
+    report_url: "https://github.com/apimgr/qurvynex/security/advisories/new"
     expires: ""
     keyservers:
       - keys.openpgp.org
@@ -1519,7 +1519,7 @@ The server configuration model exposes the following static YAML leaf keys. Dyna
 | `branding.favicon` | string | embedded default | No | Favicon asset path or embedded default used by rendered pages. |
 | `branding.logo` | string | embedded default | No | Logo asset path or embedded default used by rendered pages. |
 | `branding.tagline` | string | empty | No | Short tagline displayed with the site title. |
-| `branding.title` | string | `Shortner` (`app_name`) | No | Application display name used in branding, page titles, About, and email; an explicit value overrides it. |
+| `branding.title` | string | `Qurvynex` (`app_name`) | No | Application display name used in branding, page titles, About, and email; an explicit value overrides it. |
 
 #### Server Cache
 
@@ -1531,7 +1531,7 @@ The server configuration model exposes the following static YAML leaf keys. Dyna
 | `cache.password` | string | empty | No | Password used to authenticate to the Redis or Valkey cache. |
 | `cache.pool_size` | integer | 10 | No | Maximum number of open cache connections. |
 | `cache.port` | integer | 6379 | No | TCP port of the Redis or Valkey cache server. |
-| `cache.prefix` | string | `shortner:` | No | Prefix applied to keys stored in the cache. |
+| `cache.prefix` | string | `qurvynex:` | No | Prefix applied to keys stored in the cache. |
 | `cache.timeout` | string | `5s` | No | Timeout applied to cache operations. |
 | `cache.tls` | boolean | false | No | Enables TLS for the cache connection. |
 | `cache.tls_ca` | string | empty | No | CA certificate file used to verify the cache server certificate. |
@@ -1859,7 +1859,7 @@ The server configuration model exposes the following static YAML leaf keys. Dyna
 | `page.contact.captcha_site_key` | string | `` | No | Public site key rendered by the configured contact-form captcha provider. |
 | `page.contact.enabled` | boolean | true | No | Enables the public contact page and its submission handler. |
 | `page.contact.success_message` | string | `Thank you for your message. We'll respond soon.` | No | Confirmation text shown after a contact submission succeeds. |
-| `page.help.mcp` | string | embedded Shortner-specific Markdown | No | Project-specific MCP tool guidance appended to the base connection instructions. |
+| `page.help.mcp` | string | embedded Qurvynex-specific Markdown | No | Project-specific MCP tool guidance appended to the base connection instructions. |
 
 #### Server Pidfile
 
@@ -2174,7 +2174,7 @@ trusted-proxy requests.
 | `web.security.expires` | string | `` | No | Expires is the RFC 9116 Expires value |
 | `web.security.keyservers` | list of string | [] | No | Keyservers receive the project's PGP public key on generate/rotate. |
 | `web.security.policy` | string | `` | No | Policy is the disclosure-policy body rendered at /server/security/policy |
-| `web.security.report_url` | string | `https://github.com/apimgr/shortner/security/advisories/new` | No | ReportURL is the primary reporting channel: the repository's private vulnerability reporting form |
+| `web.security.report_url` | string | `https://github.com/apimgr/qurvynex/security/advisories/new` | No | ReportURL is the primary reporting channel: the repository's private vulnerability reporting form |
 
 #### Web Ui
 

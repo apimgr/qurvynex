@@ -13,13 +13,13 @@ ID is the decimal `links.id` primary key.
 
 ## Project variables
 
-project_name:    shortner
+project_name:    qurvynex
 project_org:     apimgr
-# FROZEN — equals project_name on first install, never changes
-internal_name:   shortner
+# FROZEN — reset only for an explicit repo rename with coordinated host migration
+internal_name:   qurvynex
 # FROZEN — equals project_org on first install, never changes
 internal_org:    apimgr
-app_name:        Shortner
+app_name:        Qurvynex
 official_site:   https://csj.lol
 maintainer_name: casjay
 maintainer_email: casjay@yahoo.com

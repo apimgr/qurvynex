@@ -1,5 +1,5 @@
 ---
-name: shortner project memory
+name: qurvynex project memory
 description: Index of durable project-specific knowledge
 type: project
 ---

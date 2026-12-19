@@ -1,9 +1,9 @@
-# shortner
+# qurvynex
 
 Self-hosted URL shortener with an API, a JavaScript-optional web
 interface, and privacy-preserving per-link click analytics.
 
-`shortner` is a single static Go binary with no runtime dependencies. It
+`qurvynex` is a single static Go binary with no runtime dependencies. It
 ships its own HTTP server, SQLite database by default, task scheduler,
 metrics exporter, backup system, GeoIP lookup, email notifier, and
 self-updater. Remote libSQL, PostgreSQL, MySQL/MariaDB, and MSSQL databases
@@ -54,7 +54,7 @@ tiers, no license keys, and no telemetry.
 ## Getting Started
 
 ```bash
-shortner
+qurvynex
 ```
 
 That is the whole first run. The binary creates its configuration and data

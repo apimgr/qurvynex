@@ -29,8 +29,8 @@
 ## TERMINOLOGY
 | Term | Meaning |
 |---|---|
-| Server | Main `shortner` binary and web/API service. |
-| Client | Required companion `shortner-cli` binary. |
+| Server | Main `qurvynex` binary and web/API service. |
+| Client | Required companion `qurvynex-cli` binary. |
 
 ## QUICK REFERENCE
 Before each edit: read the current file, reread its relevant AI.md clauses, search for existing behavior, then update paired docs/pages and verify.

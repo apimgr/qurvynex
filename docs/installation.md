@@ -1,6 +1,6 @@
 # Installation
 
-`shortner` is distributed as a single static binary with no runtime
+`qurvynex` is distributed as a single static binary with no runtime
 dependencies. There is nothing to install alongside it — no database
 server, no interpreter, no shared libraries.
 
@@ -24,23 +24,23 @@ Releases are published on GitHub with SHA-256 and SHA-512 checksums, an
 SBOM, and build provenance attestation.
 
 ```bash
-curl -q -LSsf -o shortner \
-  https://github.com/apimgr/shortner/releases/latest/download/shortner-linux-amd64
+curl -q -LSsf -o qurvynex \
+  https://github.com/apimgr/qurvynex/releases/latest/download/qurvynex-linux-amd64
 curl -q -LSsf -o sha256.txt \
-  https://github.com/apimgr/shortner/releases/latest/download/sha256.txt
-grep -- shortner-linux-amd64 sha256.txt | sha256sum -c -
-chmod +x shortner
-sudo mv shortner /usr/local/bin/shortner
+  https://github.com/apimgr/qurvynex/releases/latest/download/sha256.txt
+grep -- qurvynex-linux-amd64 sha256.txt | sha256sum -c -
+chmod +x qurvynex
+sudo mv qurvynex /usr/local/bin/qurvynex
 ```
 
 Verify the checksum before running the binary. The built-in updater
-(`shortner --update`) performs the same SHA-256 verification automatically
+(`qurvynex --update`) performs the same SHA-256 verification automatically
 and refuses to install an artifact whose checksum does not match.
 
 ## First Run
 
 ```bash
-shortner
+qurvynex
 ```
 
 On first run the binary:
@@ -65,7 +65,7 @@ terminal; later starts do not display it again. The token remains in the
 private `secrets.yml` file for recovery:
 
 ```bash
-grep -- '^  token:' /etc/apimgr/shortner/secrets.yml
+grep -- '^  token:' /etc/apimgr/qurvynex/secrets.yml
 ```
 
 Treat that token as a root credential — it grants global authority over
@@ -80,45 +80,45 @@ privileged. Nothing is hardcoded at build time.
 
 | Purpose | Path |
 |---------|------|
-| Config | `/etc/apimgr/shortner/server.yml` |
-| Data | `/var/lib/apimgr/shortner` |
-| Database | `/var/lib/apimgr/shortner/db` |
-| Cache | `/var/cache/apimgr/shortner` |
-| Logs | `/var/log/apimgr/shortner` |
-| Backups | `/mnt/Backups/apimgr/shortner` |
-| TLS | `/etc/apimgr/shortner/ssl` |
-| PID file | `/var/run/apimgr/shortner/shortner.pid` |
+| Config | `/etc/apimgr/qurvynex/server.yml` |
+| Data | `/var/lib/apimgr/qurvynex` |
+| Database | `/var/lib/apimgr/qurvynex/db` |
+| Cache | `/var/cache/apimgr/qurvynex` |
+| Logs | `/var/log/apimgr/qurvynex` |
+| Backups | `/mnt/Backups/apimgr/qurvynex` |
+| TLS | `/etc/apimgr/qurvynex/ssl` |
+| PID file | `/var/run/apimgr/qurvynex/qurvynex.pid` |
 
 ### Linux — running as an unprivileged user
 
 | Purpose | Path |
 |---------|------|
-| Config | `~/.config/apimgr/shortner/server.yml` |
-| Data | `~/.local/share/apimgr/shortner` |
-| Cache | `~/.cache/apimgr/shortner` |
-| Logs | `~/.local/log/apimgr/shortner` |
-| Backups | `~/.local/share/Backups/apimgr/shortner` |
+| Config | `~/.config/apimgr/qurvynex/server.yml` |
+| Data | `~/.local/share/apimgr/qurvynex` |
+| Cache | `~/.cache/apimgr/qurvynex` |
+| Logs | `~/.local/log/apimgr/qurvynex` |
+| Backups | `~/.local/share/Backups/apimgr/qurvynex` |
 
 ### macOS
 
-Privileged installs live under `/Library/Application Support/apimgr/shortner`
-with logs in `/Library/Logs/apimgr/shortner`. Unprivileged installs use the
+Privileged installs live under `/Library/Application Support/apimgr/qurvynex`
+with logs in `/Library/Logs/apimgr/qurvynex`. Unprivileged installs use the
 same layout under `~/Library`.
 
 ### FreeBSD / OpenBSD / NetBSD
 
-Privileged: config in `/usr/local/etc/apimgr/shortner`, data in
-`/var/db/apimgr/shortner`, logs in `/var/log/apimgr/shortner`, backups in
-`/var/backups/apimgr/shortner`. Unprivileged installs fall back to the
+Privileged: config in `/usr/local/etc/apimgr/qurvynex`, data in
+`/var/db/apimgr/qurvynex`, logs in `/var/log/apimgr/qurvynex`, backups in
+`/var/backups/apimgr/qurvynex`. Unprivileged installs fall back to the
 Linux unprivileged layout.
 
 ### Windows
 
-Privileged (Administrator) installs use `%ProgramData%\apimgr\shortner\config`
+Privileged (Administrator) installs use `%ProgramData%\apimgr\qurvynex\config`
 for configuration, with data, cache, logs, and SSL under their documented
-`%ProgramData%\apimgr\shortner\` directories.
-Unprivileged installs use `%AppData%\apimgr\shortner` for configuration
-and `%LocalAppData%\apimgr\shortner` for data, cache, and logs.
+`%ProgramData%\apimgr\qurvynex\` directories.
+Unprivileged installs use `%AppData%\apimgr\qurvynex` for configuration
+and `%LocalAppData%\apimgr\qurvynex` for data, cache, and logs.
 
 ### Containers
 
@@ -127,11 +127,11 @@ flattened layout instead:
 
 | Purpose | Path |
 |---------|------|
-| Config | `/config/shortner/server.yml` |
-| Data | `/data/shortner` |
+| Config | `/config/qurvynex/server.yml` |
+| Data | `/data/qurvynex` |
 | Database | `/data/db/sqlite` |
-| Logs | `/data/log/shortner` |
-| Backups | `/data/backups/shortner` |
+| Logs | `/data/log/qurvynex` |
+| Backups | `/data/backups/qurvynex` |
 
 Every path can be overridden individually — see
 [Configuration](configuration.md#directory-overrides).
@@ -139,22 +139,22 @@ Every path can be overridden individually — see
 ## Docker
 
 The published image runs `tini` as PID 1, uses `STOPSIGNAL SIGRTMIN+3`,
-and has a `HEALTHCHECK` that calls `shortner --status`.
+and has a `HEALTHCHECK` that calls `qurvynex --status`.
 
 ```bash
-DEPLOY_DIR="$HOME/.local/share/apimgr/shortner"
+DEPLOY_DIR="$HOME/.local/share/apimgr/qurvynex"
 mkdir -p "$DEPLOY_DIR/config" "$DEPLOY_DIR/data"
 docker run -d \
-  --name shortner \
+  --name qurvynex \
   -p 172.17.0.1:64580:80 \
   -e PORT=80 \
   -v "$DEPLOY_DIR/config:/config:z" \
   -v "$DEPLOY_DIR/data:/data:z" \
-  ghcr.io/apimgr/shortner:latest
+  ghcr.io/apimgr/qurvynex:latest
 ```
 
 To remove this exact container while also removing any anonymous volumes it
-created, stop it and use `docker rm -v shortner`. Bind-mounted configuration
+created, stop it and use `docker rm -v qurvynex`. Bind-mounted configuration
 and data directories remain in place.
 
 The binary — not the entrypoint script — creates directories, fixes
@@ -176,7 +176,7 @@ source checkout, then run it from that directory so relative volume mounts
 stay out of the repository:
 
 ```bash
-DEPLOY_DIR="$HOME/.local/share/apimgr/shortner"
+DEPLOY_DIR="$HOME/.local/share/apimgr/qurvynex"
 mkdir -p "$DEPLOY_DIR"
 cp docker/docker-compose.yml "$DEPLOY_DIR/docker-compose.yml"
 (cd "$DEPLOY_DIR" && docker compose up -d)
@@ -203,7 +203,7 @@ then drops to the service account. The systemd unit creates its required
 writable directories before applying the `ProtectSystem=true` sandbox.
 
 ```bash
-sudo shortner --service --install
+sudo qurvynex --service --install
 ```
 
 An unprivileged install uses a user-level service when the platform provides
@@ -216,12 +216,12 @@ Supported system init integrations:
 
 | Init system | Installed to |
 |-------------|--------------|
-| systemd | `/etc/systemd/system/shortner.service` |
-| OpenRC | `/etc/init.d/shortner` |
-| SysVinit | `/etc/init.d/shortner` |
-| runit | `/etc/sv/shortner/run` and `/etc/sv/shortner/log/run` |
-| s6 | `/etc/s6/sv/shortner/run` and `/etc/s6/sv/shortner/log/run` |
-| rc.d (BSD) | `/usr/local/etc/rc.d/shortner` |
+| systemd | `/etc/systemd/system/qurvynex.service` |
+| OpenRC | `/etc/init.d/qurvynex` |
+| SysVinit | `/etc/init.d/qurvynex` |
+| runit | `/etc/sv/qurvynex/run` and `/etc/sv/qurvynex/log/run` |
+| s6 | `/etc/s6/sv/qurvynex/run` and `/etc/s6/sv/qurvynex/log/run` |
+| rc.d (BSD) | `/usr/local/etc/rc.d/qurvynex` |
 | launchd (macOS) | `/Library/LaunchDaemons/` |
 | Windows SCM | Registered as a service under a Virtual Service Account |
 
@@ -233,7 +233,7 @@ installed but inactive `systemctl` does not count as running systemd.
 
 ### The service account
 
-A dedicated `shortner` user and group are created with a matching UID and
+A dedicated `qurvynex` user and group are created with a matching UID and
 GID, chosen by walking down from the top of the OS-safe range and skipping
 reserved IDs. The account gets a no-login shell and no password, and its
 home directory is the data directory. An existing same-name system account
@@ -245,17 +245,17 @@ Runtime config, database, backup, cache, log, PID, and binary-update paths
 are included in the systemd unit's writable-path allowances. The binary
 starts with the privilege needed for setup and drops to its service identity
 after privileged port binding. Windows services explicitly use
-`NT SERVICE\shortner`; their managed data paths grant access to that virtual
+`NT SERVICE\qurvynex`; their managed data paths grant access to that virtual
 service account.
 
 ### Managing the service
 
 ```bash
-sudo shortner --service start
-sudo shortner --service stop
-sudo shortner --service restart
-sudo shortner --service reload
-sudo shortner --service status
+sudo qurvynex --service start
+sudo qurvynex --service stop
+sudo qurvynex --service restart
+sudo qurvynex --service reload
+sudo qurvynex --service status
 ```
 
 `reload` asks the service manager to re-read the installed service definition
@@ -266,7 +266,7 @@ and that the changed definition applies at the next start.
 ### Disabling and uninstalling
 
 ```bash
-sudo shortner --service --disable
+sudo qurvynex --service --disable
 ```
 
 Stops and disables the service but leaves the service file, the
@@ -274,7 +274,7 @@ configuration, the data, and the system user in place. The command prints
 how to re-enable it.
 
 ```bash
-sudo shortner --service --uninstall
+sudo qurvynex --service --uninstall
 ```
 
 This is destructive. It prompts before touching anything:
@@ -304,7 +304,7 @@ never accepts or stores that password.
 
 ## Reverse Proxy
 
-Run `shortner` behind a reverse proxy for TLS termination if you are not
+Run `qurvynex` behind a reverse proxy for TLS termination if you are not
 using its built-in ACME support. Private address ranges are always trusted
 as proxies; add any others under `proxy.trusted` so
 that the client IP used for rate limiting, GeoIP, and click records is
@@ -316,8 +316,8 @@ See [Integrations](integrations.md#reverse-proxies) for a worked example.
 ## Upgrading
 
 ```bash
-shortner --update check
-shortner --update
+qurvynex --update check
+qurvynex --update
 ```
 
 The updater queries GitHub Releases for the configured channel, verifies
@@ -331,5 +331,5 @@ If you installed without `--service --install`, remove the binary and the
 directories listed above. Take a backup first if the data matters:
 
 ```bash
-shortner --maintenance backup
+qurvynex --maintenance backup
 ```

@@ -5,7 +5,7 @@
 ## CRITICAL - NEVER DO
 - Never build, test, or run Go binaries on the host; use `casjaysdev/go:latest` through approved project commands.
 - Never enable CGO or omit `CGO_ENABLED=0` for builds.
-- Never omit the required `shortner-cli` companion or its shared CLI behavior.
+- Never omit the required `qurvynex-cli` companion or its shared CLI behavior.
 - Never print secrets, tokens, or passwords in CLI output or logs, except the newly generated operator token in the first-start server banner; later starts print no token line.
 - Root-run maintenance commands repair runtime directories and ownership, then drop to the service identity before database access or application-file writes.
 
@@ -27,7 +27,7 @@
 ## KEY DECISIONS (pre-answered)
 | Question | Answer | Spec Reference |
 |---|---|---|
-| Is the companion client required? | Yes, `shortner-cli`. | PART 32 |
+| Is the companion client required? | Yes, `qurvynex-cli`. | PART 32 |
 | Is CGO allowed? | No. | PART 7 |
 
 ## QUICK REFERENCE

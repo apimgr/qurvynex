@@ -116,7 +116,7 @@ review them, and promote them to the snapshot paths in the same change:
 ```bash
 set -e
 mkdir -p "$PROJECT_TMP_DIR/runs"
-RUN_DIR=$(mktemp -d "$PROJECT_TMP_DIR/runs/shortner-XXXXXX")
+RUN_DIR=$(mktemp -d "$PROJECT_TMP_DIR/runs/qurvynex-XXXXXX")
 trap 'if [ -d "$RUN_DIR" ]; then rm -r -- "$RUN_DIR"; fi' EXIT
 go run ./src/api-spec-gen --output-dir "$RUN_DIR/generated-api"
 cp -- "$RUN_DIR/generated-api/openapi.json" src/swagger/openapi.json
@@ -234,7 +234,7 @@ The format is chosen in this order:
 3. **User-Agent** — non-interactive HTTP tools (`curl`, `wget`, `httpie`,
    common HTTP libraries) get text. An empty or missing User-Agent uses the
    browser/API default. The interactive
-   `shortner-cli` gets JSON; browser clients get JSON from API routes and
+   `qurvynex-cli` gets JSON; browser clients get JSON from API routes and
    HTML from frontend routes. Text browsers receive no-JavaScript HTML.
 
 So `curl` gets readable text without flags, while an ordinary browser gets
@@ -493,7 +493,7 @@ Every field is safe for anyone to see. Response:
 ```json
 {
   "project": {
-    "name": "Shortner",
+    "name": "Qurvynex",
     "tagline": "...",
     "description": "..."
   },
@@ -571,7 +571,7 @@ against that mirror. Writes are journaled for replay when the remote returns;
 without a usable mirror, the server remains in maintenance and returns `503`
 for application operations.
 
-The `shortner --status` command queries this local health endpoint: it exits
+The `qurvynex --status` command queries this local health endpoint: it exits
 `0` for `healthy` or `restart_required`, and `1` for degraded or unavailable
 health. On Windows it also reports the Service Control Manager state; the exit
 code follows the health result.

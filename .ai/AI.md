@@ -1,4 +1,4 @@
-# shortner Generic AI Memory
+# qurvynex Generic AI Memory
 
 Read `AGENTS.md`, `AI.md`, and `IDEA.md` before project work. `AI.md` is the
 read-only implementation specification. Follow the current relevant PART and

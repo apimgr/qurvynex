@@ -1,6 +1,6 @@
 # Translation Guide
 
-The server and `shortner-cli` embed the same locale catalogs from
+The server and `qurvynex-cli` embed the same locale catalogs from
 `src/common/i18n/locales/`. The eight supported languages are English (`en`),
 Spanish (`es`), Chinese (`zh`), French (`fr`), Arabic (`ar`), German (`de`),
 Italian (`it`), and Japanese (`ja`). English is the reference and fallback.

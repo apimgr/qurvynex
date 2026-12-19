@@ -1,13 +1,13 @@
 # CLI Reference
 
-This page documents both binaries: the `shortner` server and the
-`shortner-cli` client. The server sections come first; the client is
-documented under [Client](#client-shortner-cli).
+This page documents both binaries: the `qurvynex` server and the
+`qurvynex-cli` client. The server sections come first; the client is
+documented under [Client](#client-qurvynex-cli).
 
 ## Invocation
 
 ```
-shortner [flags] [subcommand]
+qurvynex [flags] [subcommand]
 ```
 
 Run with no arguments to initialize if needed and start the server. The
@@ -28,14 +28,14 @@ behaves correctly if you rename it.
 | `--daemon` | Run in the background (ignored inside containers) |
 | `--shell {value}` | Shell integration: `completions`, `init`, `help` |
 
-The first line of `shortner --version` is
-`shortner {project_version} ({short_commit})`; the remaining lines report the
+The first line of `qurvynex --version` is
+`qurvynex {project_version} ({short_commit})`; the remaining lines report the
 build date, Go version, and OS/architecture.
 
 ## Tor maintenance
 
 Tor operations use the authenticated maintenance namespace. Run
-`shortner --maintenance tor --help` for the command list. Mutating actions
+`qurvynex --maintenance tor --help` for the command list. Mutating actions
 require root/Administrator or the configured operator token; identity-changing
 actions require the documented typed confirmation.
 
@@ -44,7 +44,7 @@ endpoints so only the server process controls its embedded Tor instance.
 `tor status` and `tor validate` can inspect local state when the server is
 stopped; restart, regenerate, vanity start/stop/apply, and key import require a
 running server. Vanity searches run in the server as background jobs and can
-be cancelled with `shortner --maintenance tor vanity stop`.
+be cancelled with `qurvynex --maintenance tor vanity stop`.
 `tor import-keys <path>` takes a directory containing Tor's
 `hs_ed25519_secret_key` file.
 Destructive Tor operations prompt before changing identity; add `--yes` to
@@ -55,7 +55,7 @@ disable color. `--color on` forces ANSI color on an interactive terminal,
 including when `TERM=dumb`; it never adds control sequences to non-terminal
 output.
 
-`shortner-cli --version` always prints its local version immediately without
+`qurvynex-cli --version` always prints its local version immediately without
 creating configuration or opening the interactive interface. When a server is
 configured or supplied with `--server`, it makes a bounded autodiscovery
 request and adds the server URL and version when reachable. It warns on a
@@ -88,7 +88,7 @@ Each has a matching environment variable; the flag always wins. See
 ## Service
 
 ```
-shortner --service {verb}
+qurvynex --service {verb}
 ```
 
 | Verb | Effect |
@@ -116,7 +116,7 @@ prompts because `su` exists; after you accept an operation's elevation prompt,
 `su` may be tried last in an interactive terminal. Windows uses UAC only in
 an interactive desktop. Without a desktop, the command-line `runas` fallback
 is offered only in an interactive console after you choose it; Windows then
-asks for the target account and credentials. Shortner never captures or
+asks for the target account and credentials. Qurvynex never captures or
 stores the password. If no eligible method is available, system-service
 management reports the privilege requirement without prompting.
 
@@ -135,7 +135,7 @@ supported init systems and the service account.
 ## Update
 
 ```
-shortner --update [subcommand]
+qurvynex --update [subcommand]
 ```
 
 | Subcommand | Effect |
@@ -202,7 +202,7 @@ task — an explicit `--update` ignores it.
 ## Scheduler
 
 ```
-shortner --maintenance scheduler {verb} [task_id]
+qurvynex --maintenance scheduler {verb} [task_id]
 ```
 
 | Verb | Effect |
@@ -222,8 +222,8 @@ tasks, are listed in
 ## Email
 
 ```
-shortner email {verb} [argument]
-shortner --maintenance email {verb} [argument]
+qurvynex email {verb} [argument]
+qurvynex --maintenance email {verb} [argument]
 ```
 
 | Verb | Effect |
@@ -268,12 +268,12 @@ is queued and nothing is retried. See
 ## Backup and Restore
 
 ```
-shortner --maintenance backup [file]
-shortner --maintenance backup list
-shortner --maintenance backup test [file]
-shortner --maintenance backup delete {filename}
-shortner --maintenance restore [file]
-shortner --maintenance security export TRACKING_ID [--output FILE]
+qurvynex --maintenance backup [file]
+qurvynex --maintenance backup list
+qurvynex --maintenance backup test [file]
+qurvynex --maintenance backup delete {filename}
+qurvynex --maintenance restore [file]
+qurvynex --maintenance security export TRACKING_ID [--output FILE]
 ```
 
 Security report export writes the encrypted report message to
@@ -316,7 +316,7 @@ incremental is tied to its base full and restore applies the base before the
 incremental changes and deletions.
 
 Restore and `backup test` read the archive password from
-`SHORTNER_BACKUP_PASSWORD` when set, otherwise from an interactive prompt.
+`QURVYNEX_BACKUP_PASSWORD` when set, otherwise from an interactive prompt.
 Backup creation never prompts: it uses the configured password or creates an
 unencrypted archive with a warning. There is no password flag, so passwords
 cannot end up in shell history or a process listing.
@@ -363,13 +363,13 @@ audit mirror do not block first-run restore.
 The `pgp` maintenance command manages the project security-report keypair:
 
 ```text
-shortner --maintenance pgp generate
-shortner --maintenance pgp rotate
-shortner --maintenance pgp publish
-shortner --maintenance pgp export public [PATH]
-shortner --maintenance pgp export private PATH
-shortner --maintenance pgp import FILE
-shortner --maintenance pgp delete
+qurvynex --maintenance pgp generate
+qurvynex --maintenance pgp rotate
+qurvynex --maintenance pgp publish
+qurvynex --maintenance pgp export public [PATH]
+qurvynex --maintenance pgp export private PATH
+qurvynex --maintenance pgp import FILE
+qurvynex --maintenance pgp delete
 ```
 
 The private key is encrypted at rest. Private-key export requires operator
@@ -383,12 +383,12 @@ operator token; unrelated users are denied. The server must be restarted
 for a mode change to take effect.
 
 ```text
-shortner --maintenance mode production
-shortner --maintenance mode development
-shortner --maintenance mode debug
-shortner --maintenance setup
-shortner --maintenance secret rotate installation_secret
-shortner --maintenance secret rotate encryption_key
+qurvynex --maintenance mode production
+qurvynex --maintenance mode development
+qurvynex --maintenance mode debug
+qurvynex --maintenance setup
+qurvynex --maintenance secret rotate installation_secret
+qurvynex --maintenance secret rotate encryption_key
 ```
 
 `setup` initializes an incomplete first run or gives root-only, read-only
@@ -408,17 +408,17 @@ resources transactionally after confirmation. Compliance reports contain
 aggregate counts and do not include owner identifiers.
 
 ```text
-shortner --maintenance data export --owner <prefix> [--output FILE]
-shortner --maintenance data delete --owner <prefix> [--yes]
-shortner --maintenance compliance report
+qurvynex --maintenance data export --owner <prefix> [--output FILE]
+qurvynex --maintenance data delete --owner <prefix> [--yes]
+qurvynex --maintenance compliance report
 ```
 
 Owner tokens can be listed without revealing their raw values, or revoked
 by prefix:
 
 ```text
-shortner --maintenance token list
-shortner --maintenance token revoke <prefix>
+qurvynex --maintenance token list
+qurvynex --maintenance token revoke <prefix>
 ```
 
 ## Signals
@@ -446,15 +446,15 @@ require a restart are logged and take effect at the next start.
 | `0` | Success, or `--status` found the server healthy or restart-required |
 | `1` | Error, or `--status` found degraded/unhealthy health or could not query the server |
 
-## Client (`shortner-cli`)
+## Client (`qurvynex-cli`)
 
-`shortner-cli` is the companion client. It is a single static binary with
+`qurvynex-cli` is the companion client. It is a single static binary with
 no runtime dependencies, built from `src/client/` for the same eight
 platforms as the server.
 
 ```
-shortner-cli [flags] [command] [args]
-shortner-cli
+qurvynex-cli [flags] [command] [args]
+qurvynex-cli
 ```
 
 Run with no command in a terminal and the client opens its interactive
@@ -502,11 +502,11 @@ default log file.
 ### Server discovery and owner tokens
 
 Before a command connects, the client checks candidate URLs with
-`GET /api/autodiscover` and accepts only a response identifying Shortner.
-Candidates are tried in this order: `--server`, `SHORTNER_SERVER_PRIMARY`,
+`GET /api/autodiscover` and accepts only a response identifying Qurvynex.
+Candidates are tried in this order: `--server`, `QURVYNEX_SERVER_PRIMARY`,
 `DOMAIN` with optional `PORT`, `server.primary` in `cli.yml`, then the
 embedded `OfficialSite`. The last value is used only when it identifies this
-Shortner server. Explicit flag or environment URLs that fail the check are
+Qurvynex server. Explicit flag or environment URLs that fail the check are
 reported; invalid configured and embedded defaults are skipped. When none
 works, an interactive client opens setup; a one-shot command reports the
 URLs it tried. A checked `--server` value is saved only when `server.primary`
@@ -539,9 +539,9 @@ Arguments are detected rather than flagged wherever possible: a bare
 piped on stdin is shortened.
 
 ```bash
-shortner-cli https://example.com/a/very/long/path
-shortner-cli abc123
-echo "https://example.com" | shortner-cli
+qurvynex-cli https://example.com/a/very/long/path
+qurvynex-cli abc123
+echo "https://example.com" | qurvynex-cli
 ```
 
 ### Client Configuration
@@ -553,7 +553,7 @@ the file `0600`, because it can hold an API token.
 Values are resolved highest-priority first:
 
 1. a command-line flag
-2. an environment variable (`SHORTNER_SERVER_PRIMARY`, `SHORTNER_TOKEN`, …)
+2. an environment variable (`QURVYNEX_SERVER_PRIMARY`, `QURVYNEX_TOKEN`, …)
 3. `cli.yml`
 4. the compiled default
 

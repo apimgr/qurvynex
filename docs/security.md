@@ -5,7 +5,7 @@
 Report security issues privately. Do not open a public issue.
 
 - **GitHub Security Advisory** —
-  <https://github.com/apimgr/shortner/security/advisories/new>
+  <https://github.com/apimgr/qurvynex/security/advisories/new>
 - **`/.well-known/security.txt`** — every running instance serves an
   RFC 9116 file listing its own contact address, policy URL, preferred
   languages, and expiry.
@@ -36,7 +36,7 @@ unavailable or the send fails, the submission still succeeds and the
 tracking ID is still issued.
 
 When SMTP is unavailable, maintainers can export the same encrypted report
-message with `shortner --maintenance security export TRACKING_ID`. The
+message with `qurvynex --maintenance security export TRACKING_ID`. The
 default `{tracking_id}.asc` file is created with mode `0600`; pass
 `--output -` to write ciphertext to standard output. The report body is
 never decrypted by the export command, and the audit log records only the
@@ -52,12 +52,12 @@ tracking ID.
     carries the encrypted report. Without one, it attaches an
     AES-256-GCM-encrypted report and warns that the server encryption key is
     required to decrypt it. PGP key management is available through
-    `shortner --maintenance pgp`; the public key endpoint returns `404`
+    `qurvynex --maintenance pgp`; the public key endpoint returns `404`
     until a key has been generated or imported.
 
 Maintainers can update status, severity, comments, the expected disclosure
 date, and an assigned CVE ID with
-`shortner --maintenance security update`. CVE IDs must match
+`qurvynex --maintenance security update`. CVE IDs must match
 `CVE-YYYY-NNNN` (at least four sequence digits). A new CVE assignment sends
 the researcher a content-free milestone email when SMTP is available; status
 and CVE messages are PGP-encrypted when the researcher supplied a public key.
@@ -105,16 +105,16 @@ be copied into Fail2ban's filter and jail directories after replacing the
 log path with the installation's `log.dir`:
 
 ```ini
-# filter.d/shortner.conf
+# filter.d/qurvynex.conf
 [Definition]
 failregex = ^\S+ \[security\] Failed login attempt from <HOST> for user .*$
             ^\S+ \[security\] Rate limit exceeded from <HOST>$
 
-# jail.d/shortner.local
-[shortner]
+# jail.d/qurvynex.local
+[qurvynex]
 enabled  = true
-filter   = shortner
-logpath  = /var/log/apimgr/shortner/security.log
+filter   = qurvynex
+logpath  = /var/log/apimgr/qurvynex/security.log
 maxretry = 5
 ```
 
@@ -166,7 +166,7 @@ reveal copy. Startup logs only an aggregate warning for unrecoverable records; i
 no row IDs, token prefixes, or secret values.
 
 The browser owner credential uses the fixed cookie name
-`shortner_owner_token_zgnygola` from IDEA.md. The server accepts only this
+`qurvynex_owner_token_zgnygola` from IDEA.md. The server accepts only this
 configured owner-cookie name; unconfigured historical cookie names never grant
 access. API authentication ignores cookies and requires the Authorization
 header.
@@ -392,9 +392,9 @@ Encrypted backups use AES-256-GCM with a key derived by Argon2id from the
 operator's password. The salt and nonce are stored in the clear ahead of
 the ciphertext, as their design requires. The password is read from an
 interactive prompt or, for noninteractive restore and backup-test operations,
-from `SHORTNER_BACKUP_PASSWORD`. An encrypted restore also needs the new
+from `QURVYNEX_BACKUP_PASSWORD`. An encrypted restore also needs the new
 scheduled-backup password from an interactive prompt or
-`SHORTNER_BACKUP_PASSWORD_NEW`. Neither password is accepted as a command-line
+`QURVYNEX_BACKUP_PASSWORD_NEW`. Neither password is accepted as a command-line
 flag or logged.
 
 Enabling any compliance standard under `compliance` forces
@@ -460,5 +460,5 @@ Tor and I2P managers are wired, but overlay metric values are not populated.
   limiting will be ineffective.
 - Set a backup encryption password and verify that restores work before
   you need one.
-- Run `shortner --update check` regularly, or leave the `update_check`
+- Run `qurvynex --update check` regularly, or leave the `update_check`
   task enabled so you are notified.

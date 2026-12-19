@@ -1,6 +1,6 @@
 # Integrations
 
-This page covers the external systems `shortner` talks to, the discovery
+This page covers the external systems `qurvynex` talks to, the discovery
 and protocol surfaces it exposes, and the ones it deliberately does not.
 Routes are shown relative to the deployment origin. Replace `YOUR_SERVER`
 with the server's public host in deployment-specific examples.
@@ -52,7 +52,7 @@ links created in 24 hours, and clicks in 24 hours.
 Remote Loki and syslog sinks are independently optional and disabled by
 default. Local files remain canonical. Each sink uses a bounded asynchronous
 queue, so network delivery does not delay requests. Queue overflow drops the
-newest event, increments `shortner_remote_log_dropped_events_total`, and
+newest event, increments `qurvynex_remote_log_dropped_events_total`, and
 writes a rate-limited warning locally. Transient failures use bounded
 exponential retries. Credentials and configured secrets are redacted before
 forwarding. Access, server, error, audit, and security events are forwarded.
@@ -108,7 +108,7 @@ Leave it off.
 
 ```yaml
 scrape_configs:
-  - job_name: shortner
+  - job_name: qurvynex
     metrics_path: /server/metrics/prometheus
     authorization:
       credentials: "your-prometheus-token"
@@ -118,7 +118,7 @@ scrape_configs:
 
 ### What is exported
 
-All metrics carry the `shortner_` prefix.
+All metrics carry the `qurvynex_` prefix.
 
 | Family | Covers |
 |--------|--------|
@@ -181,7 +181,7 @@ access-control boundary — it is trivially bypassed with a VPN.
 
 ## Email and SMTP
 
-`shortner` sends operational notifications by SMTP. There is nothing to
+`qurvynex` sends operational notifications by SMTP. There is nothing to
 configure in the common case.
 
 ```yaml
@@ -281,7 +281,7 @@ submission. Security reports use their dedicated encrypted reporting flow.
 
 ## Self-Update via GitHub Releases
 
-The updater queries the GitHub Releases API for `apimgr/shortner`,
+The updater queries the GitHub Releases API for `apimgr/qurvynex`,
 selecting from the `stable`, `beta`, or `devel` channel. The downloaded
 artifact's SHA-256 is verified against the release's `sha256.txt` before
 anything is replaced. The asset size must match the release metadata and may
@@ -315,13 +315,13 @@ server restart.
 
 ### nginx
 
-The example uses the private hostname `shortner.internal` as the upstream.
+The example uses the private hostname `qurvynex.internal` as the upstream.
 Configure that name so the reverse proxy can reach the server; it is not the
 public URL clients use.
 
 ```nginx
 location / {
-  proxy_pass http://shortner.internal:8090;
+  proxy_pass http://qurvynex.internal:8090;
   proxy_set_header Host $host;
   proxy_set_header X-Real-IP $remote_addr;
   proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -336,7 +336,7 @@ recognized as HTTPS.
 
 ```
 your-server.example {
-  reverse_proxy shortner.internal:8090
+  reverse_proxy qurvynex.internal:8090
 }
 ```
 

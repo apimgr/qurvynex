@@ -1,13 +1,13 @@
-# Shortner
+# Qurvynex
 
-[![License](https://img.shields.io/github/license/apimgr/shortner)](LICENSE.md)
-[![Release](https://img.shields.io/github/v/release/apimgr/shortner)](https://github.com/apimgr/shortner/releases)
-[![CI](https://github.com/apimgr/shortner/actions/workflows/ci.yml/badge.svg)](https://github.com/apimgr/shortner/actions/workflows/ci.yml)
-[![Docs](https://readthedocs.org/projects/apimgr-shortner/badge/?version=latest)](https://apimgr-shortner.readthedocs.io)
+[![License](https://img.shields.io/github/license/apimgr/qurvynex)](LICENSE.md)
+[![Release](https://img.shields.io/github/v/release/apimgr/qurvynex)](https://github.com/apimgr/qurvynex/releases)
+[![CI](https://github.com/apimgr/qurvynex/actions/workflows/ci.yml/badge.svg)](https://github.com/apimgr/qurvynex/actions/workflows/ci.yml)
+[![Docs](https://readthedocs.org/projects/apimgr-qurvynex/badge/?version=latest)](https://apimgr-qurvynex.readthedocs.io)
 
 ## About
 
-Shortner is a self-hosted URL shortener with an API and web UI. Anyone can
+Qurvynex is a self-hosted URL shortener with an API and web UI. Anyone can
 create a short link with no account required; links belong to an anonymous
 owner with a persistent primary token that the CLI saves in its private
 configuration after the first creation. Full clearnet client IPs are retained in
@@ -55,7 +55,7 @@ server-side click records for operator investigations, not public statistics.
   in containers and opt-in on bare metal and virtual machines
 - Single static server binary; overlay networking uses the bundled Tor and
   i2pd runtime packages in the container image
-- Companion `shortner-cli` with command-line, terminal, and optional native GUI interfaces
+- Companion `qurvynex-cli` with command-line, terminal, and optional native GUI interfaces
 
 The server and client include eight complete translations: English, Spanish,
 Chinese, French, Arabic, German, Italian, and Japanese. See the
@@ -80,13 +80,13 @@ From a repository checkout, copy the production compose file into a
 deployment directory outside the source tree, then start it there:
 
 ```bash
-DEPLOY_DIR="$HOME/.local/share/apimgr/shortner"
+DEPLOY_DIR="$HOME/.local/share/apimgr/qurvynex"
 mkdir -p "$DEPLOY_DIR"
 cp docker/docker-compose.yml "$DEPLOY_DIR/docker-compose.yml"
 (cd "$DEPLOY_DIR" && docker compose up -d)
 ```
 
-This starts `shortner` (port `172.17.0.1:64580`) plus a `shortner-cache`
+This starts `qurvynex` (port `172.17.0.1:64580`) plus a `qurvynex-cache`
 (Valkey) sidecar. Config and data persist under the deployment directory in
 `volumes/config` and `volumes/data`. `PORT` and `TZ` are configurable through
 the compose environment. The server consumes `CACHE_URL` on first run, saves
@@ -95,42 +95,42 @@ counters.
 
 ### Binary
 
-Download the latest release from [GitHub Releases](https://github.com/apimgr/shortner/releases/latest).
+Download the latest release from [GitHub Releases](https://github.com/apimgr/qurvynex/releases/latest).
 
 #### Linux
 
 | Arch | Binary |
 |------|--------|
-| amd64 | `shortner-linux-amd64` |
-| arm64 | `shortner-linux-arm64` |
+| amd64 | `qurvynex-linux-amd64` |
+| arm64 | `qurvynex-linux-arm64` |
 
 ```bash
-curl -q -LSsf https://github.com/apimgr/shortner/releases/latest/download/shortner-linux-amd64 \
-  -o /usr/local/bin/shortner && chmod +x /usr/local/bin/shortner
+curl -q -LSsf https://github.com/apimgr/qurvynex/releases/latest/download/qurvynex-linux-amd64 \
+  -o /usr/local/bin/qurvynex && chmod +x /usr/local/bin/qurvynex
 ```
 
 #### macOS
 
 | Arch | Binary |
 |------|--------|
-| Intel (x86_64) | `shortner-darwin-amd64` |
-| Apple Silicon (arm64) | `shortner-darwin-arm64` |
+| Intel (x86_64) | `qurvynex-darwin-amd64` |
+| Apple Silicon (arm64) | `qurvynex-darwin-arm64` |
 
 ```bash
 # Detect arch automatically
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
-curl -q -LSsf "https://github.com/apimgr/shortner/releases/latest/download/shortner-darwin-${ARCH}" \
-  -o /usr/local/bin/shortner && chmod +x /usr/local/bin/shortner
+curl -q -LSsf "https://github.com/apimgr/qurvynex/releases/latest/download/qurvynex-darwin-${ARCH}" \
+  -o /usr/local/bin/qurvynex && chmod +x /usr/local/bin/qurvynex
 # Remove macOS quarantine flag
-xattr -d com.apple.quarantine /usr/local/bin/shortner 2>/dev/null || true
+xattr -d com.apple.quarantine /usr/local/bin/qurvynex 2>/dev/null || true
 ```
 
 #### Windows
 
 | Arch | Binary |
 |------|--------|
-| amd64 | `shortner-windows-amd64.exe` |
-| arm64 | `shortner-windows-arm64.exe` |
+| amd64 | `qurvynex-windows-amd64.exe` |
+| arm64 | `qurvynex-windows-arm64.exe` |
 
 Download and add to `%PATH%`.
 
@@ -138,28 +138,28 @@ Download and add to `%PATH%`.
 
 | Arch | Binary |
 |------|--------|
-| amd64 | `shortner-freebsd-amd64` |
-| arm64 | `shortner-freebsd-arm64` |
+| amd64 | `qurvynex-freebsd-amd64` |
+| arm64 | `qurvynex-freebsd-arm64` |
 
 ### systemd
 
 Install the server as a system service and start it with:
 
 ```bash
-sudo shortner --service --install
+sudo qurvynex --service --install
 ```
 
 The command installs and enables the service using the stable internal
-service name. Manage it with `shortner --service start|stop|restart|reload`.
+service name. Manage it with `qurvynex --service start|stop|restart|reload`.
 
 ## Client
 
-`shortner-cli` is the companion CLI/TUI/GUI client for managing links and
+`qurvynex-cli` is the companion CLI/TUI/GUI client for managing links and
 server settings from the command line.
 
 ```bash
-curl -q -LSsf https://github.com/apimgr/shortner/releases/latest/download/shortner-cli-linux-amd64 \
-  -o /usr/local/bin/shortner-cli && chmod +x /usr/local/bin/shortner-cli
+curl -q -LSsf https://github.com/apimgr/qurvynex/releases/latest/download/qurvynex-cli-linux-amd64 \
+  -o /usr/local/bin/qurvynex-cli && chmod +x /usr/local/bin/qurvynex-cli
 ```
 
 | Flag | Description |
@@ -168,20 +168,20 @@ curl -q -LSsf https://github.com/apimgr/shortner/releases/latest/download/shortn
 | `--token` | owner/API token |
 | `--output` | output format (`table`, `json`, etc.) |
 
-When `--server` is omitted, the client checks `SHORTNER_SERVER_PRIMARY`,
+When `--server` is omitted, the client checks `QURVYNEX_SERVER_PRIMARY`,
 `DOMAIN` with optional `PORT`, the saved `server.primary`, and the embedded
-official site in that order. Each URL must identify this Shortner server
+official site in that order. Each URL must identify this Qurvynex server
 through `/api/autodiscover`. If none works, an interactive client opens setup;
 noninteractive commands report the sources they tried. A validated `--server`
 value is saved only when the saved server is empty or invalid.
 
 ## Configuration
 
-Shortner auto-creates `server.yml` with sane defaults on first run and keeps
+Qurvynex auto-creates `server.yml` with sane defaults on first run and keeps
 generated credentials in the private `secrets.yml`. Only the initial first-run
 banner prints the newly generated operator token; later starts print no token
 line. Optional `server.d/` drop-ins split larger configurations. Key flags
-(see `shortner --help`):
+(see `qurvynex --help`):
 
 | Flag | Description |
 |------|-------------|
@@ -213,8 +213,8 @@ config files win over built-in defaults.
 | `TZ` | timezone used for user-facing timestamps |
 | `NO_COLOR` | any non-empty value disables ANSI color output |
 | `TERM` | `dumb` disables ANSI output and animated spinners |
-| `SHORTNER_OUTPUT_COLOR` | per-process terminal color preference |
-| `SHORTNER_OUTPUT_EMOJI` | per-process emoji preference (`true`/`false`); `TERM=dumb` always disables emojis |
+| `QURVYNEX_OUTPUT_COLOR` | per-process terminal color preference |
+| `QURVYNEX_OUTPUT_EMOJI` | per-process emoji preference (`true`/`false`); `TERM=dumb` always disables emojis |
 
 If the kernel cannot create IPv6 sockets, the default `[::]` listener falls
 back to `0.0.0.0` with one warning. Explicitly choosing `0.0.0.0` remains
@@ -246,11 +246,11 @@ The server also provides interactive `/server/docs/swagger`,
 `/server/docs/graphql`, and `/server/help/mcp` documentation pages. API
 specifications are generated from the route contracts.
 
-Issues and feature requests: [GitHub Issues](https://github.com/apimgr/shortner/issues).
+Issues and feature requests: [GitHub Issues](https://github.com/apimgr/qurvynex/issues).
 
 ### Troubleshooting
 
-- Check container logs: `docker logs shortner-app`.
+- Check container logs: `docker logs qurvynex-app`.
 - Check service health: `curl -q -LSsf https://YOUR_SERVER/server/healthz`.
 
 ## Development
@@ -274,7 +274,7 @@ make test
 ### Docker build
 
 ```bash
-docker buildx build -f docker/Dockerfile -t shortner:local .
+docker buildx build -f docker/Dockerfile -t qurvynex:local .
 ```
 
 ## Disclaimer

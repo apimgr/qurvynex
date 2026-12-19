@@ -8,7 +8,7 @@ assignees: ""
 
 ## Version and environment
 
-- Version and commit (`shortner --version`):
+- Version and commit (`qurvynex --version`):
 - Operating system and architecture:
 - Deployment method (binary, Docker, other):
 
@@ -34,4 +34,4 @@ other sensitive information before posting.
 ## Possible security impact
 
 Could this report affect security or expose private data? If yes or unsure,
-do not submit a public issue. Use [private vulnerability reporting](https://github.com/apimgr/shortner/security/advisories/new).
+do not submit a public issue. Use [private vulnerability reporting](https://github.com/apimgr/qurvynex/security/advisories/new).

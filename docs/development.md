@@ -21,14 +21,14 @@ and `.claude/rules/*.md` are condensed quick references to `AI.md`.
 | Path | Contents |
 |------|----------|
 | `src/` | All Go source. `src/main.go` is the server entry point. |
-| `src/client/` | The `shortner-cli` client binary: `main.go`, `cmd/`, `config/`, `paths/`, `api/`, `tui/`, `setup/`. |
+| `src/client/` | The `qurvynex-cli` client binary: `main.go`, `cmd/`, `config/`, `paths/`, `api/`, `tui/`, `setup/`. |
 | `src/server/template/`, `src/server/static/` | Embedded HTML templates, CSS, JS, and email templates. |
 | `tests/` | Shell test entry points and the chromedp browser suite. |
 | `docker/` | `Dockerfile`, `Dockerfile.dev`, compose files, and the runtime rootfs overlay. |
 | `docs/` | This ReadTheDocs documentation set — nothing else belongs here. |
 | `scripts/` | Helper scripts. |
-| `${TMPDIR:-$HOME/.local/tmp}/apimgr/shortner/go/` | Persistent Go module/build caches and local build/release outputs. |
-| `${TMPDIR:-$HOME/.local/tmp}/apimgr/shortner/runs/` | Disposable coverage, runtime, test, and log data. |
+| `${TMPDIR:-$HOME/.local/tmp}/apimgr/qurvynex/go/` | Persistent Go module/build caches and local build/release outputs. |
+| `${TMPDIR:-$HOME/.local/tmp}/apimgr/qurvynex/runs/` | Disposable coverage, runtime, test, and log data. |
 
 Key packages under `src/`:
 
@@ -74,8 +74,8 @@ omitted. Saturation returns `503 Service Unavailable` with
 ## Build
 
 ```bash
-git clone https://github.com/apimgr/shortner
-cd shortner
+git clone https://github.com/apimgr/qurvynex
+cd qurvynex
 make build
 ```
 
@@ -106,7 +106,7 @@ first line, followed by the build date, Go version, and OS/architecture.
 `CommitID`, `BuildEpoch`, and `OfficialSite` (from `site.txt`) are also
 embedded.
 The CLI checks the embedded `OfficialSite` with `/api/autodiscover` as its
-last server candidate and uses it only when the response identifies Shortner.
+last server candidate and uses it only when the response identifies Qurvynex.
 
 ### Building without Make
 
@@ -114,9 +114,9 @@ CI uses explicit toolchain commands rather than Make targets. To reproduce its
 binary build locally while keeping caches and outputs outside the checkout:
 
 ```bash
-PROJECT_NAME=shortner
+PROJECT_NAME=qurvynex
 PROJECT_ORG=apimgr
-INTERNAL_NAME=shortner
+INTERNAL_NAME=qurvynex
 PROJECT_TMP_DIR="${TMPDIR:-$HOME/.local/tmp}/$PROJECT_ORG/$INTERNAL_NAME"
 GO_CACHE="${GO_CACHE:-$PROJECT_TMP_DIR/go/mod}"
 GO_BUILD="${GO_BUILD:-$PROJECT_TMP_DIR/go/build}"
@@ -133,38 +133,38 @@ timeout -k 30 "${DOCKER_TIMEOUT:-3600}" docker run --rm --no-healthcheck \
   -e GOMODCACHE=/usr/local/share/go/pkg/mod -e GOCACHE=/usr/local/share/go/cache \
   -e CGO_ENABLED=0 -e GOFLAGS=-buildvcs=false \
   casjaysdev/go:latest \
-  sh -c 'go run ./src/api-spec-check && go build -buildvcs=false -trimpath -o "$PROJECT_TMP_DIR/go/bin/shortner" ./src'
+  sh -c 'go run ./src/api-spec-check && go build -buildvcs=false -trimpath -o "$PROJECT_TMP_DIR/go/bin/qurvynex" ./src'
 ```
 
 ### Docker image
 
 ```bash
-timeout -k 30 "${DOCKER_TIMEOUT:-3600}" docker buildx build --load -f docker/Dockerfile -t shortner:local .
-bash docker/verify-image.sh shortner:local
+timeout -k 30 "${DOCKER_TIMEOUT:-3600}" docker buildx build --load -f docker/Dockerfile -t qurvynex:local .
+bash docker/verify-image.sh qurvynex:local
 ```
 
 The image is a multi-stage build: `casjaysdev/go:latest` compiles the
 binary, `alpine:latest` runs it under `tini` as PID 1 with
 `STOPSIGNAL SIGRTMIN+3` and a `HEALTHCHECK` that calls
-`shortner --status`. The image verification checks its required runtime
+`qurvynex --status`. The image verification checks its required runtime
 tools, health route, Tor/I2P lifecycle and normalized status fields, and
 overlay bootstrap behavior.
 
 ## Run a Debug Build in Docker
 
 ```bash
-PROJECT_TMP_DIR="${TMPDIR:-$HOME/.local/tmp}/apimgr/shortner"
+PROJECT_TMP_DIR="${TMPDIR:-$HOME/.local/tmp}/apimgr/qurvynex"
 umask 077
 mkdir -p "$PROJECT_TMP_DIR/runs"
-RUN_DIR=$(mktemp -d "$PROJECT_TMP_DIR/runs/shortner-XXXXXX")
+RUN_DIR=$(mktemp -d "$PROJECT_TMP_DIR/runs/qurvynex-XXXXXX")
 mkdir -p "$RUN_DIR/config" "$RUN_DIR/data"
 docker run --rm --no-healthcheck \
-  --name "shortner-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)" \
+  --name "qurvynex-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)" \
   -p 8080:8080 \
   -v "$PROJECT_TMP_DIR/go/bin:/app:ro" \
   -v "$RUN_DIR/config:/config" \
   -v "$RUN_DIR/data:/data" \
-  alpine:latest /app/shortner --debug --mode development \
+  alpine:latest /app/qurvynex --debug --mode development \
   --config /config --data /data --address 0.0.0.0 --port 8080
 ```
 
@@ -195,7 +195,7 @@ The shell entry points in `tests/` layer integration testing on top:
 | `tests/run_tests.sh` | Docker-only basic suite; runs `tests/docker.sh` and never falls back to Incus |
 | `tests/docker.sh` | Builds the server and client in `casjaysdev/go:latest`, then runs the binary suite inside a disposable `alpine:latest` container. The shipped image contract is checked after an image build and in CI. |
 | `tests/incus.sh` | Same suite inside `images:debian/trixie`, plus a real systemd service install/uninstall lifecycle |
-| `tests/suite.sh` | The shared in-container suite (binary info, first run, health, content negotiation, well-known, frontend pages, link CRUD, redirect/410/404, stats, token authorization, the `shortner-cli` client, rate limiting) |
+| `tests/suite.sh` | The shared in-container suite (binary info, first run, health, content negotiation, well-known, frontend pages, link CRUD, redirect/410/404, stats, token authorization, the `qurvynex-cli` client, rate limiting) |
 | `tests/docs-test.sh` | Strict MkDocs Material build with output in a project-scoped temporary directory |
 | `tests/test_content_negotiation.sh` | Standalone negotiation matrix against any running instance |
 | `tests/e2e.sh` + `tests/e2e/` | chromedp browser suite behind the `e2e` build tag; standalone, never invoked by `run_tests.sh` |
@@ -219,7 +219,7 @@ The 500,000-connection capacity check and 24-hour resource soak are separate,
 manual Docker runs. Select the capacity duration explicitly:
 
 ```bash
-SHORTNER_PERF_CAPACITY_HOLD=30m bash tests/performance-test.sh capacity
+QURVYNEX_PERF_CAPACITY_HOLD=30m bash tests/performance-test.sh capacity
 bash tests/performance-test.sh soak
 ```
 
@@ -242,10 +242,10 @@ stability. The temporary run directory is removed when the test exits; the
 acceptance report remains under `$PROJECT_TMP_DIR/performance-reports/`.
 Capacity requires exactly 500,000 connections and a 30-minute hold. Soak
 defaults to 50,000 connections and 24 hours. Use
-`SHORTNER_PERF_CONNECTIONS`, `SHORTNER_PERF_IDLE_TIMEOUT`,
-`SHORTNER_PERF_MEMORY`, `SHORTNER_PERF_CPUS`,
-`SHORTNER_PERF_GENERATOR_MEMORY`, and `SHORTNER_PERF_GENERATOR_CPUS` to size
-the explicit run. `SHORTNER_PERF_GOGC` sets the server container's Go GC
+`QURVYNEX_PERF_CONNECTIONS`, `QURVYNEX_PERF_IDLE_TIMEOUT`,
+`QURVYNEX_PERF_MEMORY`, `QURVYNEX_PERF_CPUS`,
+`QURVYNEX_PERF_GENERATOR_MEMORY`, and `QURVYNEX_PERF_GENERATOR_CPUS` to size
+the explicit run. `QURVYNEX_PERF_GOGC` sets the server container's Go GC
 target for a diagnostic run and defaults to Go's standard value of `100`; the
 selected value is included in the report. Reduced soak loads are diagnostic
 and do not satisfy capacity acceptance.
@@ -253,9 +253,9 @@ and do not satisfy capacity acceptance.
 ## Linting
 
 ```bash
-PROJECT_NAME=shortner
+PROJECT_NAME=qurvynex
 PROJECT_ORG=apimgr
-INTERNAL_NAME=shortner
+INTERNAL_NAME=qurvynex
 PROJECT_TMP_DIR="${TMPDIR:-$HOME/.local/tmp}/$PROJECT_ORG/$INTERNAL_NAME"
 GO_CACHE="${GO_CACHE:-$PROJECT_TMP_DIR/go/mod}"
 GO_BUILD="${GO_BUILD:-$PROJECT_TMP_DIR/go/build}"
@@ -340,4 +340,4 @@ There is no Makefile target that creates or publishes release tags.
 ## License
 
 MIT — see
-[LICENSE.md](https://github.com/apimgr/shortner/blob/main/LICENSE.md).
+[LICENSE.md](https://github.com/apimgr/qurvynex/blob/main/LICENSE.md).

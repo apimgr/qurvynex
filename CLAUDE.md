@@ -1,6 +1,6 @@
 # Project SPEC
 
-Project: shortner
+Project: qurvynex
 Role: Efficient loader for AI.md
 
 ⚠️ **THIS FILE IS AUTO-LOADED EVERY CONVERSATION. FOLLOW IT EXACTLY.** ⚠️
@@ -14,7 +14,7 @@ Role: Efficient loader for AI.md
 
 ## Project requirements
 
-- `shortner` is the server; `shortner-cli` is its required companion client.
+- `qurvynex` is the server; `qurvynex-cli` is its required companion client.
 - Use server-side Go templates, progressive enhancement, and mobile-first responsive CSS. Core features must work without JavaScript.
 - Validate all inputs. Use Argon2id for config/backup passwords and SHA-256 for API tokens. Never use CGO; set `CGO_ENABLED=0`.
 - Support all eight targets: linux, darwin, windows, and freebsd on amd64 and arm64.
