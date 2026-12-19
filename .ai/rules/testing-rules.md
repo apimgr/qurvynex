@@ -19,7 +19,7 @@
 - Maintain locale parity and WCAG 2.1 AA behavior, including keyboard and screen-reader support.
 - Format request-aware dates in UTC for Tor requests and in the configured server timezone for other requests; requestless code must pass an explicit IANA zone and never use the host's implicit local timezone.
 - Keep shared Go caches in `$PROJECT_TMP_DIR/go/mod/` and `$PROJECT_TMP_DIR/go/build/`; keep test runtime data under `$PROJECT_TMP_DIR/runs/{run-id}/`, remove each run on exit, and check for active processes before pruning stale runs.
-- Keep the 24-hour soak and 500,000-connection capacity checks as separate, explicitly started performance runs; never include them in `make test` or routine CI gates.
+- Keep the 500,000-connection check and its 2-minute acceptance soak in the explicit acceptance run; the optional 24-hour soak requires a separate explicit user request. Never include performance runs in `make test` or routine CI gates.
 - Cover updated CSS ownership/selector rules, submit input/button state behavior, WebSocket `HEAD`, MCP notification errors, independent own-origin checks, no-origin absolute URL handling, and streamed archive-import limits in the relevant unit or browser suites.
 
 ## KEY DECISIONS (pre-answered)

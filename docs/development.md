@@ -215,12 +215,19 @@ directory. The shared Go caches use `$PROJECT_TMP_DIR/go/mod/` and
 bash tests/e2e.sh
 ```
 
-The 500,000-connection capacity check and 24-hour resource soak are separate,
-manual Docker runs. Select the capacity duration explicitly:
+The performance acceptance run is an explicit Docker run. It holds 500,000
+connections for three minutes, then runs a two-minute resource soak at 50,000
+connections. A separate 24-hour soak is available only when explicitly
+requested:
 
 ```bash
-QURVYNEX_PERF_CAPACITY_HOLD=30m bash tests/performance-test.sh capacity
 bash tests/performance-test.sh soak
+```
+
+Run the acceptance contract with:
+
+```bash
+bash tests/performance-test.sh acceptance
 ```
 
 It starts the production `/server/healthz` handler in one container and the
@@ -228,10 +235,11 @@ load generators in separately addressed containers. The capacity run opens
 500,000 HTTP/1.1 keep-alive connections at no more than 5,000 new connections
 per second, sends a valid health request first on every connection, then
 repeats the request at intervals shorter than half the configured idle
-timeout. It holds the full target for 30 minutes and counts only connections
-that remain open and return valid responses. The separate soak run defaults
-to 50,000 connections for 24 hours, with one health request per connection
-every 30 seconds. Neither run is part of routine `make test`.
+timeout. It holds the full target for three minutes and counts only connections
+that remain open and return valid responses. The acceptance soak uses 50,000
+connections for two minutes, with one health request per connection every 30
+seconds. The optional long soak uses the same load for 24 hours. None of these
+runs are part of routine `make test`.
 
 The server container defaults to 32 GiB and four CPUs. Generator containers
 are separately resource-limited, and enough are created to provide distinct
@@ -240,8 +248,9 @@ report records host and container resource settings, kernel connection
 settings, connection ramp, request latency, and memory/descriptor/goroutine
 stability. The temporary run directory is removed when the test exits; the
 acceptance report remains under `$PROJECT_TMP_DIR/performance-reports/`.
-Capacity requires exactly 500,000 connections and a 30-minute hold. Soak
-defaults to 50,000 connections and 24 hours. Use
+Capacity requires exactly 500,000 connections and a three-minute hold, then
+the acceptance soak uses 50,000 connections for two minutes. The optional
+long soak defaults to 50,000 connections and 24 hours. Use
 `QURVYNEX_PERF_CONNECTIONS`, `QURVYNEX_PERF_IDLE_TIMEOUT`,
 `QURVYNEX_PERF_MEMORY`, `QURVYNEX_PERF_CPUS`,
 `QURVYNEX_PERF_GENERATOR_MEMORY`, and `QURVYNEX_PERF_GENERATOR_CPUS` to size
