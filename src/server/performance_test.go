@@ -595,6 +595,38 @@ func performanceWorkerCount(activeRequests, shards, divisor int) (int, error) {
 	return min(2048, budget/shards), nil
 }
 
+func performanceCapacityWorkerCounts(activeRequests, shards int) (health, dial, latency int, err error) {
+	if activeRequests < 1 || shards < 1 {
+		return 0, 0, 0, fmt.Errorf("active request limit and shard count must be positive")
+	}
+	dial, err = performanceWorkerCount(activeRequests, shards, 16)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	latency, err = performanceWorkerCount(activeRequests, shards, 64)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	health = min(2048, activeRequests/shards-dial-latency)
+	if health < 1 {
+		return 0, 0, 0, fmt.Errorf("no active request capacity remains for health probes across %d shards", shards)
+	}
+	return health, dial, latency, nil
+}
+
+func TestPerformanceCapacityWorkerCountsShareActiveRequestLimit(t *testing.T) {
+	health, dial, latency, err := performanceCapacityWorkerCounts(1024, 3)
+	if err != nil {
+		t.Fatalf("performanceCapacityWorkerCounts() error = %v", err)
+	}
+	if health != 315 || dial != 21 || latency != 5 {
+		t.Fatalf("performanceCapacityWorkerCounts() = (%d, %d, %d), want (315, 21, 5)", health, dial, latency)
+	}
+	if total := (health + dial + latency) * 3; total > 1024 {
+		t.Fatalf("capacity workers across 3 shards = %d, exceeds active request limit 1024", total)
+	}
+}
+
 func TestPerformanceWorkerCountSharesRequestBudget(t *testing.T) {
 	tests := []struct {
 		name          string
@@ -605,8 +637,7 @@ func TestPerformanceWorkerCountSharesRequestBudget(t *testing.T) {
 		wantErr       bool
 	}{
 		{name: "one shard preserves the current budget", activeRequest: 1024, shards: 1, divisor: 2, want: 512},
-		{name: "capacity health workers reserve room for dials", activeRequest: 1024, shards: 3, divisor: 2, want: 170},
-		{name: "capacity dial workers divide across shards", activeRequest: 1024, shards: 18, divisor: 4, want: 14},
+		{name: "capacity dial workers divide across shards", activeRequest: 1024, shards: 3, divisor: 16, want: 21},
 		{name: "capacity latency samples use a bounded request budget", activeRequest: 1024, shards: 3, divisor: 64, want: 5},
 		{name: "rejects shards exceeding the budget", activeRequest: 32, shards: 18, divisor: 2, wantErr: true},
 	}
@@ -921,19 +952,11 @@ func TestPerformanceConnectionCapacity(t *testing.T) {
 		t.Fatalf("invalid performance shard index %q", os.Getenv("SHORTNER_PERF_SHARD_INDEX"))
 	}
 	command, lines, stdin := startPerformanceServer(t, idleTimeout)
-	workers, workerErr := performanceWorkerCount(lines.activeRequests, shardCount, 2)
+	workers, dialWorkers, latencyWorkers, workerErr := performanceCapacityWorkerCounts(lines.activeRequests, shardCount)
 	if workerErr != nil {
-		t.Fatalf("set shared capacity health-request budget: %v", workerErr)
+		t.Fatalf("allocate shared capacity request budget: %v", workerErr)
 	}
-	latencyWorkers, workerErr := performanceWorkerCount(lines.activeRequests, shardCount, 64)
-	if workerErr != nil {
-		t.Fatalf("set shared capacity latency-sample budget: %v", workerErr)
-	}
-	t.Logf("capacity generator shard setup: connections=%d target=%d shards=%d health_workers=%d latency_workers=%d active_request_cap=%d", connectionCount, targetCount, shardCount, workers, latencyWorkers, lines.activeRequests)
-	dialWorkers, workerErr := performanceWorkerCount(lines.activeRequests, shardCount, 4)
-	if workerErr != nil {
-		t.Fatalf("set shared capacity dial budget: %v", workerErr)
-	}
+	t.Logf("capacity generator shard setup: connections=%d target=%d shards=%d health_workers=%d dial_workers=%d latency_workers=%d active_request_cap=%d", connectionCount, targetCount, shardCount, workers, dialWorkers, latencyWorkers, lines.activeRequests)
 	connections := make([]*performanceConnection, 0, connectionCount)
 	var connectionsMu sync.RWMutex
 	var opened atomic.Int64
