@@ -216,9 +216,10 @@ bash tests/e2e.sh
 ```
 
 The performance acceptance run is an explicit Docker run. It holds 500,000
-connections for three minutes, then runs a two-minute resource soak at 50,000
-connections. A separate 24-hour soak is available only when explicitly
-requested:
+connections for three minutes, then closes the excess connections in steps of
+no more than 5,000 per second and runs a two-minute resource soak at 50,000
+connections on the same server process. A separate 24-hour soak is available
+only when explicitly requested:
 
 ```bash
 bash tests/performance-test.sh soak
@@ -231,15 +232,15 @@ bash tests/performance-test.sh acceptance
 ```
 
 It starts the production `/server/healthz` handler in one container and the
-load generators in separately addressed containers. The capacity run opens
+load generators in separately addressed containers. The acceptance run opens
 500,000 HTTP/1.1 keep-alive connections at no more than 5,000 new connections
 per second, sends a valid health request first on every connection, then
 repeats the request at intervals shorter than half the configured idle
 timeout. It holds the full target for three minutes and counts only connections
-that remain open and return valid responses. The acceptance soak uses 50,000
-connections for two minutes, with one health request per connection every 30
-seconds. The optional long soak uses the same load for 24 hours. None of these
-runs are part of routine `make test`.
+that remain open and return valid responses. Without restarting the server, it
+reduces the load to 50,000 connections and holds them for two minutes, with one
+health request per connection every 30 seconds. The optional long soak uses
+the same load for 24 hours. None of these runs are part of routine `make test`.
 
 The server container defaults to 32 GiB and four CPUs. Generator containers
 are separately resource-limited, and enough are created to provide distinct
@@ -249,8 +250,10 @@ settings, connection ramp, request latency, and memory/descriptor/goroutine
 stability. The temporary run directory is removed when the test exits; the
 acceptance report remains under `$PROJECT_TMP_DIR/performance-reports/`.
 Capacity requires exactly 500,000 connections and a three-minute hold, then
-the acceptance soak uses 50,000 connections for two minutes. The optional
-long soak defaults to 50,000 connections and 24 hours. Use
+the same-server acceptance soak uses 50,000 connections for two minutes. The
+optional long soak defaults to 50,000 connections and 24 hours. The acceptance
+run defaults to a 10-minute idle timeout so its staggered health requests stay
+below half that timeout. Use
 `QURVYNEX_PERF_CONNECTIONS`, `QURVYNEX_PERF_IDLE_TIMEOUT`,
 `QURVYNEX_PERF_MEMORY`, `QURVYNEX_PERF_CPUS`,
 `QURVYNEX_PERF_GENERATOR_MEMORY`, and `QURVYNEX_PERF_GENERATOR_CPUS` to size
