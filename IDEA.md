@@ -75,7 +75,7 @@ maintainer_email: casjay@yahoo.com
 - GeoIP database (PART 19): local/offline lookup only, used to derive approximate click
   location from the full client IP — not a live third-party API call per click.
 - Tor and I2P provide optional overlay ingress for the same server-rendered service.
-  Tor starts when its runtime is present; I2P defaults off on hosts and on in
+  Tor starts when its runtime is present; I2P defaults off on local machines and on in
   containers. Overlay addresses use HTTP within their networks.
 - No identity provider, no OAuth, or payment processor. Operator notifications and
   report routing use customizable email over a successfully probed SMTP relay and

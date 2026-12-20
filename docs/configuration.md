@@ -90,10 +90,10 @@ are also applied on every start; command-line flags take precedence.
 | `NO_COLOR`, `TERM` | Terminal output policy |
 | `QURVYNEX_OUTPUT_COLOR`, `QURVYNEX_OUTPUT_EMOJI` | Named terminal preference overrides; non-TTY, `NO_COLOR`, and `TERM=dumb` rules still apply |
 | `HOSTNAME` | OS/container-provided hostname fallback after `os.Hostname()`; not an operator setting and never saved |
-| `DOMAIN`, `PORT`, `LISTEN`, `MODE`, `DEBUG`, `PID_FILE`, `TZ` | Host, listener, mode, debug, PID path and server display timezone |
+| `DOMAIN`, `PORT`, `LISTEN`, `MODE`, `DEBUG`, `PID_FILE`, `TZ` | Domain, listener, mode, debug, PID path and server display timezone |
 | `CONFIG_DIR`, `DATA_DIR`, `LOG_DIR`, `DATABASE_DIR`, `BACKUP_DIR`, `CACHE_DIR` | Directory locations |
 
-`DOMAIN` accepts comma-separated host entries. Each entry is normalized once
+`DOMAIN` accepts comma-separated domain entries. Each entry is normalized once
 before validation: an optional `http://` or `https://` prefix, path, query,
 fragment, port, and trailing dot are removed, then the host is lowercased.
 Entries using another scheme or user information are rejected, and duplicates
@@ -213,7 +213,7 @@ server:
 
 Tor is enabled by default and starts only when its executable is available;
 set `server.tor.enabled: false` to keep it stopped. I2P is disabled by
-default on hosts and VMs, and enabled by computed default in application
+default on local machines and VMs, and enabled by computed default in application
 containers. `I2P_ENABLED` only seeds the first-run value. Both overlays use
 HTTP on their cryptographic addresses. See [Tor and I2P](integrations.md#tor-and-i2p)
 for provider behavior, address publication, and CLI controls.
@@ -276,7 +276,7 @@ restart to generate a replacement.
 overrides it, and service-managed or container starts remain in the foreground.
 `server.pid` defaults to `true` and controls the server's own PID-file
 check and lifecycle outside containers. Containers and Windows skip PID files
-regardless of this setting; `server.pid: false` also skips them on hosts.
+regardless of this setting; `server.pid: false` also skips them on local machines.
 For request-time URLs, forwarded host headers are used only from a trusted
 proxy peer. Otherwise, a valid request `Host` is used only when it belongs to
 the server's own-origin set: a configured `DOMAIN` entry or inferred wildcard,
@@ -371,7 +371,7 @@ Go; there is no CGO or system SQLite dependency.
 
 Remote database TLS is off unless the URL or `sslmode` requests it. `require`
 encrypts traffic without verifying the server certificate; `verify-full`
-verifies the certificate and host name. A private CA (`ssl_ca`) enables
+verifies the certificate and hostname. A private CA (`ssl_ca`) enables
 `verify-full` when no mode is specified. Client certificates (`ssl_cert` and
 `ssl_key`) must be set together; with no mode they enable `require`. These
 three file paths must resolve inside `{config_dir}/ssl/` and are backed up
@@ -1687,7 +1687,7 @@ The server configuration model exposes the following static YAML leaf keys. Dyna
 |-----|------|---------|---------|---------|
 | `i2p.binary` | string | `` | Subsystem | Binary is an explicit path to `i2pd` |
 | `i2p.bootstrap_timeout` | integer | 300 | Subsystem | BootstrapTimeout is how long to wait for the eepsite destination to become ready, in seconds (30-600). |
-| `i2p.enabled` | boolean | Computed: false on hosts and VMs; true in application containers | Subsystem | Enables the eepsite; `I2P_ENABLED` seeds this setting on first run only. |
+| `i2p.enabled` | boolean | Computed: false on local machines and VMs; true in application containers | Subsystem | Enables the eepsite; `I2P_ENABLED` seeds this setting on first run only. |
 | `i2p.expose` | boolean | false | Subsystem | Publishes the I2P service address when the I2P router is available. |
 | `i2p.inbound_length` | integer | 3 | Subsystem | InboundLength is the inbound tunnel hop count (0-7). |
 | `i2p.inbound_quantity` | integer | 5 | Subsystem | InboundQuantity is the number of parallel inbound tunnels (1-16). |
@@ -1871,7 +1871,7 @@ The server configuration model exposes the following static YAML leaf keys. Dyna
 
 | Key | Type | Default | Restart | Meaning |
 |-----|------|---------|---------|---------|
-| `server.port` | string | Random `64xxx` on hosts; `80` in containers | Yes | TCP port on which the HTTP server listens. |
+| `server.port` | string | Random `64xxx` on local machines; `80` in containers | Yes | TCP port on which the HTTP server listens. |
 
 #### Server Privacy
 

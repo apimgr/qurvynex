@@ -245,15 +245,15 @@ the same load for 24 hours. None of these runs are part of routine `make test`.
 The server container defaults to 32 GiB and four CPUs. Generator containers
 are separately resource-limited, and enough are created to provide distinct
 source addresses within the available ephemeral-port range. The external
-report records host and container resource settings, kernel connection
+report records local machine and container resource settings, kernel connection
 settings, connection ramp, request latency, and memory/descriptor/goroutine
 stability. The temporary run directory is removed when the test exits; the
 acceptance report remains under `$PROJECT_TMP_DIR/performance-reports/`.
 Capacity requires exactly 500,000 connections and a three-minute hold, then
 the same-server acceptance soak uses 50,000 connections for two minutes. The
 optional long soak defaults to 50,000 connections and 24 hours. The acceptance
-run defaults to a 10-minute idle timeout so its staggered health requests stay
-below half that timeout. Use
+run uses the specified 120-second idle-timeout default, with staggered health
+requests sent more frequently than every 60 seconds. Use
 `QURVYNEX_PERF_CONNECTIONS`, `QURVYNEX_PERF_IDLE_TIMEOUT`,
 `QURVYNEX_PERF_MEMORY`, `QURVYNEX_PERF_CPUS`,
 `QURVYNEX_PERF_GENERATOR_MEMORY`, and `QURVYNEX_PERF_GENERATOR_CPUS` to size

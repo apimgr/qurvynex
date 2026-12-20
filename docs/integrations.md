@@ -3,7 +3,7 @@
 This page covers the external systems `qurvynex` talks to, the discovery
 and protocol surfaces it exposes, and the ones it deliberately does not.
 Routes are shown relative to the deployment origin. Replace `YOUR_SERVER`
-with the server's public host in deployment-specific examples.
+with the server's public domain in deployment-specific examples.
 
 ## Summary
 
@@ -387,7 +387,7 @@ define the following integrations, so these paths return `404`.
 | `/.well-known/openid-configuration` | This project acts as an OIDC provider |
 | `/.well-known/assetlinks.json` | Android app links or native credential association |
 | `/.well-known/apple-app-site-association` | Apple universal links or web credentials |
-| `/.well-known/mta-sts.txt` | Inbound mail policy owned by the served host |
+| `/.well-known/mta-sts.txt` | Inbound mail policy owned by the served domain |
 
 The namespace is allowlist-only: unimplemented paths return `404`, never a
 redirect or generic file response.

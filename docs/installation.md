@@ -225,7 +225,7 @@ Supported system init integrations:
 | launchd (macOS) | `/Library/LaunchDaemons/` |
 | Windows SCM | Registered as a service under a Virtual Service Account |
 
-Linux detection follows the running host init: `/run/systemd/system`, then
+Linux detection follows the running machine's init system: `/run/systemd/system`, then
 `/sbin/openrc-run` together with `/run/openrc`, then `/etc/runit` or `sv`,
 then `s6-svc` with a running `s6-svscan`, and finally SysVinit when
 `/etc/init.d` and a working `update-rc.d` or `chkconfig` are present. An
