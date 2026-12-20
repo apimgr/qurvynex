@@ -1,11 +1,11 @@
-site_name: shortner
+site_name: qurvynex
 # site_url: ReadTheDocs org-project format — apimgr is an organization account
-site_url: https://apimgr-shortner.readthedocs.io
+site_url: https://apimgr-qurvynex.readthedocs.io
 site_description: "Self-hosted URL shortener with an API, web interface, and privacy-preserving per-link click analytics."
 site_author: apimgr
 
-repo_name: apimgr/shortner
-repo_url: https://github.com/apimgr/shortner
+repo_name: apimgr/qurvynex
+repo_url: https://github.com/apimgr/qurvynex
 edit_uri: edit/main/docs/
 
 theme:
@@ -84,7 +84,7 @@ markdown_extensions:
   - pymdownx.magiclink:
       repo_url_shorthand: true
       user: apimgr
-      repo: shortner
+      repo: qurvynex
   - pymdownx.mark
   - pymdownx.smartsymbols
   - pymdownx.superfences:
@@ -116,5 +116,5 @@ nav:
 extra:
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/apimgr/shortner
+      link: https://github.com/apimgr/qurvynex
   generator: false

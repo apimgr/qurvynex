@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 func TestProxyResolverIsTrustedPeer(t *testing.T) {

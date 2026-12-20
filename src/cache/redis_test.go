@@ -120,7 +120,7 @@ func TestWeightedRateLimitScriptsUseSlidingWindowsAndCountDeniedAttempts(t *test
 }
 
 func TestRedisStatsPatternScopesLiteralPrefix(t *testing.T) {
-	if got, want := redisStatsPattern("shortner:tenant[1]*"), `shortner:tenant\[1\]\**`; got != want {
+	if got, want := redisStatsPattern("qurvynex:tenant[1]*"), `qurvynex:tenant\[1\]\**`; got != want {
 		t.Fatalf("redisStatsPattern() = %q, want %q", got, want)
 	}
 }

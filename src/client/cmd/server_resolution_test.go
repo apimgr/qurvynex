@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/client/api"
-	clientconfig "github.com/apimgr/shortner/src/client/config"
-	"github.com/apimgr/shortner/src/client/paths"
-	"github.com/apimgr/shortner/src/common/version"
+	"github.com/apimgr/qurvynex/src/client/api"
+	clientconfig "github.com/apimgr/qurvynex/src/client/config"
+	"github.com/apimgr/qurvynex/src/client/paths"
+	"github.com/apimgr/qurvynex/src/common/version"
 )
 
 func TestDomainServerURL(t *testing.T) {
@@ -41,7 +41,7 @@ func TestResolveServerChecksCandidatesInPriorityOrder(t *testing.T) {
 	defer first.Close()
 	second := discoveryServer(t, ProjectName)
 	defer second.Close()
-	t.Setenv("SHORTNER_SERVER_PRIMARY", first.URL)
+	t.Setenv("QURVYNEX_SERVER_PRIMARY", first.URL)
 	t.Setenv("DOMAIN", "domain.example")
 	originalOfficial := version.OfficialSite
 	version.OfficialSite = second.URL
@@ -61,7 +61,7 @@ func TestResolveServerSkipsWrongProjectAndUsesOfficialSite(t *testing.T) {
 	defer wrong.Close()
 	valid := discoveryServer(t, ProjectName)
 	defer valid.Close()
-	t.Setenv("SHORTNER_SERVER_PRIMARY", "")
+	t.Setenv("QURVYNEX_SERVER_PRIMARY", "")
 	t.Setenv("DOMAIN", "")
 	originalOfficial := version.OfficialSite
 	version.OfficialSite = valid.URL
@@ -110,7 +110,7 @@ func resolutionRunner(t *testing.T, flags Flags, savedServer string) *runner {
 		}
 	}
 	return &runner{
-		io: newTestIOValue(), binaryName: "shortner-cli", flags: flags,
+		io: newTestIOValue(), binaryName: "qurvynex-cli", flags: flags,
 		cfg: cfg, persisted: persisted, savedServer: savedServer, paths: p,
 		client: api.New(api.Options{}), printer: NewPrinter(nilWriter{}, nilWriter{}, "table", false, false), lang: "en",
 	}

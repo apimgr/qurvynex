@@ -13,7 +13,7 @@ func TestClientDetection(t *testing.T) {
 		{name: "empty agent"},
 		{name: "curl", userAgent: "curl/8.4.0", tool: true},
 		{name: "text browser", userAgent: "Lynx/2.9", browser: true},
-		{name: "companion CLI", userAgent: "shortner-cli/1.2", cli: true},
+		{name: "companion CLI", userAgent: "qurvynex-cli/1.2", cli: true},
 		{name: "ordinary browser", userAgent: "Mozilla/5.0"},
 	}
 	for _, tt := range tests {

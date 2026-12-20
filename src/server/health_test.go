@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/blocklist"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/health"
+	"github.com/apimgr/qurvynex/src/blocklist"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/health"
 	_ "modernc.org/sqlite"
 )
 
@@ -265,8 +265,8 @@ func TestBuildHealthResponseHealthy(t *testing.T) {
 	if resp.Checks.Disk != "ok" {
 		t.Errorf("Checks.Disk = %q, want ok", resp.Checks.Disk)
 	}
-	if resp.Project.Name != "Shortner" {
-		t.Errorf("Project.Name = %q, want Shortner", resp.Project.Name)
+	if resp.Project.Name != "Qurvynex" {
+		t.Errorf("Project.Name = %q, want Qurvynex", resp.Project.Name)
 	}
 	if resp.DBType != "sqlite" || resp.DBLocality != "local" {
 		t.Errorf("database identity = %q/%q, want sqlite/local", resp.DBType, resp.DBLocality)

@@ -19,8 +19,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 type event struct {
@@ -753,7 +753,7 @@ func FormatSyslog(value event, facility int, hostname, app string, pid int) stri
 		hostname = "-"
 	}
 	if app == "" {
-		app = "shortner"
+		app = "qurvynex"
 	}
 	structured := "[meta kind=\"" + escapeSD(value.Kind) + "\"]"
 	return fmt.Sprintf("<%d>1 %s %s %s %d LOG %s %s\n", pri, value.At.UTC().Format(time.RFC3339Nano), cleanHeader(hostname, 255), cleanHeader(app, 48), pid, structured, message)

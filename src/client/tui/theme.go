@@ -3,7 +3,7 @@ package tui
 import (
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/apimgr/shortner/src/common/theme"
+	"github.com/apimgr/qurvynex/src/common/theme"
 )
 
 // TUITheme defines lipgloss colors for TUI rendering. The values match

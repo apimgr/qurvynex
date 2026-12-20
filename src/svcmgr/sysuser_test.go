@@ -150,12 +150,12 @@ func TestReservedIDsMatchSpec(t *testing.T) {
 }
 
 func TestOwnsServiceAccount(t *testing.T) {
-	p := Params{InternalName: "shortner", DataDir: t.TempDir()}
+	p := Params{InternalName: "qurvynex", DataDir: t.TempDir()}
 	if ownsServiceAccount(p) {
 		t.Error("ownsServiceAccount = true with no marker file present")
 	}
 
-	if err := writeFile(accountMarker(p), "shortner\n", 0o644); err != nil {
+	if err := writeFile(accountMarker(p), "qurvynex\n", 0o644); err != nil {
 		t.Fatalf("writeFile: %v", err)
 	}
 	if !ownsServiceAccount(p) {
@@ -213,13 +213,13 @@ func TestCreateServiceAccountLinux(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("the groupadd/useradd path is Linux only")
 	}
-	if AccountExists("shortner-test-account") {
+	if AccountExists("qurvynex-test-account") {
 		t.Skip("a real account with the test name exists on this host")
 	}
 
 	root := t.TempDir()
 	p := Params{
-		InternalName: "shortner-test-account",
+		InternalName: "qurvynex-test-account",
 		ConfigDir:    root + "/config",
 		DataDir:      root + "/data",
 	}
@@ -274,10 +274,10 @@ func TestCreateServiceAccountLinux(t *testing.T) {
 
 func TestLinuxAccountCommands(t *testing.T) {
 	const (
-		name  = "shortner"
-		home  = "/var/lib/apimgr/shortner"
+		name  = "qurvynex"
+		home  = "/var/lib/apimgr/qurvynex"
 		shell = "/sbin/nologin"
-		gecos = "shortner service account"
+		gecos = "qurvynex service account"
 	)
 
 	tests := []struct {
@@ -290,14 +290,14 @@ func TestLinuxAccountCommands(t *testing.T) {
 		{
 			name:       "shadow account tools take precedence",
 			available:  map[string]bool{"groupadd": true, "useradd": true, "addgroup": true, "adduser": true},
-			wantFirst:  "groupadd --system --gid 899 shortner",
-			wantSecond: "useradd --system --uid 899 --gid 899 --home-dir /var/lib/apimgr/shortner --no-create-home --shell /sbin/nologin --comment shortner service account shortner",
+			wantFirst:  "groupadd --system --gid 899 qurvynex",
+			wantSecond: "useradd --system --uid 899 --gid 899 --home-dir /var/lib/apimgr/qurvynex --no-create-home --shell /sbin/nologin --comment qurvynex service account qurvynex",
 		},
 		{
 			name:       "BusyBox account tools are used without shadow",
 			available:  map[string]bool{"addgroup": true, "adduser": true},
-			wantFirst:  "addgroup -S -g 899 shortner",
-			wantSecond: "adduser -S -D -H -u 899 -G shortner -h /var/lib/apimgr/shortner -s /sbin/nologin -g shortner service account shortner",
+			wantFirst:  "addgroup -S -g 899 qurvynex",
+			wantSecond: "adduser -S -D -H -u 899 -G qurvynex -h /var/lib/apimgr/qurvynex -s /sbin/nologin -g qurvynex service account qurvynex",
 		},
 		{
 			name:      "unsupported account tools fail",
@@ -345,12 +345,12 @@ func TestLinuxAccountRemovalCommands(t *testing.T) {
 		{
 			name:      "shadow account tools take precedence",
 			available: map[string]bool{"userdel": true, "groupdel": true, "deluser": true, "delgroup": true},
-			want:      []string{"userdel shortner", "groupdel shortner"},
+			want:      []string{"userdel qurvynex", "groupdel qurvynex"},
 		},
 		{
 			name:      "BusyBox account tools are used without shadow",
 			available: map[string]bool{"deluser": true, "delgroup": true},
-			want:      []string{"deluser shortner", "delgroup shortner"},
+			want:      []string{"deluser qurvynex", "delgroup qurvynex"},
 		},
 		{
 			name:      "unsupported account tools fail",
@@ -361,7 +361,7 @@ func TestLinuxAccountRemovalCommands(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			commands, err := linuxAccountRemovalCommands("shortner", func(command string) (string, error) {
+			commands, err := linuxAccountRemovalCommands("qurvynex", func(command string) (string, error) {
 				if tt.available[command] {
 					return "/usr/sbin/" + command, nil
 				}
@@ -390,8 +390,8 @@ func TestLinuxAccountRemovalCommands(t *testing.T) {
 func TestRemoveLinuxServiceAccountBusyBoxGroupRemovedWithUser(t *testing.T) {
 	groupPresent := true
 	var called []string
-	commands := [][]string{{"deluser", "shortner"}, {"delgroup", "shortner"}}
-	err := removeLinuxServiceAccount("shortner", commands, func(string) bool {
+	commands := [][]string{{"deluser", "qurvynex"}, {"delgroup", "qurvynex"}}
+	err := removeLinuxServiceAccount("qurvynex", commands, func(string) bool {
 		return groupPresent
 	}, func(command string, args ...string) error {
 		called = append(called, command+" "+strings.Join(args, " "))
@@ -403,14 +403,14 @@ func TestRemoveLinuxServiceAccountBusyBoxGroupRemovedWithUser(t *testing.T) {
 	if err != nil {
 		t.Fatalf("removeLinuxServiceAccount: %v", err)
 	}
-	if got, want := strings.Join(called, "\n"), "deluser shortner"; got != want {
+	if got, want := strings.Join(called, "\n"), "deluser qurvynex"; got != want {
 		t.Errorf("commands = %q, want %q", got, want)
 	}
 }
 
 func TestRemoveLinuxServiceAccountToleratesAlreadyRemovedBusyBoxGroup(t *testing.T) {
 	var called []string
-	err := removeLinuxServiceAccount("shortner", [][]string{{"deluser", "shortner"}, {"delgroup", "shortner"}}, func(string) bool {
+	err := removeLinuxServiceAccount("qurvynex", [][]string{{"deluser", "qurvynex"}, {"delgroup", "qurvynex"}}, func(string) bool {
 		return false
 	}, func(command string, args ...string) error {
 		called = append(called, command+" "+strings.Join(args, " "))
@@ -419,7 +419,7 @@ func TestRemoveLinuxServiceAccountToleratesAlreadyRemovedBusyBoxGroup(t *testing
 	if err != nil {
 		t.Fatalf("removeLinuxServiceAccount: %v", err)
 	}
-	if got, want := strings.Join(called, "\n"), "deluser shortner"; got != want {
+	if got, want := strings.Join(called, "\n"), "deluser qurvynex"; got != want {
 		t.Errorf("commands = %q, want %q", got, want)
 	}
 }
@@ -434,7 +434,7 @@ func TestDeleteServiceAccountMissing(t *testing.T) {
 		called = true
 		return nil
 	}
-	if err := DeleteServiceAccount("shortner-absent-account"); err != nil {
+	if err := DeleteServiceAccount("qurvynex-absent-account"); err != nil {
 		t.Fatalf("DeleteServiceAccount: %v", err)
 	}
 	if called {

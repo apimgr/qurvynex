@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/pgp"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/pgp"
 )
 
 // Check names the individual verification steps AI.md PART 21
@@ -93,7 +93,7 @@ func verifyWithLimits(path, password string, limits ArchiveLimits) (resultErr er
 		}
 	}
 
-	tmpRoot := filepath.Join(os.TempDir(), "apimgr", "shortner", "runs")
+	tmpRoot := filepath.Join(os.TempDir(), "apimgr", "qurvynex", "runs")
 	if configured := os.Getenv("PROJECT_TMP_DIR"); configured != "" {
 		tmpRoot = filepath.Join(configured, "runs")
 	}

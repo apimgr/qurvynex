@@ -8,27 +8,27 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/backup"
-	"github.com/apimgr/shortner/src/svcmgr"
+	"github.com/apimgr/qurvynex/src/backup"
+	"github.com/apimgr/qurvynex/src/svcmgr"
 )
 
 func TestResolveRestoreArchiveDefaultsToNewestFull(t *testing.T) {
 	dir := t.TempDir()
 	for _, date := range []string{"2026-12-11", "2026-12-12"} {
-		path := filepath.Join(dir, "shortner_backup_"+date+".tar.gz")
+		path := filepath.Join(dir, "qurvynex_backup_"+date+".tar.gz")
 		if err := os.WriteFile(path, []byte("archive"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	incremental := filepath.Join(dir, "shortner-daily.tar.gz")
+	incremental := filepath.Join(dir, "qurvynex-daily.tar.gz")
 	if err := os.WriteFile(incremental, []byte("incremental"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got, selectedDefault, err := resolveRestoreArchive(dir, "shortner", "")
+	got, selectedDefault, err := resolveRestoreArchive(dir, "qurvynex", "")
 	if err != nil {
 		t.Fatalf("resolveRestoreArchive() error = %v", err)
 	}
-	want := filepath.Join(dir, "shortner_backup_2026-12-12.tar.gz")
+	want := filepath.Join(dir, "qurvynex_backup_2026-12-12.tar.gz")
 	if got != want || !selectedDefault {
 		t.Errorf("resolveRestoreArchive() = (%q, %v), want (%q, true)", got, selectedDefault, want)
 	}
@@ -36,11 +36,11 @@ func TestResolveRestoreArchiveDefaultsToNewestFull(t *testing.T) {
 
 func TestResolveRestoreArchiveRequiresFullBackupWhenDefaulting(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, backup.FileName("shortner", backup.KindDaily, time.Now(), false))
+	path := filepath.Join(dir, backup.FileName("qurvynex", backup.KindDaily, time.Now(), false))
 	if err := os.WriteFile(path, []byte("incremental"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, selectedDefault, err := resolveRestoreArchive(dir, "shortner", ""); err == nil || !selectedDefault {
+	if _, selectedDefault, err := resolveRestoreArchive(dir, "qurvynex", ""); err == nil || !selectedDefault {
 		t.Errorf("resolveRestoreArchive() error/default = %v/%v, want error and true", err, selectedDefault)
 	}
 }
@@ -57,13 +57,13 @@ func TestPrintRestoreCompletion(t *testing.T) {
 		want             []string
 		avoid            []string
 	}{
-		{name: "new token and installed service", token: "generated-test-token", serviceInstalled: true, want: []string{"New operator token (shown once): generated-test-token", "shortner --service start"}},
-		{name: "existing token is never disclosed", serviceInstalled: true, want: []string{"shortner --service start"}, avoid: []string{"operator token"}},
+		{name: "new token and installed service", token: "generated-test-token", serviceInstalled: true, want: []string{"New operator token (shown once): generated-test-token", "qurvynex --service start"}},
+		{name: "existing token is never disclosed", serviceInstalled: true, want: []string{"qurvynex --service start"}, avoid: []string{"operator token"}},
 		{name: "no installed service is reported", token: "generated-test-token", want: []string{"generated-test-token", "No installed service was detected"}, avoid: []string{"--service start"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
-			if err := printRestoreCompletion(&out, "shortner", tc.token, tc.serviceInstalled); err != nil {
+			if err := printRestoreCompletion(&out, "qurvynex", tc.token, tc.serviceInstalled); err != nil {
 				t.Fatalf("printRestoreCompletion() error = %v", err)
 			}
 			got := out.String()

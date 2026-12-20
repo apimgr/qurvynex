@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"strings"
 
-	"github.com/apimgr/shortner/src/common/httputil"
+	"github.com/apimgr/qurvynex/src/common/httputil"
 )
 
 // frontendTextMiddleware converts rendered frontend pages for non-interactive

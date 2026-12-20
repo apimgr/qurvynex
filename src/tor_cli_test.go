@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/paths"
-	"github.com/apimgr/shortner/src/tor"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/paths"
+	"github.com/apimgr/qurvynex/src/tor"
 )
 
 // torTestPaths builds a Paths whose every directory lives under a fresh
@@ -25,7 +25,7 @@ func torTestPaths(t *testing.T) paths.Paths {
 		Data:       filepath.Join(base, "data"),
 		Logs:       filepath.Join(base, "logs"),
 		DB:         filepath.Join(base, "db"),
-		PIDFile:    filepath.Join(base, "run", "shortner.pid"),
+		PIDFile:    filepath.Join(base, "run", "qurvynex.pid"),
 	}
 }
 
@@ -66,7 +66,7 @@ func validSecretKeyFile(t *testing.T) []byte {
 
 func TestRunTorHelp(t *testing.T) {
 	for _, args := range [][]string{nil, {"help"}, {"--help"}, {"-h"}} {
-		out, _, code := captureOutput(t, func() int { return runTor("shortner", torTestPaths(t), args) })
+		out, _, code := captureOutput(t, func() int { return runTor("qurvynex", torTestPaths(t), args) })
 		if code != 0 {
 			t.Errorf("runTor(%v) code = %d, want 0", args, code)
 		}
@@ -77,7 +77,7 @@ func TestRunTorHelp(t *testing.T) {
 }
 
 func TestRunTorUnknownCommand(t *testing.T) {
-	_, stderr, code := captureOutput(t, func() int { return runTor("shortner", torTestPaths(t), []string{"bogus"}) })
+	_, stderr, code := captureOutput(t, func() int { return runTor("qurvynex", torTestPaths(t), []string{"bogus"}) })
 	if code != 2 {
 		t.Errorf("code = %d, want 2", code)
 	}
@@ -87,7 +87,7 @@ func TestRunTorUnknownCommand(t *testing.T) {
 }
 
 func TestRunTorImportKeysMissingArg(t *testing.T) {
-	_, stderr, code := captureOutput(t, func() int { return runTor("shortner", torTestPaths(t), []string{"import-keys"}) })
+	_, stderr, code := captureOutput(t, func() int { return runTor("qurvynex", torTestPaths(t), []string{"import-keys"}) })
 	if code != 2 {
 		t.Errorf("code = %d, want 2", code)
 	}
@@ -170,7 +170,7 @@ func TestRunTorValidateBinaryResolution(t *testing.T) {
 // server that owns the embedded Tor process.
 func TestRunTorRestartNotRunning(t *testing.T) {
 	p := torTestPaths(t)
-	_, stderr, code := captureOutput(t, func() int { return runTorRestart("shortner", p) })
+	_, stderr, code := captureOutput(t, func() int { return runTorRestart("qurvynex", p) })
 	if code != 1 || !strings.Contains(stderr, "no running server detected") {
 		t.Errorf("result = %d, %q; want no-running-server failure", code, stderr)
 	}
@@ -178,7 +178,7 @@ func TestRunTorRestartNotRunning(t *testing.T) {
 
 func TestRunTorRegenerateNoAddress(t *testing.T) {
 	p := torTestPaths(t)
-	_, stderr, code := captureOutput(t, func() int { return runTorRegenerate("shortner", p) })
+	_, stderr, code := captureOutput(t, func() int { return runTorRegenerate("qurvynex", p) })
 	if code != 1 || !strings.Contains(stderr, "no running server detected") {
 		t.Errorf("result = %d, %q; want no-running-server failure", code, stderr)
 	}
@@ -209,7 +209,7 @@ func withPromptAnswer(t *testing.T, answer string) {
 func TestRunTorRegenerateCancelled(t *testing.T) {
 	p := torTestPaths(t)
 	seedOnionAddress(t, p, "existingaddress1234.onion")
-	_, stderr, code := captureOutput(t, func() int { return runTorRegenerate("shortner", p) })
+	_, stderr, code := captureOutput(t, func() int { return runTorRegenerate("qurvynex", p) })
 	if code != 1 || !strings.Contains(stderr, "no running server detected") {
 		t.Errorf("result = %d, %q; want no-running-server failure", code, stderr)
 	}
@@ -220,7 +220,7 @@ func TestRunTorRegenerateCancelled(t *testing.T) {
 func TestRunTorRegenerateConfirmed(t *testing.T) {
 	p := torTestPaths(t)
 	seedOnionAddress(t, p, "existingaddress1234.onion")
-	_, stderr, code := captureOutput(t, func() int { return runTorRegenerate("shortner", p) })
+	_, stderr, code := captureOutput(t, func() int { return runTorRegenerate("qurvynex", p) })
 	if code != 1 || !strings.Contains(stderr, "no running server detected") {
 		t.Errorf("result = %d, %q; want no-running-server failure", code, stderr)
 	}
@@ -242,7 +242,7 @@ func TestRunTorVanityDispatch(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, stderr, code := captureOutput(t, func() int { return runTorVanity("shortner", torTestPaths(t), tt.args) })
+			_, stderr, code := captureOutput(t, func() int { return runTorVanity("qurvynex", torTestPaths(t), tt.args) })
 			if code != tt.want {
 				t.Errorf("code = %d, want %d", code, tt.want)
 			}
@@ -256,7 +256,7 @@ func TestRunTorVanityDispatch(t *testing.T) {
 // TestRunTorVanityStartInvalidPrefix proves an unsearchable prefix (base32
 // excludes 0/1/8/9) is rejected before any search goroutine is spawned.
 func TestRunTorVanityStartInvalidPrefix(t *testing.T) {
-	_, stderr, code := captureOutput(t, func() int { return runTorVanityStart("shortner", torTestPaths(t), "019") })
+	_, stderr, code := captureOutput(t, func() int { return runTorVanityStart("qurvynex", torTestPaths(t), "019") })
 	if code != 2 {
 		t.Errorf("code = %d, want 2", code)
 	}
@@ -269,27 +269,27 @@ func TestRunTorVanityStartInvalidPrefix(t *testing.T) {
 // 1-in-32 hit rate) end to end, then applies the result as the live
 // identity.
 func TestRunTorVanityStartRequiresRunningServer(t *testing.T) {
-	_, stderr, code := captureOutput(t, func() int { return runTorVanityStart("shortner", torTestPaths(t), "a") })
+	_, stderr, code := captureOutput(t, func() int { return runTorVanityStart("qurvynex", torTestPaths(t), "a") })
 	if code != 1 || !strings.Contains(stderr, "no running server detected") {
 		t.Errorf("result = %d, %q; want no-running-server failure", code, stderr)
 	}
 }
 func TestRunTorVanityApplyRequiresRunningServer(t *testing.T) {
-	_, stderr, code := captureOutput(t, func() int { return runTorVanityApply("shortner", torTestPaths(t), "doesnotexist") })
+	_, stderr, code := captureOutput(t, func() int { return runTorVanityApply("qurvynex", torTestPaths(t), "doesnotexist") })
 	if code != 1 || !strings.Contains(stderr, "no running server detected") {
 		t.Errorf("result = %d, %q; want no-running-server failure", code, stderr)
 	}
 }
 func TestRunTorImportKeysRequiresRunningServer(t *testing.T) {
 	p := torTestPaths(t)
-	_, stderr, code := captureOutput(t, func() int { return runTorImportKeys("shortner", p, filepath.Join(p.Data, "missing")) })
+	_, stderr, code := captureOutput(t, func() int { return runTorImportKeys("qurvynex", p, filepath.Join(p.Data, "missing")) })
 	if code != 1 || !strings.Contains(stderr, "no running server detected") {
 		t.Errorf("result = %d, %q; want no-running-server failure", code, stderr)
 	}
 }
 func TestRunTorImportKeysGarbage(t *testing.T) {
 	p := torTestPaths(t)
-	_, stderr, code := captureOutput(t, func() int { return runTorImportKeys("shortner", p, filepath.Join(t.TempDir(), "garbage")) })
+	_, stderr, code := captureOutput(t, func() int { return runTorImportKeys("qurvynex", p, filepath.Join(t.TempDir(), "garbage")) })
 	if code != 1 || !strings.Contains(stderr, "no running server detected") {
 		t.Errorf("result = %d, %q; want no-running-server failure", code, stderr)
 	}
@@ -300,7 +300,7 @@ func TestRunTorImportKeysValid(t *testing.T) {
 	if err := os.WriteFile(keyPath, validSecretKeyFile(t), 0o600); err != nil {
 		t.Fatalf("setup: %v", err)
 	}
-	_, stderr, code := captureOutput(t, func() int { return runTorImportKeys("shortner", p, keyPath) })
+	_, stderr, code := captureOutput(t, func() int { return runTorImportKeys("qurvynex", p, keyPath) })
 	if code != 1 || !strings.Contains(stderr, "no running server detected") {
 		t.Errorf("result = %d, %q; want no-running-server failure", code, stderr)
 	}
@@ -312,7 +312,7 @@ func TestRunTorImportKeysOverExistingAddress(t *testing.T) {
 	if err := os.WriteFile(keyPath, validSecretKeyFile(t), 0o600); err != nil {
 		t.Fatalf("setup: %v", err)
 	}
-	_, stderr, code := captureOutput(t, func() int { return runTorImportKeys("shortner", p, keyPath) })
+	_, stderr, code := captureOutput(t, func() int { return runTorImportKeys("qurvynex", p, keyPath) })
 	if code != 1 || !strings.Contains(stderr, "no running server detected") {
 		t.Errorf("result = %d, %q; want no-running-server failure", code, stderr)
 	}

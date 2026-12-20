@@ -87,8 +87,8 @@ func TestTemplateRender(t *testing.T) {
 		{
 			name:        "substitutes known variables",
 			tmpl:        Template{Subject: "{app_name} alert", Body: "from {fqdn}"},
-			vars:        map[string]string{"app_name": "shortner", "fqdn": "example.com"},
-			wantSubject: "shortner alert",
+			vars:        map[string]string{"app_name": "qurvynex", "fqdn": "example.com"},
+			wantSubject: "qurvynex alert",
 			wantBody:    "from example.com",
 		},
 		{
@@ -139,11 +139,11 @@ func TestTemplateRenderLanguageResolvesTranslationKeysBeforeVariables(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	subject, body := tmpl.RenderLanguage("en", map[string]string{"app_name": "shortner", "channel": "stable"})
-	if !strings.Contains(subject, "shortner") || !strings.Contains(body, "stable") {
+	subject, body := tmpl.RenderLanguage("en", map[string]string{"app_name": "qurvynex", "channel": "stable"})
+	if !strings.Contains(subject, "qurvynex") || !strings.Contains(body, "stable") {
 		t.Fatalf("RenderLanguage() = (%q, %q), expected translated source with variables substituted", subject, body)
 	}
-	if gotSubject, _ := tmpl.RenderLanguage("es", map[string]string{"app_name": "shortner", "channel": "stable"}); gotSubject != "Actualización disponible - shortner" {
+	if gotSubject, _ := tmpl.RenderLanguage("es", map[string]string{"app_name": "qurvynex", "channel": "stable"}); gotSubject != "Actualización disponible - qurvynex" {
 		t.Fatalf("Spanish subject = %q, want translated subject", gotSubject)
 	}
 }

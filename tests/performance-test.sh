@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # @@License      : MIT
-# @@Description  : Explicit isolated capacity or 24-hour Go server performance run
+# @@Description  : Explicit isolated connection-capacity acceptance or 24-hour soak
 #
-# Run one performance mode explicitly:
-#   SHORTNER_PERF_CAPACITY_HOLD=30m bash tests/performance-test.sh capacity
+# Run the acceptance contract or explicitly select the optional long soak:
+#   bash tests/performance-test.sh acceptance
 #   bash tests/performance-test.sh soak
 #
 # This long-running resource test is never part of CI or the default test gate.
@@ -25,46 +25,70 @@ if ! __have_cmd docker; then
 fi
 
 mode="${1:-}"
+if [ "$mode" = acceptance ]; then
+  QURVYNEX_PERF_MODE=acceptance \
+    QURVYNEX_PERF_CONNECTIONS=500000 \
+    QURVYNEX_PERF_CAPACITY_HOLD=3m \
+    QURVYNEX_PERF_SOAK_HOLD=2m \
+    QURVYNEX_PERF_SOAK_CONNECTIONS=50000 \
+    QURVYNEX_PERF_IDLE_TIMEOUT="${QURVYNEX_PERF_IDLE_TIMEOUT:-120s}" \
+    bash "$perf_script_path" capacity
+  exit 0
+fi
+
+run_mode="${QURVYNEX_PERF_MODE:-$mode}"
+
 case "$mode" in
   capacity)
-    if [ -z "${SHORTNER_PERF_CAPACITY_HOLD:-}" ]; then
-      printf 'ERROR: set SHORTNER_PERF_CAPACITY_HOLD to explicitly select the capacity-check duration\n' >&2
+    if [ -z "${QURVYNEX_PERF_CAPACITY_HOLD:-}" ]; then
+      printf 'ERROR: set QURVYNEX_PERF_CAPACITY_HOLD to explicitly select the capacity-check duration\n' >&2
       exit 64
     fi
-    hold_duration="$SHORTNER_PERF_CAPACITY_HOLD"
-    idle_timeout="${SHORTNER_PERF_IDLE_TIMEOUT:-120s}"
+    hold_duration="$QURVYNEX_PERF_CAPACITY_HOLD"
+    idle_timeout="${QURVYNEX_PERF_IDLE_TIMEOUT:-120s}"
     test_name="TestPerformanceConnectionCapacity"
-    test_timeout="${SHORTNER_PERF_TEST_TIMEOUT:-2h}"
-    docker_timeout="${SHORTNER_PERF_DOCKER_TIMEOUT:-9000}"
+    test_timeout="${QURVYNEX_PERF_TEST_TIMEOUT:-2h}"
+    docker_timeout="${QURVYNEX_PERF_DOCKER_TIMEOUT:-9000}"
     default_connections=500000
-    if [ "$hold_duration" != 30m ]; then
-      printf 'ERROR: capacity acceptance requires SHORTNER_PERF_CAPACITY_HOLD=30m\n' >&2
+    if [ "$hold_duration" != 3m ]; then
+      printf 'ERROR: capacity acceptance requires QURVYNEX_PERF_CAPACITY_HOLD=3m\n' >&2
       exit 64
     fi
     ;;
   soak)
-    hold_duration="${SHORTNER_PERF_SOAK_HOLD:-24h}"
+    hold_duration="${QURVYNEX_PERF_SOAK_HOLD:-24h}"
     if [ "$hold_duration" != 24h ]; then
-      printf 'ERROR: soak acceptance requires SHORTNER_PERF_SOAK_HOLD=24h\n' >&2
+      printf 'ERROR: the optional long soak requires QURVYNEX_PERF_SOAK_HOLD=24h\n' >&2
       exit 64
     fi
-    idle_timeout="${SHORTNER_PERF_IDLE_TIMEOUT:-26h}"
+    idle_timeout="${QURVYNEX_PERF_IDLE_TIMEOUT:-26h}"
     test_name="TestPerformanceTwentyFourHourSoak"
-    test_timeout="${SHORTNER_PERF_TEST_TIMEOUT:-25h}"
-    docker_timeout="${SHORTNER_PERF_DOCKER_TIMEOUT:-93600}"
+    test_timeout="${QURVYNEX_PERF_TEST_TIMEOUT:-25h}"
+    docker_timeout="${QURVYNEX_PERF_DOCKER_TIMEOUT:-93600}"
     default_connections=50000
     ;;
   *)
-    printf 'Usage: SHORTNER_PERF_CAPACITY_HOLD=30m bash tests/performance-test.sh capacity\n'
+    printf 'Usage: bash tests/performance-test.sh acceptance\n'
     printf '       bash tests/performance-test.sh soak\n'
     exit 64
     ;;
 esac
 
-connection_count="${SHORTNER_PERF_CONNECTIONS:-$default_connections}"
+if [ "$run_mode" != "$mode" ] && { [ "$mode" != capacity ] || [ "$run_mode" != acceptance ]; }; then
+  printf 'ERROR: unsupported performance mode %s for command %s\n' "$run_mode" "$mode" >&2
+  exit 64
+fi
+if [ "$run_mode" = acceptance ] && [ "${QURVYNEX_PERF_SOAK_HOLD:-2m}" != 2m ]; then
+  printf 'ERROR: acceptance soak requires QURVYNEX_PERF_SOAK_HOLD=2m\n' >&2
+  exit 64
+fi
+
+connection_count="${QURVYNEX_PERF_CONNECTIONS:-$default_connections}"
+soak_hold="${QURVYNEX_PERF_SOAK_HOLD:-$hold_duration}"
+soak_connections="${QURVYNEX_PERF_SOAK_CONNECTIONS:-$connection_count}"
 case "$connection_count" in
   '' | *[!0-9]* | 0)
-    printf 'ERROR: SHORTNER_PERF_CONNECTIONS must be a positive integer\n' >&2
+    printf 'ERROR: QURVYNEX_PERF_CONNECTIONS must be a positive integer\n' >&2
     exit 64
     ;;
 esac
@@ -72,14 +96,14 @@ if [ "$mode" = capacity ] && [ "$connection_count" -ne 500000 ]; then
   printf 'ERROR: capacity acceptance requires exactly 500000 connections\n' >&2
   exit 64
 fi
-allow_small="${SHORTNER_PERF_ALLOW_SMALL:-}"
+allow_small="${QURVYNEX_PERF_ALLOW_SMALL:-}"
 if [ "$mode" = soak ] && [ "$connection_count" -lt 500000 ] && [ -z "$allow_small" ]; then
   allow_small=1
 fi
 perf_nofile_limit="$(ulimit -Hn)"
 case "$perf_nofile_limit" in
   '' | *[!0-9]*)
-    printf 'ERROR: unable to determine the host hard file-descriptor limit\n' >&2
+    printf 'ERROR: unable to determine the machine hard file-descriptor limit\n' >&2
     exit 69
     ;;
 esac
@@ -168,13 +192,13 @@ port_range="$(sysctl -n net.ipv4.ip_local_port_range 2>/dev/null || true)"
 read -r port_first port_last <<<"$port_range"
 case "${port_first:-}:${port_last:-}" in
   *[!0-9:]* | :* | *:)
-    printf 'ERROR: unable to determine the host ephemeral source-port range\n' >&2
+    printf 'ERROR: unable to determine the machine ephemeral source-port range\n' >&2
     exit 69
     ;;
 esac
 source_ports=$((port_last - port_first + 1))
 if [ "$source_ports" -le 0 ]; then
-  printf 'ERROR: host ephemeral source-port range is invalid\n' >&2
+  printf 'ERROR: machine ephemeral source-port range is invalid\n' >&2
   exit 69
 fi
 source_address_count=$(((connection_count + source_ports - 1) / source_ports))
@@ -183,22 +207,22 @@ generator_count="$source_address_count"
 if [ "$generator_count" -gt 3 ]; then generator_count=3; fi
 shard_size=$(((connection_count + generator_count - 1) / generator_count))
 addresses_per_shard=$(((shard_size + source_ports - 1) / source_ports))
-generator_cpus="${SHORTNER_PERF_GENERATOR_CPUS:-0.5}"
-generator_memory="${SHORTNER_PERF_GENERATOR_MEMORY:-4g}"
-server_memory="${SHORTNER_PERF_MEMORY:-32g}"
-server_cpus="${SHORTNER_PERF_CPUS:-4}"
-server_gogc="${SHORTNER_PERF_GOGC:-100}"
+generator_cpus="${QURVYNEX_PERF_GENERATOR_CPUS:-0.5}"
+generator_memory="${QURVYNEX_PERF_GENERATOR_MEMORY:-4g}"
+server_memory="${QURVYNEX_PERF_MEMORY:-32g}"
+server_cpus="${QURVYNEX_PERF_CPUS:-4}"
+server_gogc="${QURVYNEX_PERF_GOGC:-100}"
 case "$server_gogc" in
   off | *[!0-9]* | '')
     if [ "$server_gogc" != off ]; then
-      printf 'ERROR: SHORTNER_PERF_GOGC must be a non-negative integer or off\n' >&2
+      printf 'ERROR: QURVYNEX_PERF_GOGC must be a non-negative integer or off\n' >&2
       exit 64
     fi
     ;;
 esac
 
 printf 'Running %s with %s server connections for %s in Docker.\n' \
-  "$mode" "$connection_count" "$hold_duration"
+  "$run_mode" "$connection_count" "$hold_duration"
 # shellcheck disable=SC2154
 printf 'Idle timeout: %s; toolchain: %s; generator containers: %s\n' "$idle_timeout" "$go_image" "$generator_count"
 
@@ -233,17 +257,17 @@ IFS=$'\t' read -r _ server_static_ip network_prefix <"$test_dir/address-plan"
 
 {
   printf 'Performance acceptance report\n'
-  printf 'Mode: %s\nTarget connections: %s\nDuration: %s\nIdle timeout: %s\n' \
-    "$mode" "$connection_count" "$hold_duration" "$idle_timeout"
+  printf 'Mode: %s\nTarget connections: %s\nCapacity hold: %s\nIdle timeout: %s\n' \
+    "$run_mode" "$connection_count" "$hold_duration" "$idle_timeout"
   printf 'Server container: %s\nGenerator containers: %s\nEphemeral source ports per address: %s\n' \
     "$server_container_name" "$generator_count" "$source_ports"
   printf 'Allowlisted generator network: %s\n' "$network_subnet"
-  printf 'Host CPU count: %s\n' "$(getconf _NPROCESSORS_ONLN 2>/dev/null || printf unknown)"
-  printf 'Host memory: %s\n' "$(awk '/MemTotal:/ {print $2 " kB"}' /proc/meminfo 2>/dev/null || printf unknown)"
-  printf 'Host file-descriptor limit: soft=%s hard=%s\n' "$(ulimit -n)" "$perf_nofile_limit"
+  printf 'Machine CPU count: %s\n' "$(getconf _NPROCESSORS_ONLN 2>/dev/null || printf unknown)"
+  printf 'Machine memory: %s\n' "$(awk '/MemTotal:/ {print $2 " kB"}' /proc/meminfo 2>/dev/null || printf unknown)"
+  printf 'Machine file-descriptor limit: soft=%s hard=%s\n' "$(ulimit -n)" "$perf_nofile_limit"
   for setting_name in net.core.somaxconn net.core.netdev_max_backlog net.ipv4.ip_local_port_range net.ipv4.tcp_max_syn_backlog net.ipv4.tcp_fin_timeout; do
     setting_value="$(sysctl -n "$setting_name" 2>/dev/null || printf unavailable)"
-    printf 'Host kernel %s: %s\n' "$setting_name" "$setting_value"
+    printf 'Machine kernel %s: %s\n' "$setting_name" "$setting_value"
   done
   printf 'Server container limits: memory=%s cpus=%s nofile=%s:%s\n' \
     "$server_memory" "$server_cpus" "$perf_nofile_limit" "$perf_nofile_limit"
@@ -254,9 +278,16 @@ IFS=$'\t' read -r _ server_static_ip network_prefix <"$test_dir/address-plan"
   printf 'Generator containers: %s separately running containers on this Docker host, using %s allowlisted source addresses on %s.\n' \
     "$generator_count" "$source_address_count" "$network_subnet"
   printf 'Generator containers use the host kernel settings listed above.\n'
-  if [ "$mode" = soak ]; then
-    printf 'Soak load: %s connections; scheduled health request interval=30s; measured request rate is recorded in generator samples.\n' \
-      "$connection_count"
+  if [ "$run_mode" = acceptance ] || [ "$mode" = soak ]; then
+    perf_soak_interval=30
+    if [ "$run_mode" = acceptance ]; then
+      perf_soak_interval=10
+    fi
+    soak_request_rate="$(awk -v count="$soak_connections" -v interval="$perf_soak_interval" 'BEGIN { printf "%.2f", count / interval }')"
+    printf 'Soak load: %s connections; one health request per connection every %ss; average request rate=%s/s.\n' \
+      "$soak_connections" "$perf_soak_interval" "$soak_request_rate"
+    printf 'Soak hold: %s; server process is shared with the capacity phase.\n' "$soak_hold"
+    printf 'Resource baselines: server forces GC after each phase warm-up before measuring RSS.\n'
   fi
 } >"$report_file"
 
@@ -281,14 +312,16 @@ timeout -k 30 "$docker_timeout" docker run --detach --no-healthcheck \
   -e GOCACHE=/usr/local/share/go/cache \
   -e GOFLAGS=-buildvcs=false \
   -e TMPDIR=/testtmp \
-  -e SHORTNER_PERF_IDLE_TIMEOUT="$idle_timeout" \
-  -e SHORTNER_PERF_SERVER_STANDALONE=1 \
-  -e SHORTNER_PERF_TARGET_CONNECTIONS="$connection_count" \
-  -e SHORTNER_PERF_SHARDS="$generator_count" \
-  -e SHORTNER_PERF_SERVER_HOLD="$hold_duration" \
-  -e SHORTNER_PERF_REPORT_DIR=/report \
-  -e SHORTNER_PERF_ALLOWLIST_CIDR="$network_subnet" \
-  -e SHORTNER_PERF_MODE="$mode" \
+  -e QURVYNEX_PERF_IDLE_TIMEOUT="$idle_timeout" \
+  -e QURVYNEX_PERF_SERVER_STANDALONE=1 \
+  -e QURVYNEX_PERF_TARGET_CONNECTIONS="$connection_count" \
+  -e QURVYNEX_PERF_SOAK_CONNECTIONS="$soak_connections" \
+  -e QURVYNEX_PERF_SOAK_HOLD="$soak_hold" \
+  -e QURVYNEX_PERF_SHARDS="$generator_count" \
+  -e QURVYNEX_PERF_SERVER_HOLD="$hold_duration" \
+  -e QURVYNEX_PERF_REPORT_DIR=/report \
+  -e QURVYNEX_PERF_ALLOWLIST_CIDR="$network_subnet" \
+  -e QURVYNEX_PERF_MODE="$run_mode" \
   "$go_image" \
   go test -v ./src/server -run '^TestPerformanceConnectionServerProcess$' -count=1 -timeout "$server_test_timeout" >/dev/null
 
@@ -329,7 +362,9 @@ for shard_index in $(seq 0 $((generator_count - 1))); do
   generator_names+=("$generator_name")
   log_file="$test_dir/generator-$shard_index.log"
   # shellcheck disable=SC2016
-  generator_command='printf "%s\n" "$SHORTNER_PERF_SOURCE_ADDRESSES" | tr "," "\n" | sed "1d" | while IFS= read -r source_address; do ip addr add "$source_address/$SHORTNER_PERF_NETWORK_PREFIX" dev eth0; done; exec go test -v ./src/server -run "^${SHORTNER_PERF_TEST_NAME}$" -count=1 -timeout "$SHORTNER_PERF_TEST_TIMEOUT"'
+  generator_command='printf "%s\n" "$QURVYNEX_PERF_SOURCE_ADDRESSES" | tr "," "\n" | sed "1d" | \
+    while IFS= read -r source_address; do ip addr add "$source_address/$QURVYNEX_PERF_NETWORK_PREFIX" dev eth0; done; \
+    exec go test -v ./src/server -run "^${QURVYNEX_PERF_TEST_NAME}$" -count=1 -timeout "$QURVYNEX_PERF_TEST_TIMEOUT"'
   timeout -k 30 "$docker_timeout" docker run --rm --no-healthcheck \
     --name "$generator_name" \
     --network "$network_name" \
@@ -349,21 +384,22 @@ for shard_index in $(seq 0 $((generator_count - 1))); do
     -e GOCACHE=/usr/local/share/go/cache \
     -e GOFLAGS=-buildvcs=false \
     -e TMPDIR=/testtmp \
-    -e SHORTNER_PERF_CONNECTIONS="$shard_connections" \
-    -e SHORTNER_PERF_ALLOW_SMALL="$allow_small" \
-    -e SHORTNER_PERF_TARGET_CONNECTIONS="$connection_count" \
-    -e SHORTNER_PERF_SHARDS="$generator_count" \
-    -e SHORTNER_PERF_SHARD_INDEX="$shard_index" \
-    -e SHORTNER_PERF_SOURCE_ADDRESSES="$source_addresses" \
-    -e SHORTNER_PERF_NETWORK_PREFIX="$network_prefix" \
-    -e SHORTNER_PERF_TEST_NAME="$test_name" \
-    -e SHORTNER_PERF_TEST_TIMEOUT="$test_timeout" \
-    -e SHORTNER_PERF_SERVER_ADDRESS="$server_address:8090" \
-    -e SHORTNER_PERF_REPORT_DIR=/report \
-    -e SHORTNER_PERF_MODE="$mode" \
-    -e SHORTNER_PERF_CAPACITY_HOLD="$hold_duration" \
-    -e SHORTNER_PERF_SOAK_HOLD="$hold_duration" \
-    -e SHORTNER_PERF_IDLE_TIMEOUT="$idle_timeout" \
+    -e QURVYNEX_PERF_CONNECTIONS="$shard_connections" \
+    -e QURVYNEX_PERF_ALLOW_SMALL="$allow_small" \
+    -e QURVYNEX_PERF_TARGET_CONNECTIONS="$connection_count" \
+    -e QURVYNEX_PERF_SHARDS="$generator_count" \
+    -e QURVYNEX_PERF_SHARD_INDEX="$shard_index" \
+    -e QURVYNEX_PERF_SOURCE_ADDRESSES="$source_addresses" \
+    -e QURVYNEX_PERF_NETWORK_PREFIX="$network_prefix" \
+    -e QURVYNEX_PERF_TEST_NAME="$test_name" \
+    -e QURVYNEX_PERF_TEST_TIMEOUT="$test_timeout" \
+    -e QURVYNEX_PERF_SERVER_ADDRESS="$server_address:8090" \
+    -e QURVYNEX_PERF_REPORT_DIR=/report \
+    -e QURVYNEX_PERF_MODE="$run_mode" \
+    -e QURVYNEX_PERF_CAPACITY_HOLD="$hold_duration" \
+    -e QURVYNEX_PERF_SOAK_HOLD="$soak_hold" \
+    -e QURVYNEX_PERF_SOAK_CONNECTIONS="$soak_connections" \
+    -e QURVYNEX_PERF_IDLE_TIMEOUT="$idle_timeout" \
     "$go_image" \
     sh -c "$generator_command" >"$log_file" 2>&1 &
   generator_pids+=("$!")

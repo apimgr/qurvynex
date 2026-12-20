@@ -5,7 +5,7 @@
 # Builds the binaries in casjaysdev/go:latest, boots a disposable
 # alpine:latest container, pushes the binaries and tests/suite.sh into it,
 # and runs the full integration suite there. Nothing is ever built or
-# executed on the host, and no runtime data touches the project directory:
+# executed on the local machine, and no runtime data touches the project directory:
 # the container's working root is a bind mount of
 # $PROJECT_TMP_DIR/runs/{run-id}/volumes.
 #

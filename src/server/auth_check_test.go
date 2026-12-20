@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/apimgr/shortner/src/db"
+	"github.com/apimgr/qurvynex/src/db"
 )
 
 func TestAuthCheckRequiresBearerAndReturnsTokenKind(t *testing.T) {

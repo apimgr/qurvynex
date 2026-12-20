@@ -30,12 +30,12 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/apimgr/shortner/src/apperr"
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/geoip"
-	"github.com/apimgr/shortner/src/security"
+	"github.com/apimgr/qurvynex/src/apperr"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/geoip"
+	"github.com/apimgr/qurvynex/src/security"
 )
 
 // linkDeps bundles what the link handlers need.

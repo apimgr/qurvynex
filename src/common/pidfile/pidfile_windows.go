@@ -48,7 +48,7 @@ func isOurProcess(pid int) bool {
 	}
 	exePath := windows.UTF16ToString(buf[:size])
 	// Exact match (case-insensitive) - substring matching would also match
-	// "shortner-cli.exe".
+	// "qurvynex-cli.exe".
 	base := filepath.Base(exePath)
 	return strings.EqualFold(base, ownExeName())
 }

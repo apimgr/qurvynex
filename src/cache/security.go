@@ -3,8 +3,8 @@ package cache
 import (
 	"context"
 
-	"github.com/apimgr/shortner/src/blocklist"
-	"github.com/apimgr/shortner/src/geoip"
+	"github.com/apimgr/qurvynex/src/blocklist"
+	"github.com/apimgr/qurvynex/src/geoip"
 )
 
 // WarmSecuritySummaries stores metadata only; blocklist rules and GeoIP data

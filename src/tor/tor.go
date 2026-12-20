@@ -33,8 +33,8 @@ import (
 	"github.com/pires/go-proxyproto"
 	"golang.org/x/net/proxy"
 
-	"github.com/apimgr/shortner/src/common/netutil"
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/common/netutil"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 // ErrDisabled indicates that the operator disabled the Tor hidden service.

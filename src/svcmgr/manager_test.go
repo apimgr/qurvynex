@@ -101,7 +101,7 @@ func TestNewForInit(t *testing.T) {
 }
 
 func TestVirtualServiceAccountName(t *testing.T) {
-	if got, want := virtualServiceAccountName("shortner"), `NT SERVICE\shortner`; got != want {
+	if got, want := virtualServiceAccountName("qurvynex"), `NT SERVICE\qurvynex`; got != want {
 		t.Fatalf("virtual service account = %q, want %q", got, want)
 	}
 }
@@ -130,7 +130,7 @@ func TestUserServiceSupported(t *testing.T) {
 func TestTaskSchedulerUserLifecycle(t *testing.T) {
 	p := templateParams()
 	p.UserLevel = true
-	p.BinaryPath = `C:\Program Files\Shortner\shortner.exe`
+	p.BinaryPath = `C:\Program Files\Qurvynex\qurvynex.exe`
 	m := &taskSchedulerManager{p: p}
 	rec := &recorder{}
 	rec.install(t)
@@ -138,14 +138,14 @@ func TestTaskSchedulerUserLifecycle(t *testing.T) {
 	if err := Install(m); err != nil {
 		t.Fatalf("Install: %v", err)
 	}
-	if !rec.ran("schtasks", "/Create", "/SC ONLOGON", "/TN shortner", "/RL LIMITED") {
+	if !rec.ran("schtasks", "/Create", "/SC ONLOGON", "/TN qurvynex", "/RL LIMITED") {
 		t.Errorf("user task was not registered as a limited ONLOGON task: %v", rec.commands)
 	}
 	if !rec.ran("schtasks", "/Change", "/ENABLE") || !rec.ran("schtasks", "/Run") {
 		t.Errorf("user task was not enabled and started: %v", rec.commands)
 	}
 
-	rec.output[`schtasks /Query /TN shortner /FO LIST /V`] = "TaskName: \\shortner\nScheduled Task State: Enabled\nStatus: Running"
+	rec.output[`schtasks /Query /TN qurvynex /FO LIST /V`] = "TaskName: \\qurvynex\nScheduled Task State: Enabled\nStatus: Running"
 	if st := m.Status(); !st.Installed || !st.AutoStart || st.State != "running" {
 		t.Errorf("Status() = %+v, want installed/running/enabled", st)
 	}
@@ -159,20 +159,20 @@ func TestTaskSchedulerUserLifecycle(t *testing.T) {
 	if err := m.Remove(); err != nil {
 		t.Fatalf("Remove: %v", err)
 	}
-	if !rec.ran("schtasks", "/End", "/TN shortner") || !rec.ran("schtasks", "/Change", "/DISABLE") || !rec.ran("schtasks", "/Delete", "/TN shortner", "/F") {
+	if !rec.ran("schtasks", "/End", "/TN qurvynex") || !rec.ran("schtasks", "/Change", "/DISABLE") || !rec.ran("schtasks", "/Delete", "/TN qurvynex", "/F") {
 		t.Errorf("user task lifecycle did not stop, disable, and remove the task: %v", rec.commands)
 	}
 }
 
 func TestTaskSchedulerParsesState(t *testing.T) {
-	output := "TaskName: \\shortner\nScheduled Task State: Disabled\nStatus: Ready"
+	output := "TaskName: \\qurvynex\nScheduled Task State: Disabled\nStatus: Ready"
 	if taskSchedulerEnabled(output) {
 		t.Fatal("taskSchedulerEnabled() = true, want disabled task")
 	}
 	if got := taskSchedulerState(output); got != "ready" {
 		t.Errorf("taskSchedulerState() = %q, want ready", got)
 	}
-	if got := quoteTaskCommand(`C:\Program Files\Shortner\shortner.exe`); got != `"C:\Program Files\Shortner\shortner.exe"` {
+	if got := quoteTaskCommand(`C:\Program Files\Qurvynex\qurvynex.exe`); got != `"C:\Program Files\Qurvynex\qurvynex.exe"` {
 		t.Errorf("quoteTaskCommand() = %q", got)
 	}
 }
@@ -192,7 +192,7 @@ func TestSystemdUserLevelLifecycle(t *testing.T) {
 	if !strings.HasPrefix(unit, home) {
 		t.Fatalf("user unit path %q is not under HOME", unit)
 	}
-	if !strings.HasSuffix(unit, "/.config/systemd/user/shortner.service") {
+	if !strings.HasSuffix(unit, "/.config/systemd/user/qurvynex.service") {
 		t.Errorf("unit path = %q, want the systemd --user location", unit)
 	}
 
@@ -208,24 +208,24 @@ func TestSystemdUserLevelLifecycle(t *testing.T) {
 	if !rec.ran("systemctl", "--user", "daemon-reload") {
 		t.Errorf("missing daemon-reload; ran %v", rec.commands)
 	}
-	if !rec.ran("systemctl", "--user", "enable", "shortner.service") {
+	if !rec.ran("systemctl", "--user", "enable", "qurvynex.service") {
 		t.Errorf("missing enable; ran %v", rec.commands)
 	}
-	if !rec.ran("systemctl", "--user", "start", "shortner.service") {
+	if !rec.ran("systemctl", "--user", "start", "qurvynex.service") {
 		t.Errorf("missing start; ran %v", rec.commands)
 	}
 
 	// Status reads the real (temporary) unit file plus stubbed systemctl.
-	rec.output["systemctl --user is-enabled shortner.service"] = "enabled"
-	rec.output["systemctl --user is-active shortner.service"] = "active"
-	rec.output["systemctl --user show -p MainPID --value shortner.service"] = "4321"
+	rec.output["systemctl --user is-enabled qurvynex.service"] = "enabled"
+	rec.output["systemctl --user is-active qurvynex.service"] = "active"
+	rec.output["systemctl --user show -p MainPID --value qurvynex.service"] = "4321"
 	st := m.Status()
 	if !st.Installed || !st.AutoStart || st.State != "running" || st.PID != 4321 {
 		t.Errorf("Status() = %+v, want installed/running/enabled with pid 4321", st)
 	}
 
-	rec.output["systemctl --user is-enabled shortner.service"] = "disabled"
-	rec.output["systemctl --user is-active shortner.service"] = "inactive"
+	rec.output["systemctl --user is-enabled qurvynex.service"] = "disabled"
+	rec.output["systemctl --user is-active qurvynex.service"] = "inactive"
 	st = m.Status()
 	if st.State != "disabled" || st.AutoStart || st.PID != 0 {
 		t.Errorf("Status() = %+v, want a disabled, stopped service", st)
@@ -250,10 +250,10 @@ func TestSystemdUserLevelLifecycle(t *testing.T) {
 // writing to it.
 func TestSystemdSystemPaths(t *testing.T) {
 	m := &systemdManager{p: templateParams()}
-	if got, want := m.unitPath(), "/etc/systemd/system/shortner.service"; got != want {
+	if got, want := m.unitPath(), "/etc/systemd/system/qurvynex.service"; got != want {
 		t.Errorf("unitPath() = %q, want %q", got, want)
 	}
-	if got, want := m.unitName(), "shortner.service"; got != want {
+	if got, want := m.unitName(), "qurvynex.service"; got != want {
 		t.Errorf("unitName() = %q, want %q", got, want)
 	}
 	if got := m.ctl("start"); len(got) != 1 || got[0] != "start" {
@@ -273,30 +273,30 @@ func TestManagerVerbs(t *testing.T) {
 		want    []string
 		wantAny bool
 	}{
-		{name: "openrc enable", init: OpenRC, verb: Manager.Enable, want: []string{"rc-update add shortner default"}},
-		{name: "openrc disable", init: OpenRC, verb: Manager.Disable, want: []string{"rc-update del shortner default"}},
-		{name: "openrc start", init: OpenRC, verb: Manager.Start, want: []string{"rc-service shortner start"}},
-		{name: "openrc stop", init: OpenRC, verb: Manager.Stop, want: []string{"rc-service shortner stop"}},
-		{name: "openrc restart", init: OpenRC, verb: Manager.Restart, want: []string{"rc-service shortner restart"}},
+		{name: "openrc enable", init: OpenRC, verb: Manager.Enable, want: []string{"rc-update add qurvynex default"}},
+		{name: "openrc disable", init: OpenRC, verb: Manager.Disable, want: []string{"rc-update del qurvynex default"}},
+		{name: "openrc start", init: OpenRC, verb: Manager.Start, want: []string{"rc-service qurvynex start"}},
+		{name: "openrc stop", init: OpenRC, verb: Manager.Stop, want: []string{"rc-service qurvynex stop"}},
+		{name: "openrc restart", init: OpenRC, verb: Manager.Restart, want: []string{"rc-service qurvynex restart"}},
 
-		{name: "sysvinit start", init: SysVinit, verb: Manager.Start, want: []string{"/etc/init.d/shortner start"}},
-		{name: "sysvinit stop", init: SysVinit, verb: Manager.Stop, want: []string{"/etc/init.d/shortner stop"}},
-		{name: "sysvinit restart", init: SysVinit, verb: Manager.Restart, want: []string{"/etc/init.d/shortner restart"}},
+		{name: "sysvinit start", init: SysVinit, verb: Manager.Start, want: []string{"/etc/init.d/qurvynex start"}},
+		{name: "sysvinit stop", init: SysVinit, verb: Manager.Stop, want: []string{"/etc/init.d/qurvynex stop"}},
+		{name: "sysvinit restart", init: SysVinit, verb: Manager.Restart, want: []string{"/etc/init.d/qurvynex restart"}},
 
-		{name: "runit start", init: Runit, verb: Manager.Start, want: []string{"sv start shortner"}},
-		{name: "runit stop", init: Runit, verb: Manager.Stop, want: []string{"sv stop shortner"}},
-		{name: "runit restart", init: Runit, verb: Manager.Restart, want: []string{"sv restart shortner"}},
-		{name: "runit reload", init: Runit, verb: Manager.Reload, want: []string{"sv hup shortner"}},
-		{name: "s6 start", init: S6, verb: Manager.Start, want: []string{"s6-svc -u /tmp/s6-services/shortner"}},
-		{name: "s6 stop", init: S6, verb: Manager.Stop, want: []string{"s6-svc -d /tmp/s6-services/shortner"}},
-		{name: "s6 restart", init: S6, verb: Manager.Restart, want: []string{"s6-svc -r /tmp/s6-services/shortner"}},
-		{name: "s6 reload", init: S6, verb: Manager.Reload, want: []string{"s6-svc -h /tmp/s6-services/shortner"}},
+		{name: "runit start", init: Runit, verb: Manager.Start, want: []string{"sv start qurvynex"}},
+		{name: "runit stop", init: Runit, verb: Manager.Stop, want: []string{"sv stop qurvynex"}},
+		{name: "runit restart", init: Runit, verb: Manager.Restart, want: []string{"sv restart qurvynex"}},
+		{name: "runit reload", init: Runit, verb: Manager.Reload, want: []string{"sv hup qurvynex"}},
+		{name: "s6 start", init: S6, verb: Manager.Start, want: []string{"s6-svc -u /tmp/s6-services/qurvynex"}},
+		{name: "s6 stop", init: S6, verb: Manager.Stop, want: []string{"s6-svc -d /tmp/s6-services/qurvynex"}},
+		{name: "s6 restart", init: S6, verb: Manager.Restart, want: []string{"s6-svc -r /tmp/s6-services/qurvynex"}},
+		{name: "s6 reload", init: S6, verb: Manager.Reload, want: []string{"s6-svc -h /tmp/s6-services/qurvynex"}},
 
-		{name: "rcd enable", init: RCd, verb: Manager.Enable, want: []string{"sysrc shortner_enable=YES"}},
-		{name: "rcd disable", init: RCd, verb: Manager.Disable, want: []string{"sysrc shortner_enable=NO"}},
-		{name: "rcd start", init: RCd, verb: Manager.Start, want: []string{"service shortner start"}},
-		{name: "rcd stop", init: RCd, verb: Manager.Stop, want: []string{"service shortner stop"}},
-		{name: "rcd restart", init: RCd, verb: Manager.Restart, want: []string{"service shortner restart"}},
+		{name: "rcd enable", init: RCd, verb: Manager.Enable, want: []string{"sysrc qurvynex_enable=YES"}},
+		{name: "rcd disable", init: RCd, verb: Manager.Disable, want: []string{"sysrc qurvynex_enable=NO"}},
+		{name: "rcd start", init: RCd, verb: Manager.Start, want: []string{"service qurvynex start"}},
+		{name: "rcd stop", init: RCd, verb: Manager.Stop, want: []string{"service qurvynex stop"}},
+		{name: "rcd restart", init: RCd, verb: Manager.Restart, want: []string{"service qurvynex restart"}},
 
 		{name: "launchd restart", init: Launchd, verb: Manager.Restart, want: []string{"launchctl kickstart -k"}},
 	}
@@ -329,13 +329,13 @@ func TestManagerFiles(t *testing.T) {
 		init InitSystem
 		want []string
 	}{
-		{Systemd, []string{"/etc/systemd/system/shortner.service"}},
-		{OpenRC, []string{"/etc/init.d/shortner"}},
-		{SysVinit, []string{"/etc/init.d/shortner"}},
-		{Runit, []string{"/etc/sv/shortner"}},
-		{S6, []string{"/etc/s6/sv/shortner", "/run/service/shortner"}},
-		{RCd, []string{"/usr/local/etc/rc.d/shortner"}},
-		{Launchd, []string{"/Library/LaunchDaemons/io.github.apimgr.shortner.plist"}},
+		{Systemd, []string{"/etc/systemd/system/qurvynex.service"}},
+		{OpenRC, []string{"/etc/init.d/qurvynex"}},
+		{SysVinit, []string{"/etc/init.d/qurvynex"}},
+		{Runit, []string{"/etc/sv/qurvynex"}},
+		{S6, []string{"/etc/s6/sv/qurvynex", "/run/service/qurvynex"}},
+		{RCd, []string{"/usr/local/etc/rc.d/qurvynex"}},
+		{Launchd, []string{"/Library/LaunchDaemons/io.github.apimgr.qurvynex.plist"}},
 	}
 	for _, tc := range tests {
 		t.Run(string(tc.init), func(t *testing.T) {
@@ -356,7 +356,7 @@ func TestManagerFiles(t *testing.T) {
 				activeDirs := []string{"/etc/runit/runsvdir/default", "/var/service", "/etc/service", "/service"}
 				found := false
 				for _, dir := range activeDirs {
-					if strings.Contains(files, filepath.Join(dir, "shortner")) {
+					if strings.Contains(files, filepath.Join(dir, "qurvynex")) {
 						found = true
 						break
 					}
@@ -467,7 +467,7 @@ func TestDisableReportsFailureStoppingRunningService(t *testing.T) {
 func TestUninstallRemovesEverything(t *testing.T) {
 	root := t.TempDir()
 	p := Params{
-		InternalName: "shortner",
+		InternalName: "qurvynex",
 		ConfigDir:    root + "/config",
 		DataDir:      root + "/data",
 		CacheDir:     root + "/cache",
@@ -488,7 +488,7 @@ func TestUninstallRemovesEverything(t *testing.T) {
 		}
 	}
 
-	serviceFile := root + "/etc/shortner.service"
+	serviceFile := root + "/etc/qurvynex.service"
 	if err := writeFile(serviceFile, "unit\n", 0o644); err != nil {
 		t.Fatalf("writeFile: %v", err)
 	}
@@ -523,16 +523,16 @@ func TestUninstallRemovesEverything(t *testing.T) {
 // stubbed through the run hook — creating and deleting a real system
 // user is not something a test may do.
 func TestUninstallDeletesOwnedAccount(t *testing.T) {
-	if AccountExists("shortner") {
-		t.Skip("a real shortner account exists on this host")
+	if AccountExists("qurvynex") {
+		t.Skip("a real qurvynex account exists on this host")
 	}
 	root := t.TempDir()
 	p := Params{
-		InternalName: "shortner",
+		InternalName: "qurvynex",
 		ConfigDir:    root + "/config",
 		DataDir:      root + "/data",
 	}
-	if err := writeFile(accountMarker(p), "shortner\n", 0o644); err != nil {
+	if err := writeFile(accountMarker(p), "qurvynex\n", 0o644); err != nil {
 		t.Fatalf("writeFile: %v", err)
 	}
 
@@ -543,7 +543,7 @@ func TestUninstallDeletesOwnedAccount(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Uninstall: %v", err)
 	}
-	if !result.RemovedUser || result.UserName != "shortner" {
+	if !result.RemovedUser || result.UserName != "qurvynex" {
 		t.Errorf("result = %+v, want the owned account to be removed", result)
 	}
 }

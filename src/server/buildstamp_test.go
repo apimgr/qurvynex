@@ -24,7 +24,7 @@ func TestBuildStampMiddlewareHTMLCacheAndVersionPurge(t *testing.T) {
 		_, _ = w.Write([]byte("<html></html>"))
 	}))
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	req.AddCookie(&http.Cookie{Name: "shortner_build", Value: "1.2.2-old"})
+	req.AddCookie(&http.Cookie{Name: "qurvynex_build", Value: "1.2.2-old"})
 	req.Header.Set("Sec-Fetch-Dest", "document")
 	req.Header.Set("Sec-Fetch-Mode", "navigate")
 	rec := httptest.NewRecorder()
@@ -39,7 +39,7 @@ func TestBuildStampMiddlewareHTMLCacheAndVersionPurge(t *testing.T) {
 		t.Errorf("Clear-Site-Data = %q", got)
 	}
 	cookies := rec.Result().Cookies()
-	if len(cookies) != 1 || cookies[0].Name != "shortner_build" || cookies[0].Value != "1.2.3-abc1234" || !cookies[0].Secure || cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteLaxMode {
+	if len(cookies) != 1 || cookies[0].Name != "qurvynex_build" || cookies[0].Value != "1.2.3-abc1234" || !cookies[0].Secure || cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteLaxMode {
 		t.Errorf("build stamp cookie = %#v", cookies)
 	}
 }
@@ -66,7 +66,7 @@ func TestBuildStampMiddlewarePurgeSkipsSubresourcesAndErrors(t *testing.T) {
 				w.WriteHeader(tc.status)
 			}))
 			req := httptest.NewRequest(tc.method, "/", nil)
-			req.AddCookie(&http.Cookie{Name: "shortner_build", Value: "old"})
+			req.AddCookie(&http.Cookie{Name: "qurvynex_build", Value: "old"})
 			req.Header.Set("Sec-Fetch-Dest", tc.dest)
 			req.Header.Set("Sec-Fetch-Mode", tc.mode)
 			rec := httptest.NewRecorder()
@@ -90,8 +90,8 @@ func TestBuildStampMiddlewareUsesOverlayCookieSecurity(t *testing.T) {
 		host   string
 		secure bool
 	}{
-		{host: "shortner.b32.i2p", secure: false},
-		{host: "shortner.onion", secure: true},
+		{host: "qurvynex.b32.i2p", secure: false},
+		{host: "qurvynex.onion", secure: true},
 	} {
 		req := httptest.NewRequest(http.MethodGet, "http://"+tc.host+"/", nil)
 		recorder := httptest.NewRecorder()

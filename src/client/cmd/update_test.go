@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/client/api"
-	clientconfig "github.com/apimgr/shortner/src/client/config"
-	"github.com/apimgr/shortner/src/client/paths"
-	"github.com/apimgr/shortner/src/common/version"
+	"github.com/apimgr/qurvynex/src/client/api"
+	clientconfig "github.com/apimgr/qurvynex/src/client/config"
+	"github.com/apimgr/qurvynex/src/client/paths"
+	"github.com/apimgr/qurvynex/src/common/version"
 )
 
 // TestCompareVersions covers stable, beta, and devel ordering plus the
@@ -202,13 +202,13 @@ func newUpdateTestRunner(t *testing.T, serverURL string, cacheEnabled bool) *run
 	cfg.Cache.TTL = "5m"
 
 	r := &runner{
-		binaryName: "shortner-cli",
+		binaryName: "qurvynex-cli",
 		cfg:        cfg,
 		paths:      paths.Paths{CacheDir: t.TempDir()},
 		client: api.New(api.Options{
 			BaseURL:    serverURL,
 			APIVersion: "v1",
-			UserAgent:  "shortner-cli/test",
+			UserAgent:  "qurvynex-cli/test",
 		}),
 		printer: NewPrinter(newDiscardWriter(), newDiscardWriter(), "table", false, false),
 	}

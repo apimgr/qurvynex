@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/apimgr/shortner/src/apperr"
+	"github.com/apimgr/qurvynex/src/apperr"
 )
 
 func authCheckHandler(w http.ResponseWriter, r *http.Request) {

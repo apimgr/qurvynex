@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/common/theme"
+	"github.com/apimgr/qurvynex/src/common/theme"
 )
 
 func TestThemeCSSUsesSharedDarkAndLightPalettes(t *testing.T) {

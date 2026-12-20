@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
 )
 
 func TestFeedHandlersSharePublicLinksAndConditionalCaching(t *testing.T) {

@@ -35,17 +35,17 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/apimgr/shortner/src/apperr"
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/blocklist"
-	"github.com/apimgr/shortner/src/cache"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/geoip"
-	"github.com/apimgr/shortner/src/metrics"
-	"github.com/apimgr/shortner/src/notify"
-	"github.com/apimgr/shortner/src/remotelog"
-	"github.com/apimgr/shortner/src/security"
+	"github.com/apimgr/qurvynex/src/apperr"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/blocklist"
+	"github.com/apimgr/qurvynex/src/cache"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/geoip"
+	"github.com/apimgr/qurvynex/src/metrics"
+	"github.com/apimgr/qurvynex/src/notify"
+	"github.com/apimgr/qurvynex/src/remotelog"
+	"github.com/apimgr/qurvynex/src/security"
 )
 
 // deps bundles the shared state every middleware needs, built once by

@@ -5,8 +5,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/apimgr/shortner/src/common/i18n"
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 type preferenceHubEntry struct {

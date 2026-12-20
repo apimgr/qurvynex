@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/apperr"
-	"github.com/apimgr/shortner/src/common/sanitize"
-	"github.com/apimgr/shortner/src/security"
+	"github.com/apimgr/qurvynex/src/apperr"
+	"github.com/apimgr/qurvynex/src/common/sanitize"
+	"github.com/apimgr/qurvynex/src/security"
 )
 
 // defaultDisclosurePolicy is the built-in body of /server/security/policy,

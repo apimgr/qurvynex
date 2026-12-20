@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/paths"
-	"github.com/apimgr/shortner/src/server"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/paths"
+	"github.com/apimgr/qurvynex/src/server"
 )
 
 // newTestServer builds a real *server.Server from a default config, so
@@ -195,7 +195,7 @@ func TestStartOverlaysDoesNotBlock(t *testing.T) {
 	doneCh := make(chan struct{})
 	go func() {
 		defer close(doneCh)
-		startOverlays("shortner-test", torManager, i2pManager)
+		startOverlays("qurvynex-test", torManager, i2pManager)
 	}()
 
 	select {

@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/apperr"
-	"github.com/apimgr/shortner/src/health"
-	"github.com/apimgr/shortner/src/security"
+	"github.com/apimgr/qurvynex/src/apperr"
+	"github.com/apimgr/qurvynex/src/health"
+	"github.com/apimgr/qurvynex/src/security"
 	"github.com/go-chi/chi/v5"
 	"golang.org/x/net/html"
 )
@@ -497,7 +497,7 @@ func TestRenderedPageLinksAndAssetsUseRequestBaseURL(t *testing.T) {
 	resolver := NewProxyResolver(nil)
 	resolver.SetStartupOrigin("https", "example.com", "443", "/myproject")
 	handler := baseURLMiddleware(resolver)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		data := homePageData{Base: PageData{SiteName: "Shortner", Lang: "en", Dir: "ltr", Theme: "dark", CurrentPath: "/", Title: "Shortner", TitleSeparator: " | ", Robots: "index,follow", AssetStamp: "test"}}
+		data := homePageData{Base: PageData{SiteName: "Qurvynex", Lang: "en", Dir: "ltr", Theme: "dark", CurrentPath: "/", Title: "Qurvynex", TitleSeparator: " | ", Robots: "index,follow", AssetStamp: "test"}}
 		_ = renderPage(&requestAwareResponseWriter{ResponseWriter: w, request: r}, http.StatusOK, "home", data)
 	}))
 	rec := httptest.NewRecorder()
@@ -560,11 +560,11 @@ func TestRenderPageFailureWritesFallbackResponse(t *testing.T) {
 
 func TestOperatorHeaderFragmentIsRenderedInAnnouncementRegion(t *testing.T) {
 	plain := httptest.NewRecorder()
-	if err := renderPage(plain, http.StatusOK, "home", homePageData{Base: PageData{SiteName: "Shortner", Lang: "en", Dir: "ltr", Theme: "dark", CurrentPath: "/", Title: "Shortner", TitleSeparator: " | ", Robots: "index,follow"}}); err != nil {
+	if err := renderPage(plain, http.StatusOK, "home", homePageData{Base: PageData{SiteName: "Qurvynex", Lang: "en", Dir: "ltr", Theme: "dark", CurrentPath: "/", Title: "Qurvynex", TitleSeparator: " | ", Robots: "index,follow"}}); err != nil {
 		t.Fatal(err)
 	}
 	withFragment := httptest.NewRecorder()
-	data := homePageData{Base: PageData{SiteName: "Shortner", Lang: "en", Dir: "ltr", Theme: "dark", CurrentPath: "/", Title: "Shortner", TitleSeparator: " | ", Robots: "index,follow", OperatorHeader: template.HTML(`<span id="operator-fragment">Notice</span>`)}}
+	data := homePageData{Base: PageData{SiteName: "Qurvynex", Lang: "en", Dir: "ltr", Theme: "dark", CurrentPath: "/", Title: "Qurvynex", TitleSeparator: " | ", Robots: "index,follow", OperatorHeader: template.HTML(`<span id="operator-fragment">Notice</span>`)}}
 	if err := renderPage(withFragment, http.StatusOK, "home", data); err != nil {
 		t.Fatal(err)
 	}

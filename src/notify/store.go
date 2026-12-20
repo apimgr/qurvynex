@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	templateassets "github.com/apimgr/shortner/src/server/template"
+	templateassets "github.com/apimgr/qurvynex/src/server/template"
 )
 
 // embeddedDir is where the binary's built-in templates live inside

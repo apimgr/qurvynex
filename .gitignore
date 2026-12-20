@@ -210,8 +210,9 @@ htmlcov/
 !*/README*
 !inc/main.bash
 
-### shortner-specific patterns ###
-# Jenkins release artifact staging, removed by the pipeline post block.
+### qurvynex-specific patterns ###
+# CI release artifact staging, removed after upload.
+/binaries/
 /.ci-tmp/
 # Runtime volume data (config/data/db)
 /volumes/
@@ -244,4 +245,3 @@ htmlcov/
 **/*.local.conf
 **/*.local.yaml
 **/*.local.yml
-

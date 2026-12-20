@@ -438,15 +438,15 @@ func (database Database) withNativeTLSSettings(raw, driver string) string {
 			}
 		}
 		for key, value := range map[string]string{
-			"ShortnerSSLCA":   database.SSLCA,
-			"ShortnerSSLCert": database.SSLCert,
-			"ShortnerSSLKey":  database.SSLKey,
-			"ShortnerSSLMode": mode,
+			"QurvynexSSLCA":   database.SSLCA,
+			"QurvynexSSLCert": database.SSLCert,
+			"QurvynexSSLKey":  database.SSLKey,
+			"QurvynexSSLMode": mode,
 		} {
 			if value == "" || strings.Contains(strings.ToLower(raw), strings.ToLower(key)+"=") {
 				continue
 			}
-			if key != "ShortnerSSLMode" {
+			if key != "QurvynexSSLMode" {
 				value = resolveDatabaseSSLPath(database.configDir, value)
 			}
 			raw += ";" + key + "={" + strings.ReplaceAll(value, "}", "}}") + "}"

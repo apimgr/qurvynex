@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/mode"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/mode"
 )
 
 // headerDeps carries everything the security-header stage needs. It is

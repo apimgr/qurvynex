@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/routecontract"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/routecontract"
 )
 
 func TestMCPRejectsLegacyInitialize(t *testing.T) {
@@ -346,13 +346,13 @@ func TestMCPTokenExtractionRequiresBearerHeader(t *testing.T) {
 }
 
 func TestMCPHelpPageRendersLiveEndpointAndClientSetup(t *testing.T) {
-	t.Setenv("DOMAIN", "shortner.test")
+	t.Setenv("DOMAIN", "qurvynex.test")
 	cfg := config.Default("unused")
 	fd := &frontendDeps{cfg: cfg, resolver: NewProxyResolver(nil), version: "test"}
-	req := httptest.NewRequest("GET", "http://shortner.test/server/help/mcp", nil)
+	req := httptest.NewRequest("GET", "http://qurvynex.test/server/help/mcp", nil)
 	rec := httptest.NewRecorder()
 	fd.mcpHelpPage(rec, req)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "http://shortner.test/api/v1/server/mcp") || !strings.Contains(rec.Body.String(), "claude mcp add --transport http") || !strings.Contains(rec.Body.String(), "getLinkStats") || !strings.Contains(rec.Body.String(), "Available tools") || !strings.Contains(rec.Body.String(), "has not written MCP guidance yet") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "http://qurvynex.test/api/v1/server/mcp") || !strings.Contains(rec.Body.String(), "claude mcp add --transport http") || !strings.Contains(rec.Body.String(), "getLinkStats") || !strings.Contains(rec.Body.String(), "Available tools") || !strings.Contains(rec.Body.String(), "has not written MCP guidance yet") {
 		t.Fatalf("MCP help page status=%d, body missing required content: %s", rec.Code, rec.Body.String())
 	}
 }
@@ -361,7 +361,7 @@ func TestMCPHelpPageSanitizesProjectMarkdown(t *testing.T) {
 	cfg := config.Default("unused")
 	cfg.Server.Pages.Help.MCP = "**Safe description** <script>alert(1)</script>"
 	fd := &frontendDeps{cfg: cfg, resolver: NewProxyResolver(nil)}
-	req := httptest.NewRequest(http.MethodGet, "http://shortner.test/server/help/mcp", nil)
+	req := httptest.NewRequest(http.MethodGet, "http://qurvynex.test/server/help/mcp", nil)
 	rec := httptest.NewRecorder()
 	fd.mcpHelpPage(rec, req)
 	body := rec.Body.String()
@@ -374,13 +374,13 @@ func TestMCPHelpPageSanitizesProjectMarkdown(t *testing.T) {
 }
 
 func TestMCPHelpAPIProvidesCurrentConfiguration(t *testing.T) {
-	t.Setenv("DOMAIN", "shortner.test")
+	t.Setenv("DOMAIN", "qurvynex.test")
 	cfg := config.Default("unused")
 	fd := &frontendDeps{cfg: cfg, resolver: NewProxyResolver(nil)}
-	req := httptest.NewRequest("GET", "http://shortner.test/api/v1/server/help/mcp", nil)
+	req := httptest.NewRequest("GET", "http://qurvynex.test/api/v1/server/help/mcp", nil)
 	rec := httptest.NewRecorder()
 	fd.mcpHelpAPIHandler(rec, req)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"enabled": true`) || !strings.Contains(rec.Body.String(), `"url": "http://shortner.test/api/v1/server/mcp"`) || !strings.Contains(rec.Body.String(), `"scheme": "Bearer"`) || !strings.Contains(rec.Body.String(), `"project": "## Available tools`) || !strings.Contains(rec.Body.String(), "has not written MCP guidance yet") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"enabled": true`) || !strings.Contains(rec.Body.String(), `"url": "http://qurvynex.test/api/v1/server/mcp"`) || !strings.Contains(rec.Body.String(), `"scheme": "Bearer"`) || !strings.Contains(rec.Body.String(), `"project": "## Available tools`) || !strings.Contains(rec.Body.String(), "has not written MCP guidance yet") {
 		t.Fatalf("MCP help API status=%d, body=%s", rec.Code, rec.Body.String())
 	}
 }

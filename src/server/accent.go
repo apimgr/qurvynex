@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 func (fd *frontendDeps) runtimeCSS() (string, string) {

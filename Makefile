@@ -70,7 +70,7 @@ REGISTRY ?= $(shell printf '%s' 'ghcr.io/$(PROJECT_ORG)/$(INTERNAL_NAME)' | tr '
 DOCKER_MEM  ?= 8g
 DOCKER_CPUS ?= 2
 
-# CPU weight under contention (Docker's default is 1024): a build never starves the host's other work
+# CPU weight under contention (Docker's default is 1024): a build never starves the machine's other work
 DOCKER_CPU_SHARES ?= 256
 
 # Hard ceiling in seconds for ONE container run, so a hung step can never hold a container for hours (raise it for a very long cross-compile)
@@ -180,7 +180,7 @@ release:
 	@echo "Release build complete: $(RELDIR)/"
 
 # =============================================================================
-# DOCKER - Build the host-platform container image locally (no push: CI/CD publishes; set REGISTRY env var for the tag)
+# DOCKER - Build the container image for the local platform (no push: CI/CD publishes; set REGISTRY env var for the tag)
 # =============================================================================
 # Uses multi-stage Dockerfile - Go compilation happens inside Docker
 # No pre-built binaries needed
@@ -194,7 +194,7 @@ docker:
 	@docker buildx create --name multiarch-builder --use 2>/dev/null || \
 		docker buildx use multiarch-builder
 
-	# Build the host platform and load it into the local image store (no push and no multi-arch: both are CI/CD's responsibility)
+	# Build the local platform and load it into the local image store (no push and no multi-arch: both are CI/CD's responsibility)
 	@docker buildx build \
 		-f docker/Dockerfile \
 		--load \
@@ -239,7 +239,7 @@ test:
 			go run ./src/api-spec-check && \
 			go vet ./... && \
 			staticcheck ./... && \
-			govulncheck ./... && \
+			GOMEMLIMIT=4GiB govulncheck ./... && \
 			if ls tests/*.sh >/dev/null 2>&1; then shellcheck tests/*.sh && shfmt -d -i 2 -ci tests/*.sh; fi && \
 			mkdir -p "$$COVDIR/data" && \
 			TMPDIR="$$COVDIR" go test -v -cover ./... -args -test.gocoverdir="$$COVDIR/data" && \
@@ -277,6 +277,6 @@ help:
 	@echo "  build    Debug binaries for all platforms to $(BINDIR)/"
 	@echo "  test     Lint, vulnerability scan, unit tests, and Docker binary checks"
 	@echo "  release  Production binaries for all platforms, source archive and checksums to $(RELDIR)/"
-	@echo "  docker   Container image for the host platform (no push)"
+	@echo "  docker   Container image for the local platform (no push)"
 	@echo "  clean    Remove $(BINDIR)/ and $(RELDIR)/"
 	@echo "  help     This list"

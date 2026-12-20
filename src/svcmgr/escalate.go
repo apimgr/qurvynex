@@ -14,7 +14,7 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/apimgr/shortner/src/paths"
+	"github.com/apimgr/qurvynex/src/paths"
 )
 
 // EscalationMethod is one way to gain administrator privileges.

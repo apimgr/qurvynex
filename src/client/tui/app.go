@@ -1,5 +1,5 @@
 // Package tui implements the client's interactive terminal interface, the
-// default face of shortner-cli when it is started with no command in an
+// default face of qurvynex-cli when it is started with no command in an
 // interactive terminal. See AI.md PART 32.
 package tui
 
@@ -12,12 +12,12 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/apimgr/shortner/src/client/api"
-	clientbanner "github.com/apimgr/shortner/src/client/banner"
-	"github.com/apimgr/shortner/src/common/color"
-	"github.com/apimgr/shortner/src/common/display"
-	"github.com/apimgr/shortner/src/common/i18n"
-	"github.com/apimgr/shortner/src/common/terminal"
+	"github.com/apimgr/qurvynex/src/client/api"
+	clientbanner "github.com/apimgr/qurvynex/src/client/banner"
+	"github.com/apimgr/qurvynex/src/common/color"
+	"github.com/apimgr/qurvynex/src/common/display"
+	"github.com/apimgr/qurvynex/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/common/terminal"
 )
 
 // Options configures a TUI session.
@@ -606,7 +606,7 @@ func (m model) header() string {
 		second = secondLine.Icon + " " + secondLine.Plain
 	}
 	if m.binary == "" {
-		first = "shortner · devel"
+		first = "qurvynex · devel"
 	}
 	return m.styles.Title.Render(first) + "\n" + m.styles.Muted.Render(second)
 }

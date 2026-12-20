@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/db"
+	"github.com/apimgr/qurvynex/src/db"
 )
 
 func TestResolveHandlerCanonicalizesSlugCase(t *testing.T) {

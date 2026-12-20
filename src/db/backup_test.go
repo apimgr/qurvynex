@@ -14,8 +14,8 @@ func TestRecordBackupAt(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "server.db")
 	createdAt := time.Date(2025, time.January, 15, 10, 30, 0, 0, time.UTC)
 	record := BackupMetadata{
-		Filename:  "shortner_backup_2025-01-15.tar.gz",
-		Filepath:  "/var/lib/shortner/backups/shortner_backup_2025-01-15.tar.gz",
+		Filename:  "qurvynex_backup_2025-01-15.tar.gz",
+		Filepath:  "/var/lib/qurvynex/backups/qurvynex_backup_2025-01-15.tar.gz",
 		SizeBytes: 1234,
 		Type:      "auto",
 		CreatedAt: createdAt,

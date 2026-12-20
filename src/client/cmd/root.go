@@ -1,4 +1,4 @@
-// Package cmd implements the shortner-cli command line, its flag parsing,
+// Package cmd implements the qurvynex-cli command line, its flag parsing,
 // display-mode detection, and every project command. See AI.md PART 32.
 package cmd
 
@@ -13,30 +13,30 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/client/api"
-	clientbanner "github.com/apimgr/shortner/src/client/banner"
-	clientconfig "github.com/apimgr/shortner/src/client/config"
-	"github.com/apimgr/shortner/src/client/paths"
-	"github.com/apimgr/shortner/src/client/setup"
-	"github.com/apimgr/shortner/src/client/tui"
-	commonbanner "github.com/apimgr/shortner/src/common/banner"
-	"github.com/apimgr/shortner/src/common/color"
-	"github.com/apimgr/shortner/src/common/display"
-	"github.com/apimgr/shortner/src/common/i18n"
-	"github.com/apimgr/shortner/src/common/version"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/client/api"
+	clientbanner "github.com/apimgr/qurvynex/src/client/banner"
+	clientconfig "github.com/apimgr/qurvynex/src/client/config"
+	"github.com/apimgr/qurvynex/src/client/paths"
+	"github.com/apimgr/qurvynex/src/client/setup"
+	"github.com/apimgr/qurvynex/src/client/tui"
+	commonbanner "github.com/apimgr/qurvynex/src/common/banner"
+	"github.com/apimgr/qurvynex/src/common/color"
+	"github.com/apimgr/qurvynex/src/common/display"
+	"github.com/apimgr/qurvynex/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/common/version"
 )
 
 // ProjectName is the compiled project name. AI.md PART 32 requires internal
 // identifiers (User-Agent, config paths) to use this constant and never the
 // possibly-renamed binary basename.
-const ProjectName = "shortner"
+const ProjectName = "qurvynex"
 
 // InternalOrg and InternalName are the frozen on-disk identifiers from
 // IDEA.md "## Project variables".
 const (
 	InternalOrg  = "apimgr"
-	InternalName = "shortner"
+	InternalName = "qurvynex"
 )
 
 var errNoServerConfigured = errors.New("no server configured")

@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/scheduler"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/scheduler"
 )
 
 const testSchedulerTaskID = "update_check"
@@ -123,7 +123,7 @@ func testSchedulerCLIConfig(t *testing.T) (*config.Config, string) {
 func testRunSchedulerCLI(t *testing.T, sched *scheduler.Scheduler, command, arg string) int {
 	t.Helper()
 	cfg, configPath := testSchedulerCLIConfig(t)
-	return runSchedulerCLI("shortner", sched, cfg, configPath, command, arg)
+	return runSchedulerCLI("qurvynex", sched, cfg, configPath, command, arg)
 }
 
 func TestRunSchedulerCLIHelp(t *testing.T) {
@@ -270,7 +270,7 @@ func TestRunSchedulerCLIDisablePersistsInConfig(t *testing.T) {
 	sched := testScheduler(t)
 	cfg, configPath := testSchedulerCLIConfig(t)
 	_, stderr, code := captureOutput(t, func() int {
-		return runSchedulerCLI("shortner", sched, cfg, configPath, "disable", testSchedulerTaskID)
+		return runSchedulerCLI("qurvynex", sched, cfg, configPath, "disable", testSchedulerTaskID)
 	})
 	if code != 0 {
 		t.Fatalf("disable exit = %d, stderr=%q", code, stderr)

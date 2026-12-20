@@ -12,11 +12,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/apimgr/shortner/src/apperr"
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/notify"
+	"github.com/apimgr/qurvynex/src/apperr"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/notify"
 )
 
 // BlockType distinguishes an auto-releasing block from an operator's

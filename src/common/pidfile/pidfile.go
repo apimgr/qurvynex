@@ -16,7 +16,7 @@ import (
 func ownExeName() string {
 	exe, err := os.Executable()
 	if err != nil {
-		return "shortner"
+		return "qurvynex"
 	}
 	return filepath.Base(exe)
 }

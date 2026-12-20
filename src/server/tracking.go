@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 type tracker struct {

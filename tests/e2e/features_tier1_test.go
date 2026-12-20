@@ -211,7 +211,7 @@ func TestTier1OwnerManagementCoversAPICRUDAndWebTokenForms(t *testing.T) {
 		t.Fatalf("build restored token page request: %v", err)
 	}
 	pageReq.Header.Set("Accept", "text/html")
-	pageReq.AddCookie(&http.Cookie{Name: "shortner_owner_token_zgnygola", Value: created.Data.OwnerToken})
+	pageReq.AddCookie(&http.Cookie{Name: "qurvynex_owner_token_zgnygola", Value: created.Data.OwnerToken})
 	page, err := client.Do(pageReq)
 	if err != nil {
 		t.Fatalf("get restored token page: %v", err)
@@ -227,7 +227,7 @@ func TestTier1OwnerManagementCoversAPICRUDAndWebTokenForms(t *testing.T) {
 	}
 	createLinked := postFormWithCookie(t, client, "/server/preferences/tokens", url.Values{
 		"csrf_token": {csrf[1]}, "name": {"browser integration"}, "expiry": {"never"},
-	}, &http.Cookie{Name: "shortner_owner_token_zgnygola", Value: created.Data.OwnerToken})
+	}, &http.Cookie{Name: "qurvynex_owner_token_zgnygola", Value: created.Data.OwnerToken})
 	if createLinked.StatusCode != http.StatusSeeOther {
 		body, _ := io.ReadAll(createLinked.Body)
 		_ = createLinked.Body.Close()
@@ -240,7 +240,7 @@ func TestTier1OwnerManagementCoversAPICRUDAndWebTokenForms(t *testing.T) {
 		t.Fatalf("build linked token page request: %v", err)
 	}
 	pageReq.Header.Set("Accept", "text/html")
-	pageReq.AddCookie(&http.Cookie{Name: "shortner_owner_token_zgnygola", Value: created.Data.OwnerToken})
+	pageReq.AddCookie(&http.Cookie{Name: "qurvynex_owner_token_zgnygola", Value: created.Data.OwnerToken})
 	page, err = client.Do(pageReq)
 	if err != nil {
 		t.Fatalf("get linked token page: %v", err)
@@ -257,7 +257,7 @@ func TestTier1OwnerManagementCoversAPICRUDAndWebTokenForms(t *testing.T) {
 	}
 	updateLinked := postFormWithCookie(t, client, "/server/preferences/tokens/"+idMatch[1]+"/update", url.Values{
 		"csrf_token": {csrf[1]}, "name": {"browser renamed"}, "expiry": {"never"},
-	}, &http.Cookie{Name: "shortner_owner_token_zgnygola", Value: created.Data.OwnerToken})
+	}, &http.Cookie{Name: "qurvynex_owner_token_zgnygola", Value: created.Data.OwnerToken})
 	if updateLinked.StatusCode != http.StatusSeeOther {
 		body, _ := io.ReadAll(updateLinked.Body)
 		_ = updateLinked.Body.Close()
@@ -269,7 +269,7 @@ func TestTier1OwnerManagementCoversAPICRUDAndWebTokenForms(t *testing.T) {
 		t.Fatalf("build updated linked-token page request: %v", err)
 	}
 	pageReq.Header.Set("Accept", "text/html")
-	pageReq.AddCookie(&http.Cookie{Name: "shortner_owner_token_zgnygola", Value: created.Data.OwnerToken})
+	pageReq.AddCookie(&http.Cookie{Name: "qurvynex_owner_token_zgnygola", Value: created.Data.OwnerToken})
 	page, err = client.Do(pageReq)
 	if err != nil {
 		t.Fatalf("get updated linked-token page: %v", err)

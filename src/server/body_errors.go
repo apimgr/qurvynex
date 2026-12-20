@@ -4,7 +4,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/apimgr/shortner/src/apperr"
+	"github.com/apimgr/qurvynex/src/apperr"
 )
 
 func requestBodyDecodeError(err error) *apperr.AppError {

@@ -14,7 +14,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/apimgr/shortner/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/common/i18n"
 )
 
 // Template is one parsed email template, per AI.md PART 17 "Template

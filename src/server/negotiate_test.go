@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/swagger"
+	"github.com/apimgr/qurvynex/src/swagger"
 )
 
 func TestAPIResponseFormatMiddlewareSupportsTextAndJSON(t *testing.T) {
@@ -65,7 +65,7 @@ func TestBinaryTextSuffixReturnsNotFound(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := urlNormalizeMiddleware(apiResponseFormatMiddlewareWithRegistry(http.NotFoundHandler(), registry))
-	request := httptest.NewRequest(http.MethodGet, "/api/v1/cli/binaries/shortner-cli-linux-amd64.txt", nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/cli/binaries/qurvynex-cli-linux-amd64.txt", nil)
 	request.Header.Set("User-Agent", "curl/8.0")
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
@@ -106,8 +106,8 @@ func TestAPITextSerializerUsesRouteResponseModel(t *testing.T) {
 	if got := string(list); !strings.Contains(got, "OK: 1 items found\nshort_code: x\nshort_url: https://sho.rt/x\npagination.page: 1") {
 		t.Fatalf("list response = %q, want ordered items and pagination", got)
 	}
-	health := serializeAPITextForRoute([]byte(`{"project":{"name":"shortner"},"status":"ok"}`), healthRoute, true)
-	if got, want := string(health), "project.name: shortner\nstatus: ok"; got != want {
+	health := serializeAPITextForRoute([]byte(`{"project":{"name":"qurvynex"},"status":"ok"}`), healthRoute, true)
+	if got, want := string(health), "project.name: qurvynex\nstatus: ok"; got != want {
 		t.Fatalf("health response = %q, want %q", got, want)
 	}
 }
@@ -126,7 +126,7 @@ func TestWantsText(t *testing.T) {
 		{"jsonp is not explicit json", "/server/healthz", "application/jsonp", "curl/8.0", true},
 		{"zero quality is not explicit text", "/server/healthz", "text/plain;q=0", "Mozilla/5.0", false},
 		{"accept html wins over curl", "/server/healthz", "text/html", "curl/8.0", false},
-		{"companion CLI defaults to JSON", "/server/healthz", "", "shortner-cli/1.0", false},
+		{"companion CLI defaults to JSON", "/server/healthz", "", "qurvynex-cli/1.0", false},
 		{"curl user agent", "/server/healthz", "", "curl/8.0", true},
 		{"empty user agent defaults to HTML", "/server/healthz", "", "", false},
 		{"browser gets json", "/server/healthz", "", "Mozilla/5.0 (Macintosh)", false},
@@ -155,7 +155,7 @@ func TestIsHTTPTool(t *testing.T) {
 		{"python-requests/2.31", true},
 		{"Go-http-client/1.1", true},
 		{"HTTPie/3.2", true},
-		{"shortner-cli/1.0", false},
+		{"qurvynex-cli/1.0", false},
 		{"Lynx/2.9", false},
 		{"", false},
 		{"Mozilla/5.0 (X11; Linux x86_64)", false},
@@ -183,7 +183,7 @@ func TestDetectClientType(t *testing.T) {
 		{name: "jsonp is not explicit JSON", accept: "application/jsonp", userAgent: "Mozilla/5.0", want: clientHTML},
 		{name: "zero-quality JSON is absent", accept: "application/json;q=0", userAgent: "Mozilla/5.0", want: clientHTML},
 		{name: "text suffix is not explicit JSON", accept: "application/json-seq", userAgent: "Mozilla/5.0", want: clientHTML},
-		{name: "companion CLI is JSON", userAgent: "shortner-cli/1.0", want: clientJSON},
+		{name: "companion CLI is JSON", userAgent: "qurvynex-cli/1.0", want: clientJSON},
 		{name: "text browser is HTML", userAgent: "Lynx/2.9", want: clientHTML},
 		{name: "empty user agent is HTML", want: clientHTML},
 		{name: "curl is text", userAgent: "curl/8.0", want: clientText},

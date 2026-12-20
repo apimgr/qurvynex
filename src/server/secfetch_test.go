@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 // TestStateChangingMethod covers every mutating verb plus GET/HEAD, which

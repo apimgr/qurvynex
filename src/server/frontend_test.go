@@ -19,11 +19,11 @@ import (
 	"github.com/go-chi/chi/v5"
 	"golang.org/x/net/html"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/pgp"
-	"github.com/apimgr/shortner/src/security"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/pgp"
+	"github.com/apimgr/qurvynex/src/security"
 )
 
 func testFrontendDeps(t *testing.T) (*frontendDeps, *linkDeps) {
@@ -71,7 +71,7 @@ func TestStoreSecurityReportUsesProjectPGPKeyWhenConfigured(t *testing.T) {
 	fd, _ := testFrontendDeps(t)
 	fd.configDir = t.TempDir()
 	fd.cfg.Server.Security.EncryptionKey = base64.StdEncoding.EncodeToString(make([]byte, 32))
-	key, err := pgp.Generate("Shortner", "security@example.test", time.Now().UTC())
+	key, err := pgp.Generate("Qurvynex", "security@example.test", time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +179,7 @@ func htmlRequest(method, target string, form url.Values) *http.Request {
 
 func TestHomeHandler_GETRendersForm(t *testing.T) {
 	fd, _ := testFrontendDeps(t)
-	fd.cfg.Server.Branding.Title = "Shortner Test"
+	fd.cfg.Server.Branding.Title = "Qurvynex Test"
 	fd.cfg.Server.Branding.Description = "A configured description"
 	fd.cfg.Server.SEO.Keywords = []string{"short links", "privacy"}
 	fd.cfg.Server.SEO.Verification.Google = "abc_123"
@@ -191,7 +191,7 @@ func TestHomeHandler_GETRendersForm(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), `form method="POST" action="/"`) {
 		t.Errorf("expected the create-link form in body, got: %s", rec.Body.String())
 	}
-	for _, want := range []string{"Shortner Test", `name="robots" content="index,follow"`, `name="keywords" content="short links, privacy"`, `google-site-verification" content="abc_123"`, `property="og:site_name" content="Shortner Test"`, `property="og:image" content="http://example.com/static/images/shortner-og.png?v=test-"`, `name="twitter:image" content="http://example.com/static/images/shortner-og.png?v=test-"`} {
+	for _, want := range []string{"Qurvynex Test", `name="robots" content="index,follow"`, `name="keywords" content="short links, privacy"`, `google-site-verification" content="abc_123"`, `property="og:site_name" content="Qurvynex Test"`, `property="og:image" content="http://example.com/static/images/qurvynex-og.png?v=test-"`, `name="twitter:image" content="http://example.com/static/images/qurvynex-og.png?v=test-"`} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("page metadata missing %q", want)
 		}
@@ -226,7 +226,7 @@ func TestHomepageLinksRespectBaseURL(t *testing.T) {
 func TestHomepageAPIUsesCanonicalHomepageContract(t *testing.T) {
 	t.Setenv("DOMAIN", "")
 	fd, _ := testFrontendDeps(t)
-	fd.cfg.Server.Branding.Title = "Shortner Test"
+	fd.cfg.Server.Branding.Title = "Qurvynex Test"
 	fd.cfg.Server.Branding.Description = "A configured description"
 	req := htmlRequest(http.MethodGet, "/", nil)
 	want := fd.homepageData(req)
@@ -398,7 +398,7 @@ func TestAboutHandler(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), "About") {
 		t.Errorf("expected About heading, got: %s", rec.Body.String())
 	}
-	for _, required := range []string{"test", "github.com/apimgr/shortner", "apimgr-shortner.readthedocs.io", "IP Geolocation by DB-IP", "sapics/ip-location-db", "PDDL", "CC BY 4.0", "Original content", "Owned by casjay"} {
+	for _, required := range []string{"test", "github.com/apimgr/qurvynex", "apimgr-qurvynex.readthedocs.io", "IP Geolocation by DB-IP", "sapics/ip-location-db", "PDDL", "CC BY 4.0", "Original content", "Owned by casjay"} {
 		if !strings.Contains(rec.Body.String(), required) {
 			t.Errorf("about page is missing %q", required)
 		}
@@ -410,22 +410,22 @@ func TestAboutHandler(t *testing.T) {
 
 func TestHelpHandler(t *testing.T) {
 	fd, _ := testFrontendDeps(t)
-	t.Setenv("DOMAIN", "shortner.test")
+	t.Setenv("DOMAIN", "qurvynex.test")
 	fd.cfg.Server.APIVersion = "v4"
 	rec := httptest.NewRecorder()
-	fd.helpHandler(rec, htmlRequest(http.MethodGet, "https://shortner.test/server/help", nil))
+	fd.helpHandler(rec, htmlRequest(http.MethodGet, "https://qurvynex.test/server/help", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d", rec.Code)
 	}
 	if !strings.Contains(rec.Body.String(), "Getting Started") {
 		t.Errorf("expected Getting Started section, got: %s", rec.Body.String())
 	}
-	for _, required := range []string{"https://shortner.test/api/v4/links", "https://shortner.test/my-link/stats", `"expires_at":null`, `Authorization: Bearer $OWNER_TOKEN`} {
+	for _, required := range []string{"https://qurvynex.test/api/v4/links", "https://qurvynex.test/my-link/stats", `"expires_at":null`, `Authorization: Bearer $OWNER_TOKEN`} {
 		if !strings.Contains(rec.Body.String(), required) {
 			t.Errorf("help page is missing %q", required)
 		}
 	}
-	if strings.Contains(rec.Body.String(), "Shortner/api/v1") || strings.Contains(rec.Body.String(), "own_...") {
+	if strings.Contains(rec.Body.String(), "Qurvynex/api/v1") || strings.Contains(rec.Body.String(), "own_...") {
 		t.Error("help page contains a malformed URL or a placeholder owner token")
 	}
 }
@@ -904,7 +904,7 @@ func TestCookieConsentHidesPreferencesLinkWhenDisabled(t *testing.T) {
 	fd.cfg.Server.Privacy.Cookies.AnalyticsEnabled = false
 	rec := httptest.NewRecorder()
 	request := htmlRequest(http.MethodGet, "/", nil)
-	request.Host = "shortnerexample.onion"
+	request.Host = "qurvynexexample.onion"
 	fd.resolver.SetOverlayHost(OverlayTor, request.Host)
 	fd.homeHandler(rec, request)
 	if rec.Code != http.StatusOK {
@@ -1047,7 +1047,7 @@ func TestHealthzHTMLHandler_RendersHTMLForBrowsers(t *testing.T) {
 
 func TestFrontendWriteJSONUsesCanonicalIndentation(t *testing.T) {
 	rec := httptest.NewRecorder()
-	writeJSON(rec, http.StatusOK, map[string]any{"ok": true, "data": map[string]string{"name": "Shortner"}})
+	writeJSON(rec, http.StatusOK, map[string]any{"ok": true, "data": map[string]string{"name": "Qurvynex"}})
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)

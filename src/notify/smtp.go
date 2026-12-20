@@ -22,7 +22,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 // dialTimeout bounds every SMTP connection attempt. Auto-detection walks

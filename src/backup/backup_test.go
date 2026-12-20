@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/db"
+	"github.com/apimgr/qurvynex/src/db"
 	_ "modernc.org/sqlite"
 )
 
@@ -113,7 +113,7 @@ func TestRedactOperatorTokenLeavesSourceAndBlanksBackupCopy(t *testing.T) {
 func (e testEnv) options() Options {
 	return Options{
 		Dir:        e.backupDir,
-		Prefix:     "shortner",
+		Prefix:     "qurvynex",
 		Kind:       KindFull,
 		ConfigFile: e.configFile,
 		DBPath:     e.dbPath,
@@ -131,7 +131,7 @@ func TestCreateAndVerifyRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	if res.Name != "shortner_backup_2025-01-15.tar.gz" {
+	if res.Name != "qurvynex_backup_2025-01-15.tar.gz" {
 		t.Errorf("Name = %q, want the dated full-backup name", res.Name)
 	}
 	if res.Size == 0 {
@@ -456,8 +456,8 @@ func TestCreateIncrementalCarriesOnlyChanges(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create incremental: %v", err)
 	}
-	if inc.Name != "shortner-daily.tar.gz" {
-		t.Errorf("incremental name = %q, want shortner-daily.tar.gz", inc.Name)
+	if inc.Name != "qurvynex-daily.tar.gz" {
+		t.Errorf("incremental name = %q, want qurvynex-daily.tar.gz", inc.Name)
 	}
 	if !inc.Manifest.HasFile("theme/dark.css") {
 		t.Error("incremental is missing the changed theme file")
@@ -495,14 +495,14 @@ func TestFileName(t *testing.T) {
 		encrypted bool
 		want      string
 	}{
-		{KindFull, false, "shortner_backup_2025-01-15.tar.gz"},
-		{KindFull, true, "shortner_backup_2025-01-15.tar.gz.enc"},
-		{KindManual, false, "shortner_backup_2025-01-15_103045.tar.gz"},
-		{KindDaily, false, "shortner-daily.tar.gz"},
-		{KindHourly, true, "shortner-hourly.tar.gz.enc"},
+		{KindFull, false, "qurvynex_backup_2025-01-15.tar.gz"},
+		{KindFull, true, "qurvynex_backup_2025-01-15.tar.gz.enc"},
+		{KindManual, false, "qurvynex_backup_2025-01-15_103045.tar.gz"},
+		{KindDaily, false, "qurvynex-daily.tar.gz"},
+		{KindHourly, true, "qurvynex-hourly.tar.gz.enc"},
 	}
 	for _, c := range cases {
-		if got := FileName("shortner", c.kind, when, c.encrypted); got != c.want {
+		if got := FileName("qurvynex", c.kind, when, c.encrypted); got != c.want {
 			t.Errorf("FileName(%s, enc=%t) = %q, want %q", c.kind, c.encrypted, got, c.want)
 		}
 	}

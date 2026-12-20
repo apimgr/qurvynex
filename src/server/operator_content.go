@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/common/i18n"
-	"github.com/apimgr/shortner/src/common/sanitize"
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/common/sanitize"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 func (fd *frontendDeps) operatorVariables(r *http.Request) footerVariables {

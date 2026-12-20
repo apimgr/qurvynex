@@ -88,7 +88,7 @@ func TestWritePIDFileAndRemovePIDFile(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	path := filepath.Join(dir, "nested", "shortner.pid")
+	path := filepath.Join(dir, "nested", "qurvynex.pid")
 
 	if err := WritePIDFile(path); err != nil {
 		t.Fatalf("WritePIDFile() error = %v", err)
@@ -120,12 +120,12 @@ func TestWritePIDFileAlreadyRunningInSelf(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	path := filepath.Join(dir, "shortner.pid")
+	path := filepath.Join(dir, "qurvynex.pid")
 	// Force CheckPIDFile's "running" branch: it can't actually match
 	// binaryName in a test binary, so instead assert the base case: a
 	// clean write followed by a second write with the same real PID
 	// re-hits WritePIDFile's own not-a-fresh-file guard indirectly via
-	// CheckPIDFile returning not-running (test binary isn't "shortner"),
+	// CheckPIDFile returning not-running (test binary isn't "qurvynex"),
 	// meaning the second write succeeds rather than erroring. This
 	// documents that behavior rather than asserting the unreachable
 	// "already running" error path, which requires the real binary name.

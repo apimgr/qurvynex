@@ -18,18 +18,18 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/apimgr/shortner/src/apperr"
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/cache"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/security"
+	"github.com/apimgr/qurvynex/src/apperr"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/cache"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/security"
 )
 
 const (
-	ownerTokenCookieName      = "shortner_owner_token_zgnygola"
-	tokenViewCookieName       = "shortner_token_view"
-	tokenPageNoticeCookieName = "shortner_token_page_notice"
+	ownerTokenCookieName      = "qurvynex_owner_token_zgnygola"
+	tokenViewCookieName       = "qurvynex_token_view"
+	tokenPageNoticeCookieName = "qurvynex_token_page_notice"
 )
 
 type tokenCard struct {

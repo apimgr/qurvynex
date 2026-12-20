@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 	"github.com/redis/go-redis/v9"
 )
 

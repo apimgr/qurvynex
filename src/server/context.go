@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"sync/atomic"
 
-	"github.com/apimgr/shortner/src/apperr"
+	"github.com/apimgr/qurvynex/src/apperr"
 )
 
 // ctxKey is an unexported type for context values set by this package's

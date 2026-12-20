@@ -8,8 +8,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/fqdn"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/fqdn"
 )
 
 // detectPorts is AI.md PART 17 "SMTP Auto-Detection": every candidate host

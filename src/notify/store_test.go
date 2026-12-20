@@ -55,11 +55,11 @@ func TestSecurityReportStatusTemplateContainsOnlyMetadata(t *testing.T) {
 		t.Fatalf("Load(security report status): %v", err)
 	}
 	subject, body := tmpl.Render(map[string]string{
-		"app_name":    "Shortner",
+		"app_name":    "Qurvynex",
 		"tracking_id": "sec_0123456789abcdef",
 		"status":      "triaged",
 	})
-	if subject != "Security Report Status - Shortner" {
+	if subject != "Security Report Status - Qurvynex" {
 		t.Errorf("subject = %q", subject)
 	}
 	if body != "Tracking ID: sec_0123456789abcdef\nStatus: triaged\n" {

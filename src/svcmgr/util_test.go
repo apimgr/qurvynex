@@ -3,24 +3,24 @@ package svcmgr
 import "testing"
 
 func TestContainsWord(t *testing.T) {
-	out := " shortner |      default"
-	if !containsWord(out, "shortner") {
+	out := " qurvynex |      default"
+	if !containsWord(out, "qurvynex") {
 		t.Error("containsWord did not find an enabled service")
 	}
 	// A longer name that merely starts with the service name must not match.
-	if containsWord(" shortner-cli |      default", "shortner") {
+	if containsWord(" qurvynex-cli |      default", "qurvynex") {
 		t.Error("containsWord matched a different service with the same prefix")
 	}
-	if containsWord("", "shortner") {
+	if containsWord("", "qurvynex") {
 		t.Error("containsWord matched empty output")
 	}
 }
 
 func TestHasPrefixWord(t *testing.T) {
-	if !hasPrefixWord("run: shortner: (pid 1234) 5s", "run") {
+	if !hasPrefixWord("run: qurvynex: (pid 1234) 5s", "run") {
 		t.Error("hasPrefixWord did not match a running service")
 	}
-	if hasPrefixWord("down: shortner: 3s, normally up", "run") {
+	if hasPrefixWord("down: qurvynex: 3s, normally up", "run") {
 		t.Error("hasPrefixWord matched a down service")
 	}
 	if hasPrefixWord("", "run") {
@@ -29,13 +29,13 @@ func TestHasPrefixWord(t *testing.T) {
 }
 
 func TestRunitPID(t *testing.T) {
-	if got := runitPID("run: shortner: (pid 1234) 5s; run: log: (pid 1235) 5s"); got != 1234 {
+	if got := runitPID("run: qurvynex: (pid 1234) 5s; run: log: (pid 1235) 5s"); got != 1234 {
 		t.Errorf("runitPID = %d, want 1234", got)
 	}
-	if got := runitPID("down: shortner: 3s, normally up"); got != 0 {
+	if got := runitPID("down: qurvynex: 3s, normally up"); got != 0 {
 		t.Errorf("runitPID = %d, want 0 for a stopped service", got)
 	}
-	if got := runitPID("run: shortner: (pid notanumber) 5s"); got != 0 {
+	if got := runitPID("run: qurvynex: (pid notanumber) 5s"); got != 0 {
 		t.Errorf("runitPID = %d, want 0 for unparsable output", got)
 	}
 }
@@ -54,7 +54,7 @@ func TestIsYes(t *testing.T) {
 }
 
 func TestLaunchdPID(t *testing.T) {
-	out := "state = running\n\tpid = 4321\n\tprogram = /usr/local/bin/shortner\n"
+	out := "state = running\n\tpid = 4321\n\tprogram = /usr/local/bin/qurvynex\n"
 	if got := launchdPID(out); got != 4321 {
 		t.Errorf("launchdPID = %d, want 4321", got)
 	}
@@ -64,11 +64,11 @@ func TestLaunchdPID(t *testing.T) {
 }
 
 func TestLaunchdListPID(t *testing.T) {
-	out := "{\n\t\"PID\" = 4321;\n\t\"Label\" = \"io.github.apimgr.shortner\";\n}"
+	out := "{\n\t\"PID\" = 4321;\n\t\"Label\" = \"io.github.apimgr.qurvynex\";\n}"
 	if got := launchdListPID(out); got != 4321 {
 		t.Errorf("launchdListPID = %d, want 4321", got)
 	}
-	if got := launchdListPID("{\n\t\"Label\" = \"io.github.apimgr.shortner\";\n}"); got != 0 {
+	if got := launchdListPID("{\n\t\"Label\" = \"io.github.apimgr.qurvynex\";\n}"); got != 0 {
 		t.Errorf("launchdListPID = %d, want 0", got)
 	}
 }
@@ -90,7 +90,7 @@ func TestFileExists(t *testing.T) {
 // TestWriteFileCreatesParents proves service files land even when their
 // directory (e.g. /etc/sv/{name}/log) does not exist yet.
 func TestWriteFileCreatesParents(t *testing.T) {
-	path := t.TempDir() + "/etc/sv/shortner/log/run"
+	path := t.TempDir() + "/etc/sv/qurvynex/log/run"
 	if err := writeFile(path, "#!/bin/sh\n", 0o755); err != nil {
 		t.Fatalf("writeFile: %v", err)
 	}

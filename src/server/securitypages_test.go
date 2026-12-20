@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
 )
 
 // testSecurityFrontendDeps builds a frontendDeps with the resolver,
@@ -196,13 +196,13 @@ func TestDpoHandlerRendersWhenLGPDEnabled(t *testing.T) {
 // TestSecurityContactEmailFallsBackToFQDN proves the configured security
 // contact is used before the security@{fqdn} fallback.
 func TestSecurityContactEmailFallsBackToFQDN(t *testing.T) {
-	t.Setenv("DOMAIN", "shortner.example")
+	t.Setenv("DOMAIN", "qurvynex.example")
 	fd := testSecurityFrontendDeps(t)
 	req := htmlRequest(http.MethodGet, "/server/security", nil)
-	req.Host = "shortner.example"
+	req.Host = "qurvynex.example"
 
-	if got := fd.securityContactEmail(req); got != "security@shortner.example" {
-		t.Errorf("securityContactEmail() = %q, want security@shortner.example", got)
+	if got := fd.securityContactEmail(req); got != "security@qurvynex.example" {
+		t.Errorf("securityContactEmail() = %q, want security@qurvynex.example", got)
 	}
 
 	fd.cfg.Server.Contact.Security.Email = "explicit@example.com"
@@ -214,9 +214,9 @@ func TestSecurityContactEmailFallsBackToFQDN(t *testing.T) {
 func TestSecurityContactEmailUsesOnlyTorContactOnionRequests(t *testing.T) {
 	fd := testSecurityFrontendDeps(t)
 	fd.cfg.Server.Contact.Security.Email = "clearnet@example.com"
-	fd.resolver.SetOverlayHost(OverlayTor, "shortnerexample.onion")
+	fd.resolver.SetOverlayHost(OverlayTor, "qurvynexexample.onion")
 	req := htmlRequest(http.MethodGet, "/server/security", nil)
-	req.Host = "shortnerexample.onion"
+	req.Host = "qurvynexexample.onion"
 	if got := fd.securityContactEmail(req); got != "" {
 		t.Fatalf("unset Tor contact = %q, want omitted", got)
 	}
@@ -230,9 +230,9 @@ func TestSecurityContactEmailIsOmittedForI2PRequests(t *testing.T) {
 	fd := testSecurityFrontendDeps(t)
 	fd.cfg.Server.Contact.Security.Email = "clearnet@example.com"
 	fd.cfg.Server.Tor.ContactEmail = "tor@example.com"
-	fd.resolver.SetOverlayHost(OverlayI2P, "shortnerexample.b32.i2p")
+	fd.resolver.SetOverlayHost(OverlayI2P, "qurvynexexample.b32.i2p")
 	req := htmlRequest(http.MethodGet, "/server/security", nil)
-	req.Host = "shortnerexample.b32.i2p"
+	req.Host = "qurvynexexample.b32.i2p"
 	if got := fd.securityContactEmail(req); got != "" {
 		t.Fatalf("I2P contact = %q, want omitted", got)
 	}

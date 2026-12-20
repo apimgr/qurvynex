@@ -58,7 +58,7 @@ func TestGetAllDomainsNormalizesAndDeduplicates(t *testing.T) {
 
 func TestGetFQDN_DomainEnvTakesPriority(t *testing.T) {
 	t.Setenv("DOMAIN", "api.example.com")
-	if got := GetFQDN("shortner", false); got != "api.example.com" {
+	if got := GetFQDN("qurvynex", false); got != "api.example.com" {
 		t.Fatalf("got %q, want api.example.com", got)
 	}
 }
@@ -67,29 +67,29 @@ func TestGetHostFromRequestTrustAndHostRules(t *testing.T) {
 	t.Setenv("DOMAIN", "api.example.com")
 	request := httptest.NewRequest(http.MethodGet, "http://api.example.com/path", nil)
 	request.Header.Set("X-Forwarded-Host", "attacker.example.net")
-	if got := GetHostFromRequest(request, "shortner", false); got != "api.example.com" {
+	if got := GetHostFromRequest(request, "qurvynex", false); got != "api.example.com" {
 		t.Fatalf("untrusted forwarding header resolved host = %q, want request Host", got)
 	}
 
 	trusted := WithTrustedPeer(request)
-	if got := GetHostFromRequest(trusted, "shortner", false); got != "api.example.com" {
+	if got := GetHostFromRequest(trusted, "qurvynex", false); got != "api.example.com" {
 		t.Fatalf("unlearned forwarded host resolved host = %q, want configured DOMAIN fallback", got)
 	}
 
 	request = httptest.NewRequest(http.MethodGet, "http://other.example.net/path", nil)
-	if got := GetHostFromRequest(request, "shortner", false); got == "other.example.net" {
+	if got := GetHostFromRequest(request, "qurvynex", false); got == "other.example.net" {
 		t.Fatalf("request Host outside DOMAIN was accepted: %q", got)
 	}
 
 	t.Setenv("DOMAIN", "www.example.net,api.example.net")
 	request = httptest.NewRequest(http.MethodGet, "http://shop.example.net/path", nil)
-	if got := GetHostFromRequest(request, "shortner", false); got != "shop.example.net" {
+	if got := GetHostFromRequest(request, "qurvynex", false); got != "shop.example.net" {
 		t.Fatalf("request Host matching inferred DOMAIN wildcard = %q, want shop.example.net", got)
 	}
 
 	t.Setenv("DOMAIN", "")
 	request = httptest.NewRequest(http.MethodGet, "http://attacker.example.net/path", nil)
-	if got := GetHostFromRequest(request, "shortner", false); got == "attacker.example.net" {
+	if got := GetHostFromRequest(request, "qurvynex", false); got == "attacker.example.net" {
 		t.Fatalf("arbitrary request Host with empty DOMAIN was accepted: %q", got)
 	}
 	hostname, err := os.Hostname()
@@ -97,24 +97,24 @@ func TestGetHostFromRequestTrustAndHostRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	request = httptest.NewRequest(http.MethodGet, "http://"+hostname+"/path", nil)
-	if got := GetHostFromRequest(request, "shortner", false); got != hostname {
+	if got := GetHostFromRequest(request, "qurvynex", false); got != hostname {
 		t.Fatalf("own system hostname resolved as %q, want %q", got, hostname)
 	}
 }
 
 func TestGetFQDNFiltersOverlayAndInvalidDomains(t *testing.T) {
 	t.Setenv("DOMAIN", "service.onion,not a host,api.example.com")
-	if got := GetFQDN("shortner", false); got != "api.example.com" {
+	if got := GetFQDN("qurvynex", false); got != "api.example.com" {
 		t.Fatalf("got %q, want api.example.com", got)
 	}
 }
 
 func TestGetFQDNAllowsProjectNameInDevelopment(t *testing.T) {
-	t.Setenv("DOMAIN", "shortner")
-	if got := GetFQDN("shortner", true); got != "shortner" {
-		t.Fatalf("got %q, want shortner", got)
+	t.Setenv("DOMAIN", "qurvynex")
+	if got := GetFQDN("qurvynex", true); got != "qurvynex" {
+		t.Fatalf("got %q, want qurvynex", got)
 	}
-	if got := GetFQDN("shortner", false); got == "shortner" {
+	if got := GetFQDN("qurvynex", false); got == "qurvynex" {
 		t.Fatal("production mode accepted a project-only host")
 	}
 }
@@ -126,14 +126,14 @@ func TestIsValidHost(t *testing.T) {
 		project string
 		want    bool
 	}{
-		{"api.example.com", false, "shortner", true},
-		{"shortner", true, "shortner", true},
-		{"shortner", false, "shortner", false},
-		{"127.0.0.1", false, "shortner", false},
-		{"8.8.8.8", false, "shortner", false},
-		{"2001:4860:4860::8888", true, "shortner", false},
-		{"user@example.com", true, "shortner", false},
-		{"host.onion", true, "shortner", false},
+		{"api.example.com", false, "qurvynex", true},
+		{"qurvynex", true, "qurvynex", true},
+		{"qurvynex", false, "qurvynex", false},
+		{"127.0.0.1", false, "qurvynex", false},
+		{"8.8.8.8", false, "qurvynex", false},
+		{"2001:4860:4860::8888", true, "qurvynex", false},
+		{"user@example.com", true, "qurvynex", false},
+		{"host.onion", true, "qurvynex", false},
 	}
 	for _, tc := range cases {
 		if got := IsValidHost(tc.host, tc.devMode, tc.project); got != tc.want {
@@ -156,7 +156,7 @@ func TestGetFQDN_FallsBackToHostname(t *testing.T) {
 	t.Setenv("HOSTNAME", "")
 	t.Setenv("DOMAIN", "")
 	t.Setenv("HOSTNAME", "")
-	got := GetFQDN("shortner", false)
+	got := GetFQDN("qurvynex", false)
 	if got == "localhost" {
 		t.Fatal("unresolved FQDN must not become localhost")
 	}
@@ -183,14 +183,14 @@ func TestIsDevTLD(t *testing.T) {
 		projectName string
 		want        bool
 	}{
-		{"shortner", "shortner", true},
-		{"app.shortner", "shortner", true},
-		{"foo.local", "shortner", true},
-		{"foo.test", "shortner", true},
-		{"foo.internal", "shortner", true},
-		{"example.com", "shortner", false},
-		{"api.example.com", "shortner", false},
-		{"LOCALHOST", "shortner", true},
+		{"qurvynex", "qurvynex", true},
+		{"app.qurvynex", "qurvynex", true},
+		{"foo.local", "qurvynex", true},
+		{"foo.test", "qurvynex", true},
+		{"foo.internal", "qurvynex", true},
+		{"example.com", "qurvynex", false},
+		{"api.example.com", "qurvynex", false},
+		{"LOCALHOST", "qurvynex", true},
 	}
 	for _, c := range cases {
 		if got := IsDevTLD(c.host, c.projectName); got != c.want {

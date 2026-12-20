@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/pgp"
-	"github.com/apimgr/shortner/src/security"
+	"github.com/apimgr/qurvynex/src/pgp"
+	"github.com/apimgr/qurvynex/src/security"
 )
 
 func openTestDB(t *testing.T) *Store {
@@ -491,11 +491,11 @@ func TestRotateSecurityReportPGPReencryptsAtomically(t *testing.T) {
 	sqlDB := openTestDB(t)
 	ctx := context.Background()
 	keyTime := time.Now().UTC().Add(-time.Minute)
-	oldKey, err := pgp.Generate("Shortner", "security@example.test", keyTime)
+	oldKey, err := pgp.Generate("Qurvynex", "security@example.test", keyTime)
 	if err != nil {
 		t.Fatal(err)
 	}
-	newKey, err := pgp.Generate("Shortner", "security@example.test", keyTime.Add(time.Second))
+	newKey, err := pgp.Generate("Qurvynex", "security@example.test", keyTime.Add(time.Second))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -538,11 +538,11 @@ func TestRotateSecurityReportPGPRollsBackOnUndecryptableReport(t *testing.T) {
 	sqlDB := openTestDB(t)
 	ctx := context.Background()
 	keyTime := time.Now().UTC().Add(-time.Minute)
-	oldKey, err := pgp.Generate("Shortner", "security@example.test", keyTime)
+	oldKey, err := pgp.Generate("Qurvynex", "security@example.test", keyTime)
 	if err != nil {
 		t.Fatal(err)
 	}
-	newKey, err := pgp.Generate("Shortner", "security@example.test", keyTime.Add(time.Second))
+	newKey, err := pgp.Generate("Qurvynex", "security@example.test", keyTime.Add(time.Second))
 	if err != nil {
 		t.Fatal(err)
 	}

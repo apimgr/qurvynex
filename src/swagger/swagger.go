@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/apimgr/shortner/src/common/i18n"
-	"github.com/apimgr/shortner/src/routecontract"
+	"github.com/apimgr/qurvynex/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/routecontract"
 )
 
 //go:embed openapi.json
@@ -133,7 +133,7 @@ func DocumentWithRegistry(registry *routecontract.Registry, serverURL string, la
 	}
 	doc := map[string]any{
 		"openapi": "3.0.3",
-		"info":    map[string]string{"title": "Shortner API", "version": "1.0.0", "description": "REST API for creating, resolving, and managing shortened links."},
+		"info":    map[string]string{"title": "Qurvynex API", "version": "1.0.0", "description": "REST API for creating, resolving, and managing shortened links."},
 		"paths":   paths,
 		"components": map[string]any{
 			"securitySchemes": map[string]any{

@@ -7,7 +7,7 @@ set -eo pipefail
 # Binary handles: directories, permissions, user/group, Tor, etc.
 # =============================================================================
 
-APP_NAME="shortner"
+APP_NAME="qurvynex"
 APP_BIN="/usr/local/bin/${APP_NAME}"
 
 # Export environment defaults (binary reads these)

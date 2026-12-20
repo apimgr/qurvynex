@@ -72,14 +72,43 @@
       message: element.getAttribute("data-message") || "",
       reload: element.getAttribute("data-reload") || ""
     };
-    window.caches.open("shortner-offline-strings").then(function (cache) {
+    window.caches.open("qurvynex-offline-strings").then(function (cache) {
       return cache.put("/offline-strings.json", new Response(JSON.stringify(strings), {
         headers: { "Content-Type": "application/json" }
       }));
     }).catch(function () { return null; });
   }
 
-  cacheOfflineStrings();
+  function isInstalledApp() {
+    return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+  }
+
+  function serviceWorkerRequired() {
+    return document.querySelector('meta[name="service-worker"][content="required"]') !== null;
+  }
+
+  function serviceWorkerURL() {
+    var manifest = document.querySelector('link[rel="manifest"]');
+    return new URL("sw.js", manifest ? manifest.href : window.location.href);
+  }
+
+  function removeServiceWorkers() {
+    var workerURL = serviceWorkerURL();
+    var scope = new URL("./", workerURL).href;
+    var unregister = window.navigator.serviceWorker
+      ? window.navigator.serviceWorker.getRegistrations().then(function (registrations) {
+        return Promise.all(registrations.filter(function (registration) {
+          return registration.scope === scope;
+        }).map(function (registration) { return registration.unregister(); }));
+      }) : Promise.resolve();
+    var clearCaches = window.caches
+      ? window.caches.keys().then(function (keys) {
+        return Promise.all(keys.filter(function (key) { return key.indexOf("qurvynex-") === 0; }).map(function (key) {
+          return window.caches.delete(key);
+        }));
+      }) : Promise.resolve();
+    return Promise.allSettled([unregister, clearCaches]);
+  }
 
   function recoveryPanel(strings) {
     var panel = document.createElement("main");
@@ -113,7 +142,7 @@
   }
 
   var recoveryTimer = window.setTimeout(function () {
-    var recoveredKey = "shortner_recovered";
+    var recoveredKey = "qurvynex_recovered";
     try {
       if (window.sessionStorage.getItem(recoveredKey)) {
         recoveryPanel(recoveryStrings());
@@ -124,15 +153,7 @@
       recoveryPanel(recoveryStrings());
       return;
     }
-    var unregister = window.navigator.serviceWorker
-      ? window.navigator.serviceWorker.getRegistrations().then(function (registrations) {
-        return Promise.all(registrations.map(function (registration) { return registration.unregister(); }));
-      }) : Promise.resolve();
-    var clearCaches = window.caches
-      ? window.caches.keys().then(function (keys) {
-        return Promise.all(keys.map(function (key) { return window.caches.delete(key); }));
-      }) : Promise.resolve();
-    Promise.allSettled([unregister, clearCaches]).then(function () { window.location.reload(); });
+    removeServiceWorkers().then(function () { window.location.reload(); });
   }, 10000);
   document.addEventListener("DOMContentLoaded", function () { window.clearTimeout(recoveryTimer); }, { once: true });
 
@@ -143,13 +164,11 @@
     var installPrompt = null;
     var updateAccepted = false;
     var reloading = false;
+    var required = serviceWorkerRequired();
     function reloadOnce() {
       if (reloading) return;
       reloading = true;
       window.location.reload();
-    }
-    function isInstalledApp() {
-      return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
     }
     function createUpdateBanner() {
       var dock = document.getElementById("banner-dock");
@@ -226,12 +245,21 @@
         });
       });
     }
-    if (window.location.protocol !== "https:" || !("serviceWorker" in navigator)) return;
+    if (!("serviceWorker" in navigator)) return;
+    if (!isInstalledApp() && !required) {
+      removeServiceWorkers().catch(function () { return null; });
+      return;
+    }
+    if (window.location.protocol !== "https:" && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1") return;
+    cacheOfflineStrings();
     navigator.serviceWorker.addEventListener("controllerchange", function () {
       if (updateAccepted) reloadOnce();
     });
     window.addEventListener("load", function () {
-      navigator.serviceWorker.register("/sw.js", { scope: "/" }).then(function (registration) {
+      var workerURL = serviceWorkerURL();
+      var scope = new URL("./", workerURL).href;
+      navigator.serviceWorker.register(workerURL.href, { scope: scope }).then(function (registration) {
+        registration.update().catch(function () { return null; });
         var variantTag = document.querySelector('meta[name="offline-variant"]');
         if (navigator.onLine && variantTag) {
           var variant = variantTag.getAttribute("content") || "";
@@ -245,6 +273,12 @@
         window.setInterval(function () {
           registration.update().catch(function () { return null; });
         }, 60 * 60 * 1000);
+        document.addEventListener("visibilitychange", function () {
+          if (!document.hidden) registration.update().catch(function () { return null; });
+        });
+        window.addEventListener("online", function () {
+          registration.update().catch(function () { return null; });
+        });
         showWaitingUpdate(registration);
         registration.addEventListener("updatefound", function () {
           var worker = registration.installing;

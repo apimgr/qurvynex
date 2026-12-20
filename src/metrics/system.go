@@ -74,7 +74,7 @@ func (m *Metrics) StartCollector(ctx context.Context, dataDir string, sqlDB *sql
 	}()
 }
 
-// collectBusinessMetrics samples shortner-specific counts from the existing
+// collectBusinessMetrics samples qurvynex-specific counts from the existing
 // links, clicks, and api_tokens tables. A failed query leaves the prior
 // values intact rather than publishing a partial snapshot.
 func (m *Metrics) collectBusinessMetrics(parent context.Context, sqlDB *sql.DB) {

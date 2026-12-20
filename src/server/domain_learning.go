@@ -11,8 +11,8 @@ import (
 
 	"golang.org/x/net/publicsuffix"
 
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/fqdn"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/fqdn"
 )
 
 type domainSample struct {

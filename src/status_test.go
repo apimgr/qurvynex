@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/common/pidfile"
-	"github.com/apimgr/shortner/src/common/version"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/paths"
+	"github.com/apimgr/qurvynex/src/common/pidfile"
+	"github.com/apimgr/qurvynex/src/common/version"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/paths"
 )
 
 // statusPaths builds a Paths whose PID file and data dir live in a temp
@@ -38,11 +38,11 @@ func TestRunStatusNotRunning(t *testing.T) {
 	dir := t.TempDir()
 	p := statusPaths(t, filepath.Join(dir, "does-not-exist.pid"))
 
-	out, _, code := captureOutput(t, func() int { return runStatus("shortner", p) })
+	out, _, code := captureOutput(t, func() int { return runStatus("qurvynex", p) })
 	if code != 1 {
 		t.Errorf("code = %d, want 1", code)
 	}
-	if !strings.Contains(out, "shortner is not running") {
+	if !strings.Contains(out, "qurvynex is not running") {
 		t.Errorf("output = %q, want not-running message", out)
 	}
 }
@@ -52,20 +52,20 @@ func TestRunStatusRunning(t *testing.T) {
 		t.Skip("WritePIDFile is a no-op inside a container; can't seed a real PID file")
 	}
 	dir := t.TempDir()
-	pidPath := filepath.Join(dir, "shortner.pid")
+	pidPath := filepath.Join(dir, "qurvynex.pid")
 	if err := os.WriteFile(pidPath, []byte(strconv.Itoa(os.Getpid())), 0o644); err != nil {
 		t.Fatalf("setup: %v", err)
 	}
 
 	// runStatus uses pidfile.CheckPIDFile, which verifies the PID both
-	// exists (true, it's our own test process) and matches the "shortner"
+	// exists (true, it's our own test process) and matches the "qurvynex"
 	// binary name (false, since this is the test binary). This exercises
 	// the "not running" (stale-file) branch deterministically rather than
 	// the "running" branch, which needs the real compiled binary name —
 	// documented as a coverage gap in the final report.
-	out, _, code := captureOutput(t, func() int { return runStatus("shortner", statusPaths(t, pidPath)) })
+	out, _, code := captureOutput(t, func() int { return runStatus("qurvynex", statusPaths(t, pidPath)) })
 	if code != 1 {
-		t.Errorf("code = %d, want 1 (PID belongs to test binary, not shortner)", code)
+		t.Errorf("code = %d, want 1 (PID belongs to test binary, not qurvynex)", code)
 	}
 	if !strings.Contains(out, "is not running") {
 		t.Errorf("output = %q, want not-running message", out)
@@ -83,9 +83,9 @@ func TestRunStatusPropagatesCheckError(t *testing.T) {
 	if err := os.WriteFile(blocker, []byte("x"), 0o644); err != nil {
 		t.Fatalf("setup: %v", err)
 	}
-	pidPath := filepath.Join(blocker, "shortner.pid")
+	pidPath := filepath.Join(blocker, "qurvynex.pid")
 
-	_, stderr, code := captureOutput(t, func() int { return runStatus("shortner", statusPaths(t, pidPath)) })
+	_, stderr, code := captureOutput(t, func() int { return runStatus("qurvynex", statusPaths(t, pidPath)) })
 	if code != 1 {
 		t.Errorf("code = %d, want 1", code)
 	}
@@ -103,7 +103,7 @@ func TestRunContainerStatusUsesHealthEndpoint(t *testing.T) {
 
 	p := statusPaths(t, "")
 	out, stderr, code := captureOutput(t, func() int {
-		return runContainerStatusAt("shortner", p, server.URL)
+		return runContainerStatusAt("qurvynex", p, server.URL)
 	})
 	if code != 0 {
 		t.Fatalf("code = %d, want 0; stderr = %q", code, stderr)
@@ -125,7 +125,7 @@ func TestRunContainerStatusReportsDegradedHealth(t *testing.T) {
 
 	p := statusPaths(t, "")
 	out, stderr, code := captureOutput(t, func() int {
-		return runContainerStatusAt("shortner", p, server.URL)
+		return runContainerStatusAt("qurvynex", p, server.URL)
 	})
 	if code != 1 {
 		t.Fatalf("code = %d, want 1", code)
@@ -144,7 +144,7 @@ func TestRunContainerStatusAcceptsRestartRequired(t *testing.T) {
 
 	p := statusPaths(t, "")
 	out, stderr, code := captureOutput(t, func() int {
-		return runContainerStatusAt("shortner", p, server.URL)
+		return runContainerStatusAt("qurvynex", p, server.URL)
 	})
 	if code != 0 {
 		t.Fatalf("code = %d, want 0; stderr = %q", code, stderr)
@@ -185,7 +185,7 @@ func TestQueryHealthReturnsOverlayLifecycleStates(t *testing.T) {
 
 func TestStatusHealthEndpointUsesListenerSettingsAndOverrides(t *testing.T) {
 	configPath := filepath.Join(t.TempDir(), "server.yml")
-	if err := os.WriteFile(configPath, []byte("server:\n  address: 127.0.0.1\n  port: 8443\n  baseurl: /shortner\n"), 0o600); err != nil {
+	if err := os.WriteFile(configPath, []byte("server:\n  address: 127.0.0.1\n  port: 8443\n  baseurl: /qurvynex\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	p := paths.Paths{ConfigFile: configPath}
@@ -194,7 +194,7 @@ func TestStatusHealthEndpointUsesListenerSettingsAndOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if endpoint != "http://127.0.0.1:8443/shortner/server/healthz" {
+	if endpoint != "http://127.0.0.1:8443/qurvynex/server/healthz" {
 		t.Errorf("endpoint = %q, want config listener target", endpoint)
 	}
 
@@ -202,7 +202,7 @@ func TestStatusHealthEndpointUsesListenerSettingsAndOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if endpoint != "http://127.0.0.1:9443/shortner/server/healthz" {
+	if endpoint != "http://127.0.0.1:9443/qurvynex/server/healthz" {
 		t.Errorf("override endpoint = %q, want loopback target", endpoint)
 	}
 }
@@ -232,7 +232,7 @@ func TestStatusHealthEndpointUsesHTTPSForSingleTLSPort(t *testing.T) {
 }
 
 func TestPrintPendingUpdate(t *testing.T) {
-	p := statusPaths(t, filepath.Join(t.TempDir(), "shortner.pid"))
+	p := statusPaths(t, filepath.Join(t.TempDir(), "qurvynex.pid"))
 	p.DB = t.TempDir()
 	p.ConfigFile = filepath.Join(p.DB, "server.yml")
 	dbPath := filepath.Join(p.DB, "server.db")

@@ -28,8 +28,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/common/netutil"
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/common/netutil"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 // Provider identifies which I2P implementation is backing the eepsite.

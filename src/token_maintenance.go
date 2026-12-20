@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/paths"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/paths"
 )
 
 func runTokenMaintenance(binaryName string, resolved paths.Paths, args []string) (exitCode int) {

@@ -25,8 +25,8 @@ import (
 
 	"github.com/oschwald/maxminddb-golang"
 
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/health"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/health"
 )
 
 // Filenames, per AI.md PART 19 "Database Sources (ip-location-db)".

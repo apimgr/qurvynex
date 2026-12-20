@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/apimgr/shortner/src/common/i18n"
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 // cliLang is the resolved output language for this process. It starts as

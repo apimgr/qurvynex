@@ -1,4 +1,4 @@
-module github.com/apimgr/shortner
+module github.com/apimgr/qurvynex
 
 go 1.26.0
 

@@ -12,9 +12,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	apiGraphql "github.com/apimgr/shortner/src/graphql"
-	"github.com/apimgr/shortner/src/routecontract"
-	"github.com/apimgr/shortner/src/swagger"
+	apiGraphql "github.com/apimgr/qurvynex/src/graphql"
+	"github.com/apimgr/qurvynex/src/routecontract"
+	"github.com/apimgr/qurvynex/src/swagger"
 )
 
 type apiDocsPageData struct {
@@ -30,7 +30,7 @@ type apiQueryDoc = apiGraphql.QueryDocumentation
 
 func (fd *frontendDeps) swaggerPage(w http.ResponseWriter, r *http.Request) {
 	data := apiDocsPageData{
-		Base:       fd.newPageData(r, "", "API documentation", "Explore the Shortner REST API."),
+		Base:       fd.newPageData(r, "", "API documentation", "Explore the Qurvynex REST API."),
 		Endpoint:   fd.resolver.BuildURL(r, "/api/"+fd.cfg.Server.APIVersion+"/server/swagger"),
 		APIVersion: fd.cfg.Server.APIVersion,
 		Operations: swagger.RouteAnnotationsForRegistry(fd.routes, langFromContext(r)),
@@ -52,7 +52,7 @@ func (fd *frontendDeps) graphqlPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data := apiDocsPageData{
-		Base:          fd.newPageData(r, "", "GraphQL documentation", "Explore read-only Shortner GraphQL queries."),
+		Base:          fd.newPageData(r, "", "GraphQL documentation", "Explore read-only Qurvynex GraphQL queries."),
 		Endpoint:      fd.resolver.BuildURL(r, "/api/"+fd.cfg.Server.APIVersion+"/server/graphql"),
 		GraphQLSchema: string(apiGraphql.SDLDocument(lang)),
 		Queries:       queries,
@@ -146,7 +146,7 @@ func graphQLAPIRead(apiRouter http.Handler, original *http.Request, path string,
 	req.Header = original.Header.Clone()
 	req.Header.Set("Accept", "application/json")
 	req.Header.Del("Accept-Encoding")
-	req.Header.Set("User-Agent", "shortner-graphql")
+	req.Header.Set("User-Agent", "qurvynex-graphql")
 	recorder := httptest.NewRecorder()
 	apiRouter.ServeHTTP(recorder, req)
 	if recorder.Code < http.StatusOK || recorder.Code >= http.StatusMultipleChoices {

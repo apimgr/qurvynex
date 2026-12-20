@@ -12,7 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 func TestPWARoutesServeManifestWithoutStaticOfflinePage(t *testing.T) {
@@ -87,7 +87,7 @@ func TestPWAServiceWorkerUsesBuildStampAndNoCache(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), "shortner-cache-v1.2.3-abc1234") {
+	if !strings.Contains(rec.Body.String(), "qurvynex-cache-v1.2.3-abc1234") {
 		t.Errorf("service worker does not include the build cache stamp")
 	}
 	if strings.Contains(rec.Body.String(), "__BUILD_STAMP__") {
@@ -110,7 +110,7 @@ func TestPWAServiceWorkerUsesBuildStampAndNoCache(t *testing.T) {
 			t.Errorf("service worker is missing offline variant behavior %q", required)
 		}
 	}
-	if !strings.Contains(rec.Body.String(), `shortner-offline-strings`) || !strings.Contains(rec.Body.String(), `offline-strings.json`) {
+	if !strings.Contains(rec.Body.String(), `qurvynex-offline-strings`) || !strings.Contains(rec.Body.String(), `offline-strings.json`) {
 		t.Errorf("service worker does not load translated offline strings")
 	}
 	if strings.Contains(rec.Body.String(), `"/offline.html"`) || !strings.Contains(rec.Body.String(), "offlineFallbackResponse()") {
@@ -132,7 +132,7 @@ func TestPWAServiceWorkerUsesBuildStampAndNoCache(t *testing.T) {
 		"rest.slice(slash) + new URL(key.url).search === wanted.pathname + wanted.search",
 		"cache.delete(key)",
 		"/static/favicon.ico?v=1.2.3-abc1234",
-		"/static/images/shortner-og.png?v=1.2.3-abc1234",
+		"/static/images/qurvynex-og.png?v=1.2.3-abc1234",
 		"/static/splash/iphone-1179x2556.png?v=1.2.3-abc1234",
 		"/static/splash/iphone-1284x2778.png?v=1.2.3-abc1234",
 	} {
@@ -165,7 +165,7 @@ func TestAppRecoveryWatchdogIsBoundedAndSelfContained(t *testing.T) {
 	}
 	for _, required := range []string{
 		"}, 10000)",
-		"shortner_recovered",
+		"qurvynex_recovered",
 		"getRegistrations()",
 		"registration.unregister()",
 		"window.caches.keys()",
@@ -176,6 +176,28 @@ func TestAppRecoveryWatchdogIsBoundedAndSelfContained(t *testing.T) {
 	} {
 		if !strings.Contains(string(body), required) {
 			t.Errorf("app recovery watchdog is missing %q", required)
+		}
+	}
+}
+
+func TestOrdinaryTabsRemoveTheirServiceWorkerAndAppCaches(t *testing.T) {
+	body, err := fs.ReadFile(StaticFS, "static/js/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := string(body)
+	for _, required := range []string{
+		`function isInstalledApp()`,
+		`function serviceWorkerRequired()`,
+		`meta[name="service-worker"][content="required"]`,
+		`registration.scope === scope`,
+		`key.indexOf("qurvynex-") === 0`,
+		`if (!isInstalledApp() && !required)`,
+		`removeServiceWorkers().catch`,
+		`registration.update().catch`,
+	} {
+		if !strings.Contains(script, required) {
+			t.Errorf("PWA worker lifecycle is missing %q", required)
 		}
 	}
 }
@@ -250,7 +272,7 @@ func TestEmbeddedArtworkDimensions(t *testing.T) {
 		"static/icons/icon-maskable-192.png": {192, 192},
 		"static/icons/icon-maskable-512.png": {512, 512},
 		"static/icons/apple-touch-icon.png":  {180, 180},
-		"static/images/shortner-og.png":      {1200, 630},
+		"static/images/qurvynex-og.png":      {1200, 630},
 		"static/splash/iphone-1179x2556.png": {1179, 2556},
 		"static/splash/iphone-1284x2778.png": {1284, 2778},
 	}

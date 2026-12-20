@@ -14,7 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/apimgr/shortner/src/metrics"
+	"github.com/apimgr/qurvynex/src/metrics"
 )
 
 // Store owns the independent read and write pools for a database.

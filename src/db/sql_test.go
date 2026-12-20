@@ -265,14 +265,14 @@ func TestSQLServerTLSDriverLoadsClientCertificate(t *testing.T) {
 }
 
 func TestSQLServerADOTLSSettingsAreRemovedBeforeDriverParsing(t *testing.T) {
-	files, clean, err := parseSQLServerADO("Server=db.example.test;Database=app;Encrypt=True;ShortnerSSLMode={verify-full};ShortnerSSLCert={/config/ssl/client.pem};ShortnerSSLKey={/config/ssl/client.key}")
+	files, clean, err := parseSQLServerADO("Server=db.example.test;Database=app;Encrypt=True;QurvynexSSLMode={verify-full};QurvynexSSLCert={/config/ssl/client.pem};QurvynexSSLKey={/config/ssl/client.key}")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if files.mode != "verify-full" || files.cert != "/config/ssl/client.pem" || files.key != "/config/ssl/client.key" {
 		t.Fatalf("parsed TLS files = %#v", files)
 	}
-	if strings.Contains(strings.ToLower(clean), "shortnerssl") || !strings.Contains(clean, "Encrypt=True") {
+	if strings.Contains(strings.ToLower(clean), "qurvynexssl") || !strings.Contains(clean, "Encrypt=True") {
 		t.Fatalf("clean SQL Server DSN = %q", clean)
 	}
 }
@@ -338,7 +338,7 @@ func writeDatabaseTLSClientPair(t *testing.T) (string, string) {
 	now := time.Now()
 	template := &x509.Certificate{
 		SerialNumber: big.NewInt(1),
-		Subject:      pkix.Name{CommonName: "shortner test client"},
+		Subject:      pkix.Name{CommonName: "qurvynex test client"},
 		NotBefore:    now.Add(-time.Minute), NotAfter: now.Add(time.Hour),
 		KeyUsage:              x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},

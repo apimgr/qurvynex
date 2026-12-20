@@ -9,19 +9,19 @@ import (
 // deterministic.
 func templateParams() Params {
 	return Params{
-		InternalName: "shortner",
+		InternalName: "qurvynex",
 		InternalOrg:  "apimgr",
-		ProjectName:  "shortner",
+		ProjectName:  "qurvynex",
 		ProjectOrg:   "apimgr",
-		AppName:      "Shortner",
-		BinaryPath:   "/usr/local/bin/shortner",
-		ConfigDir:    "/etc/apimgr/shortner",
-		DataDir:      "/var/lib/apimgr/shortner",
-		DBDir:        "/var/lib/apimgr/shortner/db",
-		CacheDir:     "/var/cache/apimgr/shortner",
-		LogDir:       "/var/log/apimgr/shortner",
-		BackupDir:    "/var/lib/apimgr/shortner/backups",
-		PIDFile:      "/var/run/apimgr/shortner/shortner.pid",
+		AppName:      "Qurvynex",
+		BinaryPath:   "/usr/local/bin/qurvynex",
+		ConfigDir:    "/etc/apimgr/qurvynex",
+		DataDir:      "/var/lib/apimgr/qurvynex",
+		DBDir:        "/var/lib/apimgr/qurvynex/db",
+		CacheDir:     "/var/cache/apimgr/qurvynex",
+		LogDir:       "/var/log/apimgr/qurvynex",
+		BackupDir:    "/var/lib/apimgr/qurvynex/backups",
+		PIDFile:      "/var/run/apimgr/qurvynex/qurvynex.pid",
 	}
 }
 
@@ -37,7 +37,7 @@ func mustContain(t *testing.T, name, out string, fragments []string) {
 
 func TestPlistName(t *testing.T) {
 	// PART 24 "launchd (macOS)": io.github.{project_org}.{internal_name}.
-	if got, want := templateParams().PlistName(), "io.github.apimgr.shortner"; got != want {
+	if got, want := templateParams().PlistName(), "io.github.apimgr.qurvynex"; got != want {
 		t.Errorf("PlistName() = %q, want %q", got, want)
 	}
 }
@@ -46,12 +46,12 @@ func TestSystemdUnit(t *testing.T) {
 	out := systemdUnit(templateParams())
 	mustContain(t, "systemd unit", out, []string{
 		"[Unit]",
-		"Description=shortner service",
+		"Description=qurvynex service",
 		"After=network-online.target",
 		"Wants=network-online.target",
 		"[Service]",
 		"Type=simple",
-		"ExecStart=/usr/local/bin/shortner",
+		"ExecStart=/usr/local/bin/qurvynex",
 		"Restart=on-failure",
 		"RestartSec=5",
 		"StandardOutput=journal",
@@ -59,15 +59,15 @@ func TestSystemdUnit(t *testing.T) {
 		"ProtectSystem=true",
 		"ProtectHome=yes",
 		"PrivateTmp=yes",
-		"ExecStartPre=+/usr/bin/install -d -m 0755 /etc/apimgr/shortner /var/lib/apimgr/shortner /var/lib/apimgr/shortner/db /var/cache/apimgr/shortner /var/log/apimgr/shortner /var/lib/apimgr/shortner/backups /var/run/apimgr/shortner",
-		"ReadWritePaths=-/etc/apimgr/shortner",
-		"ReadWritePaths=-/var/lib/apimgr/shortner",
-		"ReadWritePaths=-/var/lib/apimgr/shortner/db",
-		"ReadWritePaths=-/var/cache/apimgr/shortner",
-		"ReadWritePaths=-/var/log/apimgr/shortner",
-		"ReadWritePaths=-/var/lib/apimgr/shortner/backups",
-		"ReadWritePaths=-/var/run/apimgr/shortner",
-		"ReadWritePaths=-/mnt/Backups/apimgr/shortner",
+		"ExecStartPre=+/usr/bin/install -d -m 0755 /etc/apimgr/qurvynex /var/lib/apimgr/qurvynex /var/lib/apimgr/qurvynex/db /var/cache/apimgr/qurvynex /var/log/apimgr/qurvynex /var/lib/apimgr/qurvynex/backups /var/run/apimgr/qurvynex",
+		"ReadWritePaths=-/etc/apimgr/qurvynex",
+		"ReadWritePaths=-/var/lib/apimgr/qurvynex",
+		"ReadWritePaths=-/var/lib/apimgr/qurvynex/db",
+		"ReadWritePaths=-/var/cache/apimgr/qurvynex",
+		"ReadWritePaths=-/var/log/apimgr/qurvynex",
+		"ReadWritePaths=-/var/lib/apimgr/qurvynex/backups",
+		"ReadWritePaths=-/var/run/apimgr/qurvynex",
+		"ReadWritePaths=-/mnt/Backups/apimgr/qurvynex",
 		"ReadWritePaths=-/usr/local/bin",
 		"[Install]",
 		"WantedBy=multi-user.target",
@@ -95,15 +95,15 @@ func TestOpenRCScript(t *testing.T) {
 	out := openrcScript(templateParams())
 	mustContain(t, "OpenRC script", out, []string{
 		"#!/sbin/openrc-run",
-		`name="shortner"`,
-		`description="Shortner"`,
-		`command="/usr/local/bin/shortner"`,
+		`name="qurvynex"`,
+		`description="Qurvynex"`,
+		`command="/usr/local/bin/qurvynex"`,
 		"No command_user: the binary starts as root and drops privileges after setup.",
-		`pidfile="/var/run/apimgr-shortner.pid"`,
+		`pidfile="/var/run/apimgr-qurvynex.pid"`,
 		`retry="SIGTERM/60/SIGKILL/5"`,
 		"command_background=true",
-		`output_log="/var/log/apimgr/shortner/server.log"`,
-		`error_log="/var/log/apimgr/shortner/error.log"`,
+		`output_log="/var/log/apimgr/qurvynex/server.log"`,
+		`error_log="/var/log/apimgr/qurvynex/error.log"`,
 		"depend() {",
 		"need net",
 		"after firewall",
@@ -111,7 +111,7 @@ func TestOpenRCScript(t *testing.T) {
 		"start_pre() {",
 		"checkpath -d -m 0755 /var/run/apimgr",
 		"checkpath -d -m 0755 /var/log/apimgr",
-		"checkpath -d -m 0755 -o shortner:shortner /var/run/apimgr/shortner",
+		"checkpath -d -m 0755 -o qurvynex:qurvynex /var/run/apimgr/qurvynex",
 	})
 	if strings.Contains(out, "command_user=") {
 		t.Errorf("OpenRC service must start as root and let the binary drop privileges\ngot:\n%s", out)
@@ -123,15 +123,15 @@ func TestSysVinitScript(t *testing.T) {
 	mustContain(t, "SysVinit script", out, []string{
 		"#!/bin/sh",
 		"### BEGIN INIT INFO",
-		"# Provides:          shortner",
+		"# Provides:          qurvynex",
 		"# Default-Start:     2 3 4 5",
 		"# Default-Stop:      0 1 6",
 		"### END INIT INFO",
-		"NAME=shortner",
-		"DAEMON=/usr/local/bin/shortner",
-		"DAEMON_USER=shortner",
-		"PIDFILE=/var/run/apimgr-shortner.pid",
-		"LOGFILE=/var/log/apimgr/shortner/server.log",
+		"NAME=qurvynex",
+		"DAEMON=/usr/local/bin/qurvynex",
+		"DAEMON_USER=qurvynex",
+		"PIDFILE=/var/run/apimgr-qurvynex.pid",
+		"LOGFILE=/var/log/apimgr/qurvynex/server.log",
 		"start-stop-daemon --start",
 		"start-stop-daemon --stop",
 		"--pidfile $PIDFILE --exec $DAEMON",
@@ -146,31 +146,31 @@ func TestRunitScripts(t *testing.T) {
 	p := templateParams()
 	mustContain(t, "runit run", runitRunScript(p), []string{
 		"#!/bin/sh",
-		"exec /usr/local/bin/shortner 2>&1",
+		"exec /usr/local/bin/qurvynex 2>&1",
 	})
 	mustContain(t, "runit log/run", runitLogRunScript(p), []string{
 		"#!/bin/sh",
-		"exec svlogd -tt /var/log/apimgr/shortner",
+		"exec svlogd -tt /var/log/apimgr/qurvynex",
 	})
 }
 
 func TestS6Scripts(t *testing.T) {
 	p := templateParams()
-	mustContain(t, "s6 run", s6RunScript(p), []string{"#!/bin/sh", "exec /usr/local/bin/shortner 2>&1"})
-	mustContain(t, "s6 log/run", s6LogRunScript(p), []string{"#!/bin/sh", "exec s6-log n10 s1000000 /var/log/apimgr/shortner"})
+	mustContain(t, "s6 run", s6RunScript(p), []string{"#!/bin/sh", "exec /usr/local/bin/qurvynex 2>&1"})
+	mustContain(t, "s6 log/run", s6LogRunScript(p), []string{"#!/bin/sh", "exec s6-log n10 s1000000 /var/log/apimgr/qurvynex"})
 }
 
 func TestRCdScript(t *testing.T) {
 	out := rcdScript(templateParams())
 	mustContain(t, "rc.d script", out, []string{
 		"#!/bin/sh",
-		"# PROVIDE: shortner",
+		"# PROVIDE: qurvynex",
 		"# REQUIRE: NETWORKING",
 		"# KEYWORD: shutdown",
 		". /etc/rc.subr",
-		`name="shortner"`,
-		`rcvar="shortner_enable"`,
-		`command="/usr/local/bin/shortner"`,
+		`name="qurvynex"`,
+		`rcvar="qurvynex_enable"`,
+		`command="/usr/local/bin/qurvynex"`,
 		"load_rc_config $name",
 		`run_rc_command "$1"`,
 	})
@@ -182,13 +182,13 @@ func TestLaunchdPlist(t *testing.T) {
 		`<?xml version="1.0" encoding="UTF-8"?>`,
 		`<plist version="1.0">`,
 		"<key>Label</key>",
-		"<string>io.github.apimgr.shortner</string>",
+		"<string>io.github.apimgr.qurvynex</string>",
 		"<key>ProgramArguments</key>",
-		"<string>/usr/local/bin/shortner</string>",
+		"<string>/usr/local/bin/qurvynex</string>",
 		"<key>RunAtLoad</key>",
 		"<key>KeepAlive</key>",
-		"<string>/var/log/apimgr/shortner/stdout.log</string>",
-		"<string>/var/log/apimgr/shortner/stderr.log</string>",
+		"<string>/var/log/apimgr/qurvynex/stdout.log</string>",
+		"<string>/var/log/apimgr/qurvynex/stderr.log</string>",
 		"</plist>",
 	})
 	// PART 23: the daemon starts as root and drops privileges itself, so

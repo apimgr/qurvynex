@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 // Manager methods must be nil-receiver safe: a Manager that was never

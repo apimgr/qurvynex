@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/paths"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/paths"
 )
 
 func TestSecurityReportUpdateAcceptsSeverity(t *testing.T) {
@@ -30,7 +30,7 @@ func TestSecurityReportUpdateAcceptsSeverity(t *testing.T) {
 	projectPaths := paths.Paths{Logs: t.TempDir()}
 	cfg := config.Default("")
 	cfg.Server.Logs.Security.Format = "text"
-	if code := runSecurityReportUpdate("shortner", projectPaths, cfg, store, context.Background(), []string{report.TrackingID, "--severity", "CRITICAL", "--cve", "CVE-2026-1234"}); code != 0 {
+	if code := runSecurityReportUpdate("qurvynex", projectPaths, cfg, store, context.Background(), []string{report.TrackingID, "--severity", "CRITICAL", "--cve", "CVE-2026-1234"}); code != 0 {
 		t.Fatalf("runSecurityReportUpdate() = %d, want 0", code)
 	}
 	updated, err := db.GetSecurityReport(context.Background(), store, report.TrackingID)
@@ -70,7 +70,7 @@ func TestSecurityReportExportWritesCiphertextWithRestrictedMode(t *testing.T) {
 	logDir := t.TempDir()
 	cfg := config.Default("")
 	cfg.Server.Logs.Security.Format = "text"
-	if code := runSecurityReportExport("shortner", paths.Paths{Logs: logDir}, cfg, store, report.TrackingID, output); code != 0 {
+	if code := runSecurityReportExport("qurvynex", paths.Paths{Logs: logDir}, cfg, store, report.TrackingID, output); code != 0 {
 		t.Fatalf("export code = %d", code)
 	}
 	data, err := os.ReadFile(output)
@@ -113,7 +113,7 @@ func TestSecurityReportUpdateRejectsMalformedCVEID(t *testing.T) {
 	if err := db.InsertSecurityReport(context.Background(), store, report); err != nil {
 		t.Fatal(err)
 	}
-	code := runSecurityReportUpdate("shortner", paths.Paths{Logs: t.TempDir()}, config.Default(""), store, context.Background(), []string{report.TrackingID, "--cve", "CVE-2026-12"})
+	code := runSecurityReportUpdate("qurvynex", paths.Paths{Logs: t.TempDir()}, config.Default(""), store, context.Background(), []string{report.TrackingID, "--cve", "CVE-2026-12"})
 	if code != 2 {
 		t.Fatalf("malformed CVE update code = %d, want usage exit 2", code)
 	}

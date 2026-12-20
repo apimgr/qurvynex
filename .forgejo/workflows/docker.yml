@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: ${{ forgejo.ref == 'refs/heads/main' }}
 
 env:
-  PROJECT_NAME: shortner
+  PROJECT_NAME: qurvynex
   # Registry auto-detected from Gitea instance (works with self-hosted)
   # Format: {gitea-server}/owner/repo -> extracts server for registry
   IMAGE_NAME: ${{ forgejo.repository }}
@@ -39,9 +39,9 @@ jobs:
           # shellcheck shell=bash
           # shellcheck disable=SC2016
           TMP_ROOT="${TMPDIR:-$HOME/.local/tmp}"
-          PROJECT_TMP_DIR="$TMP_ROOT/apimgr/shortner"
+          PROJECT_TMP_DIR="$TMP_ROOT/apimgr/qurvynex"
           mkdir -p "$PROJECT_TMP_DIR/go/mod" "$PROJECT_TMP_DIR/go/build"
-          timeout -k 30 3600 docker run --rm --no-healthcheck --name "shortner-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)" \
+          timeout -k 30 3600 docker run --rm --no-healthcheck --name "qurvynex-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)" \
             -v "$PWD:/app" \
             -v "$PROJECT_TMP_DIR:$PROJECT_TMP_DIR" \
             -v "$PROJECT_TMP_DIR/go/mod:/usr/local/share/go/pkg/mod" \
@@ -55,7 +55,7 @@ jobs:
             casjaysdev/go:latest bash -ec '
               bash scripts/verify-licenses.sh
               mkdir -p "$PROJECT_TMP_DIR/runs"
-              RUN_DIR=$(mktemp -d "$PROJECT_TMP_DIR/runs/shortner-XXXXXX")
+              RUN_DIR=$(mktemp -d "$PROJECT_TMP_DIR/runs/qurvynex-XXXXXX")
               trap '\''if [ -d "$RUN_DIR" ]; then rm -r -- "$RUN_DIR"; fi'\'' EXIT
               mkdir -p "$RUN_DIR/data"
               go run ./src/api-spec-check && TMPDIR="$RUN_DIR" go test -cover ./... -args -test.gocoverdir="$RUN_DIR/data"

@@ -15,21 +15,21 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/cache"
-	"github.com/apimgr/shortner/src/common/i18n"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/metrics"
-	"github.com/apimgr/shortner/src/notify"
-	"github.com/apimgr/shortner/src/routecontract"
-	"github.com/apimgr/shortner/src/security"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/cache"
+	"github.com/apimgr/qurvynex/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/metrics"
+	"github.com/apimgr/qurvynex/src/notify"
+	"github.com/apimgr/qurvynex/src/routecontract"
+	"github.com/apimgr/qurvynex/src/security"
 )
 
 // footerRepoURL is the {PLATFORM_REPO_URL} of the default application
 // footer's "Made with ❤️" row, per AI.md PART 16 "Default Application
 // Footer". Taken from the repository's own origin remote.
-const footerRepoURL = "https://github.com/apimgr/shortner"
+const footerRepoURL = "https://github.com/apimgr/qurvynex"
 
 // PageData holds the shared branding/footer/consent fields.
 type PageData struct {
@@ -252,7 +252,7 @@ func (fd *frontendDeps) newPageData(r *http.Request, csrfToken, title, descripti
 	}
 	ogImage := configuredBrandAssetURL(r, resolver, seoConfig.OGImage, "/branding/og-image", overlay, false)
 	if ogImage == "" {
-		ogImage = resolver.BuildURL(r, "/static/images/shortner-og.png") + "?v=" + url.QueryEscape(assetStamp(fd.version, fd.commitID))
+		ogImage = resolver.BuildURL(r, "/static/images/qurvynex-og.png") + "?v=" + url.QueryEscape(assetStamp(fd.version, fd.commitID))
 	} else {
 		ogImage += "?size=1200x630"
 	}

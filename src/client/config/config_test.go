@@ -234,7 +234,7 @@ func TestLoadInvalidYAMLIsAnError(t *testing.T) {
 	}
 }
 
-// TestApplyEnv covers every SHORTNER_* override plus NO_COLOR, which is the
+// TestApplyEnv covers every QURVYNEX_* override plus NO_COLOR, which is the
 // "env" tier of the CLI flag > env > file > default precedence chain.
 func TestApplyEnv(t *testing.T) {
 	t.Setenv(EnvPrefix+"_SERVER_PRIMARY", "https://env.example.com")
@@ -258,7 +258,7 @@ func TestApplyEnv(t *testing.T) {
 		t.Fatalf("Output.Format = %q", cfg.Output.Format)
 	}
 	if cfg.Defaults.Lang != "auto" {
-		t.Fatalf("Defaults.Lang = %q, unsupported SHORTNER_LANG must be ignored", cfg.Defaults.Lang)
+		t.Fatalf("Defaults.Lang = %q, unsupported QURVYNEX_LANG must be ignored", cfg.Defaults.Lang)
 	}
 	if !cfg.Debug {
 		t.Fatal("Debug = false, want true")

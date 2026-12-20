@@ -10,8 +10,8 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/apimgr/shortner/src/common/display"
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/common/display"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 var emojiOverride atomic.Int32
@@ -90,7 +90,7 @@ func enabledFor(env display.DisplayEnv, forceColor *bool) bool {
 	if forceColor != nil && *forceColor {
 		return true
 	}
-	if value, ok := parsePreference(os.Getenv("SHORTNER_OUTPUT_COLOR")); ok {
+	if value, ok := parsePreference(os.Getenv("QURVYNEX_OUTPUT_COLOR")); ok {
 		return value
 	}
 	if value := colorOverride.Load(); value >= 0 {
@@ -113,7 +113,7 @@ func emojiEnabledFor(env display.DisplayEnv) bool {
 	if os.Getenv("NO_COLOR") != "" {
 		return false
 	}
-	if value, ok := parsePreference(os.Getenv("SHORTNER_OUTPUT_EMOJI")); ok {
+	if value, ok := parsePreference(os.Getenv("QURVYNEX_OUTPUT_EMOJI")); ok {
 		return value
 	}
 	if value := emojiOverride.Load(); value >= 0 {

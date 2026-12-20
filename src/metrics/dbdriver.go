@@ -24,7 +24,7 @@ var registered sync.Map
 // every one of the 30+ existing *sql.DB call sites in src/db and
 // src/scheduler without changing any of them.
 func (m *Metrics) RegisterInstrumentedDriver(name string, underlying driver.Driver) string {
-	wrapped := name + "_shortner_instrumented"
+	wrapped := name + "_qurvynex_instrumented"
 	if _, loaded := registered.LoadOrStore(wrapped, true); !loaded {
 		sql.Register(wrapped, &instrumentedDriver{underlying: underlying, m: m})
 	}

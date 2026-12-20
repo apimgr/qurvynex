@@ -12,12 +12,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/fqdn"
-	"github.com/apimgr/shortner/src/mode"
-	"github.com/apimgr/shortner/src/notify"
-	"github.com/apimgr/shortner/src/paths"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/fqdn"
+	"github.com/apimgr/qurvynex/src/mode"
+	"github.com/apimgr/qurvynex/src/notify"
+	"github.com/apimgr/qurvynex/src/paths"
 )
 
 // runEmail dispatches `email [COMMAND] [ARG]` and returns the process exit

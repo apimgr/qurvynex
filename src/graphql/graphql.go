@@ -10,7 +10,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/apimgr/shortner/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/common/i18n"
 	"github.com/graphql-go/graphql"
 	"github.com/graphql-go/graphql/language/ast"
 	"github.com/graphql-go/graphql/language/parser"

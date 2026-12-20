@@ -8,7 +8,7 @@ import (
 
 func TestServerBannerMapsSpecificationLines(t *testing.T) {
 	banner := serverBanner(ServerBannerInfo{
-		AppName:         "Shortner",
+		AppName:         "Qurvynex",
 		Version:         "1.2.3",
 		AppMode:         "debug [debugging]",
 		StartupDatetime: "December 04, 2026 at 18:19:15 EST",
@@ -19,7 +19,7 @@ func TestServerBannerMapsSpecificationLines(t *testing.T) {
 		AdminToken:      "adm_value",
 		Lang:            "en",
 	})
-	if banner.Micro != "Shortner https://short.example" {
+	if banner.Micro != "Qurvynex https://short.example" {
 		t.Fatalf("micro = %q", banner.Micro)
 	}
 	if len(banner.Groups) != 4 || len(banner.Groups[2]) != 3 || len(banner.Groups[3]) != 2 {
@@ -32,7 +32,7 @@ func TestServerBannerMapsSpecificationLines(t *testing.T) {
 		}
 	}
 	want := []string{
-		"Shortner · 1.2.3",
+		"Qurvynex · 1.2.3",
 		"Running in mode: debug [debugging]",
 		"Tor: http://abc.onion",
 		"I2P: http://abc.b32.i2p",

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/client/api"
+	"github.com/apimgr/qurvynex/src/client/api"
 )
 
 // expiresPtr is a small helper so link fixtures can set a pointer field
@@ -290,7 +290,7 @@ func TestPrintStatsTablesAndReferrerSort(t *testing.T) {
 // TestPrintHealthFormats covers default, csv, and plain rendering.
 func TestPrintHealthFormats(t *testing.T) {
 	health := &api.Health{Status: "ok", Version: "1.0.0", GoVersion: "go1.23", Mode: "production", Uptime: "1h"}
-	health.Project.Name = "shortner"
+	health.Project.Name = "qurvynex"
 
 	t.Run("default key-value", func(t *testing.T) {
 		var out bytes.Buffer
@@ -299,7 +299,7 @@ func TestPrintHealthFormats(t *testing.T) {
 			t.Fatalf("PrintHealth: %v", err)
 		}
 		got := out.String()
-		for _, want := range []string{"Status", "ok", "shortner", "1.0.0", "go1.23", "Production", "1h"} {
+		for _, want := range []string{"Status", "ok", "qurvynex", "1.0.0", "go1.23", "Production", "1h"} {
 			if !strings.Contains(got, want) {
 				t.Fatalf("missing %q; got:\n%s", want, got)
 			}
@@ -312,7 +312,7 @@ func TestPrintHealthFormats(t *testing.T) {
 		if err := p.PrintHealth(health); err != nil {
 			t.Fatalf("PrintHealth: %v", err)
 		}
-		want := "FIELD,VALUE\nStatus,ok\nProject,shortner\nVersion,1.0.0\nGo version,go1.23\nMode,Production\nUptime,1h\n"
+		want := "FIELD,VALUE\nStatus,ok\nProject,qurvynex\nVersion,1.0.0\nGo version,go1.23\nMode,Production\nUptime,1h\n"
 		if out.String() != want {
 			t.Fatalf("got %q, want %q", out.String(), want)
 		}
@@ -324,7 +324,7 @@ func TestPrintHealthFormats(t *testing.T) {
 		if err := p.PrintHealth(health); err != nil {
 			t.Fatalf("PrintHealth: %v", err)
 		}
-		want := "Status\tok\nProject\tshortner\nVersion\t1.0.0\nGo version\tgo1.23\nMode\tProduction\nUptime\t1h\n"
+		want := "Status\tok\nProject\tqurvynex\nVersion\t1.0.0\nGo version\tgo1.23\nMode\tProduction\nUptime\t1h\n"
 		if out.String() != want {
 			t.Fatalf("got %q, want %q", out.String(), want)
 		}

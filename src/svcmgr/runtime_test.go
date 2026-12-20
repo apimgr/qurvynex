@@ -22,7 +22,7 @@ func TestEnforceRuntimeModesAppliesGeneralAndPrivateModes(t *testing.T) {
 		CacheDir:  filepath.Join(base, "cache"),
 		LogDir:    filepath.Join(base, "logs"),
 		BackupDir: filepath.Join(base, "backup"),
-		PIDFile:   filepath.Join(base, "run", "shortner.pid"),
+		PIDFile:   filepath.Join(base, "run", "qurvynex.pid"),
 	}
 	for _, path := range []string{
 		filepath.Join(p.ConfigDir, "yaml.d"),
@@ -81,7 +81,7 @@ func TestEnforceRuntimeModesUserPathsArePrivate(t *testing.T) {
 		CacheDir:  filepath.Join(base, "cache"),
 		LogDir:    filepath.Join(base, "logs"),
 		BackupDir: filepath.Join(base, "backup"),
-		PIDFile:   filepath.Join(base, "run", "shortner.pid"),
+		PIDFile:   filepath.Join(base, "run", "qurvynex.pid"),
 	}
 	for _, path := range []string{p.ConfigDir, p.DataDir, p.DBDir, p.CacheDir, p.LogDir, p.BackupDir} {
 		if err := os.MkdirAll(path, 0o755); err != nil {
@@ -128,7 +128,7 @@ func TestEnforceRuntimeModesDoesNotModifyPIDParent(t *testing.T) {
 		CacheDir:  filepath.Join(base, "cache"),
 		LogDir:    filepath.Join(base, "logs"),
 		BackupDir: filepath.Join(base, "backup"),
-		PIDFile:   filepath.Join(pidDir, "shortner.pid"),
+		PIDFile:   filepath.Join(pidDir, "qurvynex.pid"),
 	}
 	for _, root := range runtimeRoots(p) {
 		if err := os.MkdirAll(root, 0o755); err != nil {
@@ -163,7 +163,7 @@ func TestOwnPIDParentRejectsSharedDirectory(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(pidDir, "other.pid"), []byte("keep"), 0o640); err != nil {
 		t.Fatal(err)
 	}
-	p := Params{PIDFile: filepath.Join(pidDir, "shortner.pid")}
+	p := Params{PIDFile: filepath.Join(pidDir, "qurvynex.pid")}
 	if err := ownPIDParent(p, os.Getuid(), os.Getgid()); err == nil {
 		t.Fatal("ownPIDParent accepted a directory containing another file")
 	}
@@ -182,7 +182,7 @@ func TestSetRuntimeOwnershipRejectsPIDDirectoryBeforeChangingParent(t *testing.T
 	if err := os.Mkdir(pidDir, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	pidPath := filepath.Join(pidDir, "shortner.pid")
+	pidPath := filepath.Join(pidDir, "qurvynex.pid")
 	if err := os.Mkdir(pidPath, 0o700); err != nil {
 		t.Fatal(err)
 	}

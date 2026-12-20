@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 func TestLokiSinkSendsRedactedJSONWithConfiguredHeaders(t *testing.T) {
@@ -41,10 +41,10 @@ func TestLokiSinkSendsRedactedJSONWithConfiguredHeaders(t *testing.T) {
 	cfg := config.RemoteLogs{Loki: config.RemoteLoki{
 		Enabled: true, PushURL: server.URL + "/loki/api/v1/push", TenantID: "tenant-a",
 		Auth:      config.RemoteLokiAuth{Type: "bearer", BearerToken: "sink-token"},
-		Labels:    config.RemoteLogLabels{Service: "shortner", Environment: "test"},
+		Labels:    config.RemoteLogLabels{Service: "qurvynex", Environment: "test"},
 		BatchSize: 1, FlushInterval: "100ms", QueueCapacity: 2,
 	}}
-	remote, err := New(cfg, t.TempDir(), "shortner", []string{"configured-secret"}, nil, nil)
+	remote, err := New(cfg, t.TempDir(), "qurvynex", []string{"configured-secret"}, nil, nil)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
@@ -66,7 +66,7 @@ func TestLokiSinkSendsRedactedJSONWithConfiguredHeaders(t *testing.T) {
 		if err := json.Unmarshal(got.Body, &body); err != nil {
 			t.Fatalf("decode Loki body: %v", err)
 		}
-		if len(body.Streams) != 1 || body.Streams[0].Stream["service"] != "shortner" || body.Streams[0].Stream["environment"] != "test" || body.Streams[0].Stream["level"] != "info" {
+		if len(body.Streams) != 1 || body.Streams[0].Stream["service"] != "qurvynex" || body.Streams[0].Stream["environment"] != "test" || body.Streams[0].Stream["level"] != "info" {
 			t.Errorf("Loki labels = %+v", body.Streams)
 		}
 		if len(body.Streams[0].Values) != 1 || len(body.Streams[0].Values[0][0]) < 18 {
@@ -88,7 +88,7 @@ func TestLokiStatusTracksDisabledSendingAndSuccessfulDelivery(t *testing.T) {
 	}))
 	defer server.Close()
 
-	disabled, err := New(config.RemoteLogs{}, t.TempDir(), "shortner", nil, nil, nil)
+	disabled, err := New(config.RemoteLogs{}, t.TempDir(), "qurvynex", nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestLokiStatusTracksDisabledSendingAndSuccessfulDelivery(t *testing.T) {
 	}
 	disabled.Close()
 
-	remote, err := New(config.RemoteLogs{Loki: config.RemoteLoki{Enabled: true, PushURL: server.URL + "/loki/api/v1/push", BatchSize: 1}}, t.TempDir(), "shortner", nil, nil, nil)
+	remote, err := New(config.RemoteLogs{Loki: config.RemoteLoki{Enabled: true, PushURL: server.URL + "/loki/api/v1/push", BatchSize: 1}}, t.TempDir(), "qurvynex", nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestRemoteLogReloadReplacesSinksAndEnablesDebugOnlyExplicitly(t *testing.T)
 	defer second.Close()
 
 	cfg := config.RemoteLogs{Loki: config.RemoteLoki{Enabled: true, PushURL: first.URL + "/loki/api/v1/push", BatchSize: 1, FlushInterval: "100ms"}}
-	remote, err := New(cfg, t.TempDir(), "shortner", nil, nil, nil)
+	remote, err := New(cfg, t.TempDir(), "qurvynex", nil, nil, nil)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
@@ -198,7 +198,7 @@ func TestDebugForwardingIsPerSink(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			remote, err := New(config.RemoteLogs{Loki: config.RemoteLoki{
 				Enabled: true, PushURL: server.URL + "/loki/api/v1/push", ForwardDebug: tc.flag,
-			}}, t.TempDir(), "shortner", nil, nil, nil)
+			}}, t.TempDir(), "qurvynex", nil, nil, nil)
 			if err != nil {
 				t.Fatalf("New() error = %v", err)
 			}
@@ -234,8 +234,8 @@ func TestQueueDropsNewestAndRateLimitsWarning(t *testing.T) {
 }
 
 func TestFormatSyslogRFC5424(t *testing.T) {
-	line := FormatSyslog(event{At: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Kind: `sec\" ]`, Level: applog.LevelWarn, Line: "warning\x00message\n"}, 1, "host", "shortner", 42)
-	want := `<12>1 2026-01-02T03:04:05Z host shortner 42 LOG [meta kind="sec\\\" \]"] warning message` + "\n"
+	line := FormatSyslog(event{At: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Kind: `sec\" ]`, Level: applog.LevelWarn, Line: "warning\x00message\n"}, 1, "host", "qurvynex", 42)
+	want := `<12>1 2026-01-02T03:04:05Z host qurvynex 42 LOG [meta kind="sec\\\" \]"] warning message` + "\n"
 	if line != want {
 		t.Fatalf("FormatSyslog() = %q, want %q", line, want)
 	}
@@ -280,15 +280,15 @@ func TestSyslogTCPUsesOctetCounting(t *testing.T) {
 		result <- string(message)
 	}()
 
-	cfg := config.RemoteLogs{Syslog: config.RemoteSyslog{Enabled: true, Address: listener.Addr().String(), Transport: "tcp", AppName: "shortner", Facility: "user"}}
-	remote, err := New(cfg, t.TempDir(), "shortner", nil, nil, nil)
+	cfg := config.RemoteLogs{Syslog: config.RemoteSyslog{Enabled: true, Address: listener.Addr().String(), Transport: "tcp", AppName: "qurvynex", Facility: "user"}}
+	remote, err := New(cfg, t.TempDir(), "qurvynex", nil, nil, nil)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
 	remote.Forward("error", applog.LevelError, "delivery failed\n")
 	select {
 	case message := <-result:
-		if !strings.HasPrefix(message, "<11>1 ") || !strings.Contains(message, " shortner ") || !strings.HasSuffix(message, "delivery failed\n") {
+		if !strings.HasPrefix(message, "<11>1 ") || !strings.Contains(message, " qurvynex ") || !strings.HasSuffix(message, "delivery failed\n") {
 			t.Errorf("syslog message = %q", message)
 		}
 	case err := <-serverErr:
@@ -301,7 +301,7 @@ func TestSyslogTCPUsesOctetCounting(t *testing.T) {
 
 func TestSyslogTLSDefaultsToVerifiedTLS12AndConfinesFiles(t *testing.T) {
 	configDir := t.TempDir()
-	syslog, err := newSyslog(config.RemoteSyslog{Transport: "tls", Address: "collector.example.test:6514"}, configDir, "shortner", nil, nil, nil)
+	syslog, err := newSyslog(config.RemoteSyslog{Transport: "tls", Address: "collector.example.test:6514"}, configDir, "qurvynex", nil, nil, nil)
 	if err != nil {
 		t.Fatalf("newSyslog() error = %v", err)
 	}
@@ -336,7 +336,7 @@ func TestSyslogTLSDefaultsToVerifiedTLS12AndConfinesFiles(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(sslDir, "client.crt"), []byte("certificate"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err = newSyslog(config.RemoteSyslog{Enabled: true, Transport: "tls", Address: "collector.example.test:6514", TLS: config.RemoteSyslogTLS{ClientCertFile: "client.crt", ClientKeyFile: "."}}, configDir, "shortner", nil, nil, nil)
+	_, err = newSyslog(config.RemoteSyslog{Enabled: true, Transport: "tls", Address: "collector.example.test:6514", TLS: config.RemoteSyslogTLS{ClientCertFile: "client.crt", ClientKeyFile: "."}}, configDir, "qurvynex", nil, nil, nil)
 	if err == nil {
 		t.Fatal("newSyslog() accepted a directory as the client private key")
 	}
@@ -350,7 +350,7 @@ func TestSyslogTLSDefaultsToVerifiedTLS12AndConfinesFiles(t *testing.T) {
 }
 
 func TestSyslogUsesDefaultPortForBareIPv6Host(t *testing.T) {
-	syslog, err := newSyslog(config.RemoteSyslog{Transport: "udp", Address: "2001:db8::1"}, t.TempDir(), "shortner", nil, nil, nil)
+	syslog, err := newSyslog(config.RemoteSyslog{Transport: "udp", Address: "2001:db8::1"}, t.TempDir(), "qurvynex", nil, nil, nil)
 	if err != nil {
 		t.Fatalf("newSyslog() error = %v", err)
 	}

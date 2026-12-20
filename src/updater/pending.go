@@ -216,7 +216,7 @@ func consumeUpdateAttempt(dataDir, version, binary string) (bool, error) {
 	return true, nil
 }
 
-func updateAttemptEnvironment() string { return "SHORTNER_UPDATE_ATTEMPT" }
+func updateAttemptEnvironment() string { return "QURVYNEX_UPDATE_ATTEMPT" }
 
 // MarkUpdateReady records that the candidate's listeners are bound.
 func MarkUpdateReady(dataDir, version string) error {

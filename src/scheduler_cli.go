@@ -10,8 +10,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/scheduler"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/scheduler"
 )
 
 // runSchedulerCLI dispatches --maintenance scheduler COMMAND [ID] against sched and

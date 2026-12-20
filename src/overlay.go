@@ -14,11 +14,11 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/i2p"
-	"github.com/apimgr/shortner/src/paths"
-	"github.com/apimgr/shortner/src/server"
-	"github.com/apimgr/shortner/src/tor"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/i2p"
+	"github.com/apimgr/qurvynex/src/paths"
+	"github.com/apimgr/qurvynex/src/server"
+	"github.com/apimgr/qurvynex/src/tor"
 )
 
 // overlayRef holds the running HTTP server for the overlay managers'

@@ -4,7 +4,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/apimgr/shortner/src/common/display"
+	"github.com/apimgr/qurvynex/src/common/display"
 )
 
 // Symbols is the icon set used across the TUI. AI.md PART 32 keeps a Unicode

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/apimgr/shortner/src/applog"
+	"github.com/apimgr/qurvynex/src/applog"
 )
 
 type auditRecorder struct {

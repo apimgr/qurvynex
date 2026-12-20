@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/routecontract"
+	"github.com/apimgr/qurvynex/src/routecontract"
 )
 
 func TestWriteCandidateReplacesHardLinkWithoutChangingSource(t *testing.T) {

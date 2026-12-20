@@ -29,6 +29,7 @@ type httpEndpoint struct {
 	broker      *listenerBroker
 	mu          sync.Mutex
 	current     *http.Server
+	tlsEnabled  bool
 	serveErrors chan error
 }
 
@@ -36,6 +37,7 @@ func newHTTPSEndpoint(server *http.Server, listener net.Listener, serveErrors ch
 	return &httpEndpoint{
 		broker:      newListenerBroker(listener, serveErrors),
 		current:     server,
+		tlsEnabled:  server != nil && server.TLSConfig != nil,
 		serveErrors: serveErrors,
 	}
 }

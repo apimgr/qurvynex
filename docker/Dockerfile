@@ -26,8 +26,8 @@ COPY . .
 RUN if [ -z "$VERSION" ]; then VERSION="$(git rev-parse --short=7 HEAD 2>/dev/null || echo devel)"; fi && \
     CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} GOFLAGS=-buildvcs=false go build \
     -trimpath \
-    -ldflags "-s -w -X 'github.com/apimgr/shortner/src/common/version.Version=${VERSION}' -X 'github.com/apimgr/shortner/src/common/version.CommitID=${COMMIT_ID}' -X 'github.com/apimgr/shortner/src/common/version.BuildEpoch=${BUILD_EPOCH}' -X 'github.com/apimgr/shortner/src/common/version.OfficialSite=${OFFICIAL_SITE}'" \
-    -o /app/binary/shortner ./src
+    -ldflags "-s -w -X 'github.com/apimgr/qurvynex/src/common/version.Version=${VERSION}' -X 'github.com/apimgr/qurvynex/src/common/version.CommitID=${COMMIT_ID}' -X 'github.com/apimgr/qurvynex/src/common/version.BuildEpoch=${BUILD_EPOCH}' -X 'github.com/apimgr/qurvynex/src/common/version.OfficialSite=${OFFICIAL_SITE}'" \
+    -o /app/binary/qurvynex ./src
 
 # =============================================================================
 # Runtime Stage - Minimal Alpine image
@@ -62,7 +62,7 @@ RUN apk upgrade --no-cache && apk add --no-cache \
 # Docker volume mounts auto-create mount points
 
 # Copy binary from builder stage (multi-stage build)
-COPY --from=builder /app/binary/shortner /usr/local/bin/shortner
+COPY --from=builder /app/binary/qurvynex /usr/local/bin/qurvynex
 
 # Copy BUILD-TIME overlay (entrypoint.sh) from docker/rootfs/ into image
 # Note: This is docker/rootfs/ (build context), NOT runtime ./volumes/ mounts
@@ -89,7 +89,7 @@ STOPSIGNAL SIGRTMIN+3
 
 # Health check (long start period for services that need initialization)
 HEALTHCHECK --start-period=10m --interval=5m --timeout=15s --retries=3 \
-    CMD /usr/local/bin/shortner --status || exit 1
+    CMD /usr/local/bin/qurvynex --status || exit 1
 
 # Use tini as init with signal propagation
 # -p SIGTERM: propagate SIGTERM to child processes

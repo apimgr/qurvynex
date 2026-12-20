@@ -31,13 +31,13 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/apimgr/shortner/src/apperr"
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/common/i18n"
-	"github.com/apimgr/shortner/src/common/sanitize"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/security"
+	"github.com/apimgr/qurvynex/src/apperr"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/common/sanitize"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/security"
 )
 
 // registerFrontendRoutes mounts every PART 16 page route on r. It must be
@@ -169,7 +169,7 @@ type homeLinkResult struct {
 	OwnerToken string
 }
 
-const homeResultCookieName = "shortner_home_result"
+const homeResultCookieName = "qurvynex_home_result"
 
 type homeResultFlash struct {
 	ShortURL string `json:"short_url"`
@@ -1318,7 +1318,7 @@ func (fd *frontendDeps) relayReportMessage(values url.Values) {
 	fmt.Fprintf(&body, "\n%s\n", values.Get("message"))
 	appName := strings.TrimSpace(fd.branding.load(fd.cfg).Branding.Title)
 	if appName == "" {
-		appName = "Shortner"
+		appName = "Qurvynex"
 	}
 	subject := "[" + appName + " contact] " + values.Get("subject")
 	webhookSubject := "A " + values.Get("type") + " report was received"

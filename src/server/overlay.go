@@ -17,8 +17,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/apimgr/shortner/src/common/httputil"
-	"github.com/apimgr/shortner/src/common/netutil"
+	"github.com/apimgr/qurvynex/src/common/httputil"
+	"github.com/apimgr/qurvynex/src/common/netutil"
 )
 
 // OverlayNetwork identifies which overlay network a request arrived over.

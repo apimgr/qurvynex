@@ -14,16 +14,16 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/metrics"
-	"github.com/apimgr/shortner/src/remotelog"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/metrics"
+	"github.com/apimgr/qurvynex/src/remotelog"
 )
 
 // metricsProjectName is the metric-name prefix and Grafana dashboard
 // title, per AI.md PART 20 "Metric Naming Conventions" -> "Prefix":
 // "{project_name}_" -> this project's frozen name.
-const metricsProjectName = "shortner"
+const metricsProjectName = "qurvynex"
 
 // metricsAuth wraps a service handler with the mandatory per-service
 // bearer-token check, per AI.md PART 20 "Authentication": header-only

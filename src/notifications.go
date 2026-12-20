@@ -8,12 +8,12 @@ import (
 	"os"
 	"strings"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/common/version"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/mode"
-	"github.com/apimgr/shortner/src/notify"
-	"github.com/apimgr/shortner/src/paths"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/common/version"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/mode"
+	"github.com/apimgr/qurvynex/src/notify"
+	"github.com/apimgr/qurvynex/src/paths"
 )
 
 // newNotifier builds the process-wide notify.Notifier from live config.

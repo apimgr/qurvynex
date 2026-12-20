@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 func TestDomainLearningRequiresTrustedProxySamples(t *testing.T) {
@@ -15,7 +15,7 @@ func TestDomainLearningRequiresTrustedProxySamples(t *testing.T) {
 	r := NewProxyResolver(nil)
 	r.ConfigureDomainLearning(config.URLDetection{
 		Learning: true, MinSamples: 3, SampleWindow: "5m", LiveReload: true,
-	}, false, "shortner", nil)
+	}, false, "qurvynex", nil)
 
 	for _, host := range []string{"one.example.com", "www.example.com", "api.example.com"} {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -45,7 +45,7 @@ func TestDomainLearningHonorsExplicitDomainAndWindow(t *testing.T) {
 	r := NewProxyResolver(nil)
 	r.ConfigureDomainLearning(config.URLDetection{
 		Learning: true, MinSamples: 2, SampleWindow: "1ms", LiveReload: true,
-	}, false, "shortner", nil)
+	}, false, "qurvynex", nil)
 
 	r.observeTrustedURL("api.example.com", "https", "443")
 	if !r.domainLearning.AllowsHost("api.example.com", []string{"example.com"}) {
@@ -65,7 +65,7 @@ func TestExplicitDomainsInferWildcardImmediately(t *testing.T) {
 	r := NewProxyResolver(nil)
 	r.ConfigureDomainLearning(config.URLDetection{
 		Learning: true, MinSamples: 100, SampleWindow: "5m", LiveReload: true,
-	}, false, "shortner", nil)
+	}, false, "qurvynex", nil)
 	if !r.domainLearning.AllowsHost("other.example.com", []string{"example.com", "api.example.com"}) {
 		t.Fatal("expected same-base explicit domains to infer a wildcard without samples")
 	}
@@ -76,7 +76,7 @@ func TestLearnedRequestHostDoesNotChangeStartupOrigin(t *testing.T) {
 	r := NewProxyResolver(nil)
 	r.ConfigureDomainLearning(config.URLDetection{
 		Learning: true, MinSamples: 1, SampleWindow: "5m", LiveReload: true,
-	}, false, "shortner", nil)
+	}, false, "qurvynex", nil)
 	r.SetStartupOrigin("https", "configured.example.net", "443", "")
 	r.observeTrustedURL("learned.example.com", "https", "443")
 
@@ -90,7 +90,7 @@ func TestDomainLearningBoundsStoredHosts(t *testing.T) {
 	r := NewProxyResolver(nil)
 	r.ConfigureDomainLearning(config.URLDetection{
 		Learning: true, MinSamples: 3, SampleWindow: "5m", LiveReload: true,
-	}, false, "shortner", nil)
+	}, false, "qurvynex", nil)
 	for i := 0; i < maxLearnedDomains+1; i++ {
 		r.observeTrustedURL(fmt.Sprintf("host%03d.example.com", i), "https", "443")
 	}
@@ -104,7 +104,7 @@ func TestDomainLearningExpiresCountsWithinSampleWindow(t *testing.T) {
 	r := NewProxyResolver(nil)
 	r.ConfigureDomainLearning(config.URLDetection{
 		Learning: true, MinSamples: 3, SampleWindow: "5m", LiveReload: true,
-	}, false, "shortner", nil)
+	}, false, "qurvynex", nil)
 	r.observeTrustedURL("one.example.com", "https", "443")
 	r.observeTrustedURL("one.example.com", "https", "443")
 	r.domainLearning.mu.Lock()

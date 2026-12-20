@@ -3,7 +3,7 @@ package server
 import (
 	"sync/atomic"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 type brandingSettings struct {

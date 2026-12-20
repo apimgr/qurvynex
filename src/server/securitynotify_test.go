@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/notify"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/notify"
 )
 
 type recordedSecurityEmail struct {

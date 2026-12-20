@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/applog"
+	"github.com/apimgr/qurvynex/src/applog"
 )
 
 func TestInvokeWithRetryUsesExponentialAttempts(t *testing.T) {

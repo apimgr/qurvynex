@@ -4,14 +4,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 func TestDNSTimestampFailureMessageIsLocalized(t *testing.T) {
 	for _, lang := range []string{"ar", "de", "en", "es", "fr", "it", "ja", "zh"} {
 		t.Run(lang, func(t *testing.T) {
-			message := dnsTimestampFailureMessage(lang, "shortner")
-			if strings.Contains(message, "dns_timestamp_failed") || !strings.Contains(message, "shortner") {
+			message := dnsTimestampFailureMessage(lang, "qurvynex")
+			if strings.Contains(message, "dns_timestamp_failed") || !strings.Contains(message, "qurvynex") {
 				t.Fatalf("dnsTimestampFailureMessage(%q) = %q", lang, message)
 			}
 		})
@@ -22,7 +22,7 @@ func TestBuildTLSConfigDoesNotIssueWithoutExplicitLetsEncryptEnable(t *testing.T
 	t.Setenv("DOMAIN", "example.com")
 	cfg := config.Default("")
 	cfg.Server.TLS.Enabled = true
-	_, _, err := BuildTLSConfig(Options{Config: cfg, ConfigDir: t.TempDir(), InternalName: "shortner"})
+	_, _, err := BuildTLSConfig(Options{Config: cfg, ConfigDir: t.TempDir(), InternalName: "qurvynex"})
 	if err == nil || !strings.Contains(err.Error(), "letsencrypt.enabled") {
 		t.Fatalf("BuildTLSConfig error = %v, want explicit issuance-disabled error", err)
 	}
@@ -36,7 +36,7 @@ func TestBuildTLSConfigUsesConfiguredChallengeWhenIssuanceEnabled(t *testing.T) 
 	cfg.Server.TLS.LetsEncrypt.Challenge = "http-01"
 	cfg.Server.TLS.LetsEncrypt.Email = "admin@example.com"
 	cfg.Server.TLS.LetsEncrypt.Staging = true
-	tlsConfig, challenge, err := BuildTLSConfig(Options{Config: cfg, ConfigDir: t.TempDir(), InternalName: "shortner"})
+	tlsConfig, challenge, err := BuildTLSConfig(Options{Config: cfg, ConfigDir: t.TempDir(), InternalName: "qurvynex"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestBuildTLSConfigUsesTLSALPNChallengeOnly(t *testing.T) {
 	cfg.Server.TLS.Enabled = true
 	cfg.Server.TLS.LetsEncrypt.Enabled = true
 	cfg.Server.TLS.LetsEncrypt.Challenge = "tls-alpn-01"
-	tlsConfig, challenge, err := BuildTLSConfig(Options{Config: cfg, ConfigDir: t.TempDir(), InternalName: "shortner"})
+	tlsConfig, challenge, err := BuildTLSConfig(Options{Config: cfg, ConfigDir: t.TempDir(), InternalName: "qurvynex"})
 	if err != nil {
 		t.Fatal(err)
 	}

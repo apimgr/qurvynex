@@ -45,8 +45,8 @@ func TestNoEscalationErrorMessage(t *testing.T) {
 }
 
 func TestShellQuote(t *testing.T) {
-	got := shellQuote([]string{"/usr/local/bin/shortner", "--service", "--install"})
-	want := `'/usr/local/bin/shortner' '--service' '--install'`
+	got := shellQuote([]string{"/usr/local/bin/qurvynex", "--service", "--install"})
+	want := `'/usr/local/bin/qurvynex' '--service' '--install'`
 	if got != want {
 		t.Errorf("shellQuote = %q, want %q", got, want)
 	}
@@ -66,7 +66,7 @@ func TestAppleScriptString(t *testing.T) {
 }
 
 func TestElevationCommand(t *testing.T) {
-	exe := "/usr/local/bin/shortner"
+	exe := "/usr/local/bin/qurvynex"
 	args := []string{"--service", "--install"}
 
 	tests := []struct {
@@ -112,15 +112,15 @@ func TestSuIsNeverAnEscalationDetectionMethod(t *testing.T) {
 }
 
 func TestRunasCommandUsesEnteredAccount(t *testing.T) {
-	cmd, err := runasCommand(`DOMAIN\operator`, `C:\Program Files\shortner.exe`, []string{"--service", "--install"})
+	cmd, err := runasCommand(`DOMAIN\operator`, `C:\Program Files\qurvynex.exe`, []string{"--service", "--install"})
 	if err != nil {
 		t.Fatalf("runasCommand: %v", err)
 	}
 	joined := strings.Join(cmd.Args, " ")
-	if !strings.Contains(joined, `/user:DOMAIN\operator`) || !strings.Contains(joined, `"C:\Program Files\shortner.exe"`) {
+	if !strings.Contains(joined, `/user:DOMAIN\operator`) || !strings.Contains(joined, `"C:\Program Files\qurvynex.exe"`) {
 		t.Fatalf("runas args = %q", joined)
 	}
-	if _, err := runasCommand("", "shortner.exe", nil); err == nil {
+	if _, err := runasCommand("", "qurvynex.exe", nil); err == nil {
 		t.Fatal("runasCommand accepted an empty account")
 	}
 }

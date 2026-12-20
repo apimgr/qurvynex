@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 func TestInternalLoopbackRouteScope(t *testing.T) {
@@ -78,8 +78,8 @@ func TestParsePortSetting(t *testing.T) {
 }
 
 func TestIPv4ListenerFallbackWarningUsesConfiguredLanguage(t *testing.T) {
-	warning := ipv4ListenerFallbackWarningText("shortner", "es")
-	if !strings.Contains(warning, "shortner: advertencia:") {
+	warning := ipv4ListenerFallbackWarningText("qurvynex", "es")
+	if !strings.Contains(warning, "qurvynex: advertencia:") {
 		t.Fatalf("IPv4 fallback warning = %q, want Spanish warning", warning)
 	}
 }
@@ -158,7 +158,7 @@ func TestNewRejectsDualPortsWithoutTLS(t *testing.T) {
 func TestDualPortRedirectPreservesRequestAndRejectsForgedHost(t *testing.T) {
 	t.Setenv("DOMAIN", "short.example.com,alias.example.com")
 	called := false
-	handler := dualPortRedirectMiddleware("8443", "shortner", NewProxyResolver(nil), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := dualPortRedirectMiddleware("8443", "qurvynex", NewProxyResolver(nil), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		called = true
 		w.WriteHeader(http.StatusNoContent)
 	}))
@@ -190,7 +190,7 @@ func TestDualPortRedirectAllowsConfiguredHostAndBypassesACMEAndLoopback(t *testi
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			called := false
-			handler := dualPortRedirectMiddleware("8443", "shortner", NewProxyResolver(nil), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			handler := dualPortRedirectMiddleware("8443", "qurvynex", NewProxyResolver(nil), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				called = true
 				w.WriteHeader(http.StatusNoContent)
 			}))
@@ -214,7 +214,7 @@ func TestDualPortRedirectAllowsConfiguredHostAndBypassesACMEAndLoopback(t *testi
 func TestDualPortRedirectKeepsDetectedOverlayHTTP(t *testing.T) {
 	t.Setenv("DOMAIN", "short.example.com")
 	called := false
-	handler := dualPortRedirectMiddleware("8443", "shortner", NewProxyResolver(nil), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := dualPortRedirectMiddleware("8443", "qurvynex", NewProxyResolver(nil), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		called = true
 		w.WriteHeader(http.StatusNoContent)
 	}))

@@ -2,7 +2,7 @@ package server
 
 import (
 	"context"
-	"github.com/apimgr/shortner/src/db"
+	"github.com/apimgr/qurvynex/src/db"
 )
 
 type authOwnerContextKey struct{}

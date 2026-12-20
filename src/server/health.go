@@ -18,12 +18,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/apimgr/shortner/src/apperr"
-	"github.com/apimgr/shortner/src/common/i18n"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/health"
-	"github.com/apimgr/shortner/src/mode"
+	"github.com/apimgr/qurvynex/src/apperr"
+	"github.com/apimgr/qurvynex/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/health"
+	"github.com/apimgr/qurvynex/src/mode"
 	"github.com/shirou/gopsutil/v3/disk"
 )
 
@@ -192,7 +192,7 @@ type StatsInfo struct {
 // projectInfo is static until AI.md PART 16 branding config exists, per
 // IDEA.md "Project variables" (app_name) and "Project description".
 var projectInfo = ProjectInfo{
-	Name:                "Shortner",
+	Name:                "Qurvynex",
 	Tagline:             "Self-hosted URL shortening",
 	Description:         "A self-hosted URL shortening service with an API and web interface.",
 	ResourceLabelPlural: "items",

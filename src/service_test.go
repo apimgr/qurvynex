@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/paths"
+	"github.com/apimgr/qurvynex/src/paths"
 )
 
 func TestDetectServiceManagerContainer(t *testing.T) {
@@ -30,13 +30,13 @@ func testPaths(t *testing.T) paths.Paths {
 	t.Helper()
 	dir := t.TempDir()
 	return paths.Paths{
-		Binary:  dir + "/shortner",
+		Binary:  dir + "/qurvynex",
 		Config:  dir + "/config",
 		Data:    dir + "/data",
 		Cache:   dir + "/cache",
 		Logs:    dir + "/logs",
 		Backup:  dir + "/backup",
-		PIDFile: dir + "/run/shortner.pid",
+		PIDFile: dir + "/run/qurvynex.pid",
 	}
 }
 
@@ -44,7 +44,7 @@ func TestRunServiceHelp(t *testing.T) {
 	for _, cmd := range []string{"", "help", "--help", "-h", "status"} {
 		t.Run("cmd="+cmd, func(t *testing.T) {
 			p := testPaths(t)
-			out, _, code := captureOutput(t, func() int { return runService("shortner", p, cmd) })
+			out, _, code := captureOutput(t, func() int { return runService("qurvynex", p, cmd) })
 			if code != 0 {
 				t.Errorf("code = %d, want 0", code)
 			}
@@ -73,7 +73,7 @@ func TestRunServiceHelp(t *testing.T) {
 
 func TestRunServiceUnknownCommand(t *testing.T) {
 	p := testPaths(t)
-	_, stderr, code := captureOutput(t, func() int { return runService("shortner", p, "bogus") })
+	_, stderr, code := captureOutput(t, func() int { return runService("qurvynex", p, "bogus") })
 	if code != 1 {
 		t.Errorf("code = %d, want 1", code)
 	}
@@ -111,7 +111,7 @@ func TestServiceParams(t *testing.T) {
 		t.Error("BinaryPath is empty")
 	}
 	// io.github.{project_org}.{internal_name} per AI.md PART 24 launchd.
-	if want := "io.github.apimgr.shortner"; params.PlistName() != want {
+	if want := "io.github.apimgr.qurvynex"; params.PlistName() != want {
 		t.Errorf("PlistName() = %q, want %q", params.PlistName(), want)
 	}
 }
@@ -135,7 +135,7 @@ func TestRunServiceUninstallCancelled(t *testing.T) {
 			}
 
 			p := testPaths(t)
-			_, stderr, code := captureOutput(t, func() int { return runService("shortner", p, "--uninstall") })
+			_, stderr, code := captureOutput(t, func() int { return runService("qurvynex", p, "--uninstall") })
 			if code != 1 {
 				t.Errorf("code = %d, want 1", code)
 			}

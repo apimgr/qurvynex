@@ -19,15 +19,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/common/color"
-	"github.com/apimgr/shortner/src/common/pidfile"
-	"github.com/apimgr/shortner/src/common/version"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/i2p"
-	"github.com/apimgr/shortner/src/paths"
-	"github.com/apimgr/shortner/src/svcmgr"
-	"github.com/apimgr/shortner/src/tor"
+	"github.com/apimgr/qurvynex/src/common/color"
+	"github.com/apimgr/qurvynex/src/common/pidfile"
+	"github.com/apimgr/qurvynex/src/common/version"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/i2p"
+	"github.com/apimgr/qurvynex/src/paths"
+	"github.com/apimgr/qurvynex/src/svcmgr"
+	"github.com/apimgr/qurvynex/src/tor"
 )
 
 // runStatus checks the PID file and prints/returns the server's running

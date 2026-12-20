@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/apimgr/shortner/src/cache"
+	"github.com/apimgr/qurvynex/src/cache"
 )
 
 // RecordCacheLookup records a driver-reported lookup, including atomic Redis

@@ -239,7 +239,7 @@ func TestTier1WebTokenRevealIsOneShot(t *testing.T) {
 		t.Fatalf("issue token for web reveal: status=%d decode_error=%v", issued.StatusCode, issueErr)
 	}
 
-	ownerCookie := http.Cookie{Name: "shortner_owner_token_zgnygola", Value: result.Data.OwnerToken}
+	ownerCookie := http.Cookie{Name: "qurvynex_owner_token_zgnygola", Value: result.Data.OwnerToken}
 	page, pageHTML := getTokenPageWithCookies(t, client, ownerCookie)
 	if page.StatusCode != http.StatusOK {
 		t.Fatalf("initial token page status = %d", page.StatusCode)
@@ -255,7 +255,7 @@ func TestTier1WebTokenRevealIsOneShot(t *testing.T) {
 	}
 	var viewCookie *http.Cookie
 	for _, cookie := range reveal.Cookies() {
-		if cookie.Name == "shortner_token_view" {
+		if cookie.Name == "qurvynex_token_view" {
 			viewCookie = cookie
 			break
 		}
@@ -350,7 +350,7 @@ func TestTier2NoJavaScriptOwnerTokenFormFlow(t *testing.T) {
 		t.Fatalf("no-JavaScript linked-token page omitted its native POST form")
 	}
 
-	ownerCookie := http.Cookie{Name: "shortner_owner_token_zgnygola", Value: result.Data.OwnerToken}
+	ownerCookie := http.Cookie{Name: "qurvynex_owner_token_zgnygola", Value: result.Data.OwnerToken}
 	page, pageHTML := getTokenPageWithCookies(t, client, ownerCookie)
 	csrf := csrfPattern.FindStringSubmatch(pageHTML)
 	if page.StatusCode != http.StatusOK || csrf == nil {
@@ -410,7 +410,7 @@ func TestTier3BrowserOwnerTokenFormFlow(t *testing.T) {
 func setBrowserOwnerCookie(ctx context.Context, raw string) error {
 	// The E2E server is HTTP. CDP injects the test credential without changing
 	// production cookie flags; the application still emits Secure cookies.
-	return chromedp.Run(ctx, network.SetCookie("shortner_owner_token_zgnygola", raw).
+	return chromedp.Run(ctx, network.SetCookie("qurvynex_owner_token_zgnygola", raw).
 		WithURL(browserBaseURL).
 		WithPath("/").
 		WithHTTPOnly(true).

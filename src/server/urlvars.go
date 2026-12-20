@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/apimgr/shortner/src/fqdn"
+	"github.com/apimgr/qurvynex/src/fqdn"
 )
 
 // alwaysTrustedCIDRs are the private/loopback/link-local ranges trusted

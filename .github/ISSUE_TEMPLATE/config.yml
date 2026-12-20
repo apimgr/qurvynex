@@ -1,10 +1,10 @@
 blank_issues_enabled: false
 contact_links:
   - name: Documentation and support
-    url: https://apimgr-shortner.readthedocs.io/en/latest/
+    url: https://apimgr-qurvynex.readthedocs.io/en/latest/
     about: Check the documentation or use the support links on your instance.
   - name: Report a vulnerability privately
-    url: https://github.com/apimgr/shortner/security/advisories/new
+    url: https://github.com/apimgr/qurvynex/security/advisories/new
     about: Do not disclose security vulnerabilities in public issues.
   - name: Contact an instance operator
     url: https://csj.lol/server/contact

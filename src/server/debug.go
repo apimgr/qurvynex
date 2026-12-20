@@ -15,11 +15,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/apperr"
-	"github.com/apimgr/shortner/src/cache"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/mode"
-	"github.com/apimgr/shortner/src/security"
+	"github.com/apimgr/qurvynex/src/apperr"
+	"github.com/apimgr/qurvynex/src/cache"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/mode"
+	"github.com/apimgr/qurvynex/src/security"
 	"github.com/go-chi/chi/v5"
 )
 

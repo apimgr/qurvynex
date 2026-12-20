@@ -3,7 +3,7 @@ package notify
 import (
 	"testing"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 func TestEventNamesCoverEveryTemplate(t *testing.T) {

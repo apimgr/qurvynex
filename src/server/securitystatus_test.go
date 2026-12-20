@@ -10,8 +10,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/security"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/security"
 )
 
 // statusRequest builds a request routed as chi would route it, so

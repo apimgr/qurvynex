@@ -1,7 +1,7 @@
 # Development port exposed on all interfaces: 64580
-# shortner - development
+# qurvynex - development
 
-name: shortner
+name: qurvynex
 
 x-logging: &default-logging
   options:
@@ -10,10 +10,10 @@ x-logging: &default-logging
   driver: json-file
 
 services:
-  shortner:
-    image: ghcr.io/apimgr/shortner:${IMAGE_TAG:-devel}
-    container_name: shortner-app
-    hostname: shortner
+  qurvynex:
+    image: ghcr.io/apimgr/qurvynex:${IMAGE_TAG:-devel}
+    container_name: qurvynex-app
+    hostname: qurvynex
     restart: always
     pull_policy: always
     logging: *default-logging
@@ -29,15 +29,15 @@ services:
       # Development: accessible from all interfaces, no 172.17.0.1 bind
       - '${PORT:-64580}:80'
     healthcheck:
-      test: ['CMD', '/usr/local/bin/shortner', '--status']
+      test: ['CMD', '/usr/local/bin/qurvynex', '--status']
       interval: 10s
       timeout: 5s
       retries: 3
       start_period: 90s
     networks:
-      - shortner
+      - qurvynex
 
 networks:
-  shortner:
-    name: shortner
+  qurvynex:
+    name: qurvynex
     external: false

@@ -12,7 +12,7 @@ func TestSanitizeFooterHTML_PassthroughSentinels(t *testing.T) {
 }
 
 func TestSanitizeFooterHTML_AllowsFormatting(t *testing.T) {
-	in := `<p>Powered by <strong>Shortner</strong> - <a href="https://example.com">home</a></p>`
+	in := `<p>Powered by <strong>Qurvynex</strong> - <a href="https://example.com">home</a></p>`
 	got := SanitizeFooterHTML(in)
 	if got == "" {
 		t.Fatalf("sanitized output is empty for valid input %q", in)

@@ -22,9 +22,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/fqdn"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/fqdn"
 )
 
 const contactFormBodyLimit = 256 << 10

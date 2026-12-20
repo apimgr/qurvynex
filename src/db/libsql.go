@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 	"github.com/tursodatabase/libsql-client-go/libsql"
 )
 

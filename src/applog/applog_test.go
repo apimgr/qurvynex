@@ -112,8 +112,8 @@ func TestFormatSecurityEntryIncludesReportMetadataWithoutContent(t *testing.T) {
 
 func TestFormatSyslogRFC3164(t *testing.T) {
 	ts := time.Date(2026, 5, 13, 10, 58, 0, 0, time.UTC)
-	got := FormatSyslogRFC3164("hostname", "shortner", 1234, ts, "auth: token_id=xxx ip=1.2.3.4 result=fail reason=invalid_token")
-	if !strings.Contains(got, "hostname shortner[1234]: auth:") {
+	got := FormatSyslogRFC3164("hostname", "qurvynex", 1234, ts, "auth: token_id=xxx ip=1.2.3.4 result=fail reason=invalid_token")
+	if !strings.Contains(got, "hostname qurvynex[1234]: auth:") {
 		t.Errorf("FormatSyslogRFC3164() = %q, missing expected header", got)
 	}
 }
@@ -308,8 +308,8 @@ func TestMaskToken(t *testing.T) {
 }
 
 func TestFormatCEF(t *testing.T) {
-	got := FormatCEF("shortner", "shortner", "1.0", 5, "auth-fail", "Authentication failure", map[string]string{"src": "1.2.3.4"})
-	if !strings.HasPrefix(got, "CEF:0|shortner|shortner|1.0|auth-fail|Authentication failure|5|") {
+	got := FormatCEF("qurvynex", "qurvynex", "1.0", 5, "auth-fail", "Authentication failure", map[string]string{"src": "1.2.3.4"})
+	if !strings.HasPrefix(got, "CEF:0|qurvynex|qurvynex|1.0|auth-fail|Authentication failure|5|") {
 		t.Errorf("FormatCEF() = %q, unexpected prefix", got)
 	}
 	if !strings.Contains(got, "src=1.2.3.4") {

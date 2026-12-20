@@ -1,6 +1,6 @@
 {
-  "name": "Shortner",
-  "short_name": "Shortner",
+  "name": "Qurvynex",
+  "short_name": "Qurvynex",
   "description": "Self-hosted URL shortener",
   "start_url": "/?source=pwa",
   "scope": "/",

@@ -6,7 +6,7 @@ import "errors"
 // the rc.d script, and the Windows service (AI.md PART 24). plistName is
 // the derived macOS bundle id, `io.github.{project_org}.{internal_name}`.
 const (
-	serviceName = "shortner"
+	serviceName = "qurvynex"
 	plistName   = "io.github." + repoOwner + "." + serviceName
 )
 

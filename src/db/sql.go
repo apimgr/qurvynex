@@ -833,13 +833,13 @@ func parseSQLServerADO(raw string) (databaseTLSFiles, string, error) {
 			value = strings.ReplaceAll(value[1:len(value)-1], "}}", "}")
 		}
 		switch key {
-		case "shortnersslca":
+		case "qurvynexsslca":
 			files.ca = value
-		case "shortnersslcert":
+		case "qurvynexsslcert":
 			files.cert = value
-		case "shortnersslkey":
+		case "qurvynexsslkey":
 			files.key = value
-		case "shortnersslmode":
+		case "qurvynexsslmode":
 			files.mode = strings.ToLower(value)
 		case "encrypt":
 			if files.mode == "" {
@@ -1031,7 +1031,7 @@ func mysqlDSN(raw string) (string, error) {
 			return "", tlsErr
 		}
 		nameHash := sha256.Sum256([]byte(ca + "\x00" + cert + "\x00" + key + "\x00" + tlsModeSemantics))
-		name := fmt.Sprintf("shortner-%x", nameHash[:8])
+		name := fmt.Sprintf("qurvynex-%x", nameHash[:8])
 		if registerErr := mysql.RegisterTLSConfig(name, tlsConfig); registerErr != nil && !strings.Contains(registerErr.Error(), "already exists") {
 			return "", errors.New("db: cannot configure database TLS")
 		}

@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	clientconfig "github.com/apimgr/shortner/src/client/config"
-	"github.com/apimgr/shortner/src/client/paths"
-	"github.com/apimgr/shortner/src/common/i18n"
-	"github.com/apimgr/shortner/src/common/version"
+	clientconfig "github.com/apimgr/qurvynex/src/client/config"
+	"github.com/apimgr/qurvynex/src/client/paths"
+	"github.com/apimgr/qurvynex/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/common/version"
 )
 
 // newTestIO builds an in-memory IO so Run never touches the process streams.
@@ -35,8 +35,8 @@ func isolateHome(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("XDG_DATA_HOME", "")
 	t.Setenv("XDG_CACHE_HOME", "")
-	t.Setenv("SHORTNER_SERVER_PRIMARY", "")
-	t.Setenv("SHORTNER_TOKEN", "")
+	t.Setenv("QURVYNEX_SERVER_PRIMARY", "")
+	t.Setenv("QURVYNEX_TOKEN", "")
 	t.Setenv("DOMAIN", "")
 	t.Setenv("PORT", "")
 	t.Setenv("TOKEN", "")
@@ -47,11 +47,11 @@ func isolateHome(t *testing.T) {
 func TestRunVersion(t *testing.T) {
 	isolateHome(t)
 	streams, out, _ := newTestIO()
-	code := Run([]string{"--version"}, streams, "shortner-cli")
+	code := Run([]string{"--version"}, streams, "qurvynex-cli")
 	if code != ExitOK {
 		t.Fatalf("code = %d, want ExitOK", code)
 	}
-	if !strings.Contains(out.String(), "shortner-cli") {
+	if !strings.Contains(out.String(), "qurvynex-cli") {
 		t.Fatalf("out = %q, want it to mention the binary name", out.String())
 	}
 }
@@ -67,7 +67,7 @@ func TestRunVersionIncludesServerAndMajorMismatchWarning(t *testing.T) {
 	}))
 	defer server.Close()
 	streams, out, errOut := newTestIO()
-	code := Run([]string{"--version", "--server", server.URL}, streams, "shortner-cli")
+	code := Run([]string{"--version", "--server", server.URL}, streams, "qurvynex-cli")
 	if code != ExitOK {
 		t.Fatalf("code = %d, want ExitOK", code)
 	}
@@ -92,7 +92,7 @@ func TestRunVersionDoesNotWarnForMinorOrPatchDifference(t *testing.T) {
 	}))
 	defer server.Close()
 	streams, _, errOut := newTestIO()
-	code := Run([]string{"--version", "--server", server.URL}, streams, "shortner-cli")
+	code := Run([]string{"--version", "--server", server.URL}, streams, "qurvynex-cli")
 	if code != ExitOK {
 		t.Fatalf("code = %d, want ExitOK", code)
 	}
@@ -105,7 +105,7 @@ func TestRunVersionDoesNotWarnForMinorOrPatchDifference(t *testing.T) {
 func TestRunHelp(t *testing.T) {
 	isolateHome(t)
 	streams, out, _ := newTestIO()
-	code := Run([]string{"--help"}, streams, "shortner-cli")
+	code := Run([]string{"--help"}, streams, "qurvynex-cli")
 	if code != ExitOK {
 		t.Fatalf("code = %d, want ExitOK", code)
 	}
@@ -123,7 +123,7 @@ func TestRunHelp(t *testing.T) {
 func TestRunUnknownFlagExitsUsage(t *testing.T) {
 	isolateHome(t)
 	streams, _, errOut := newTestIO()
-	code := Run([]string{"--not-a-real-flag"}, streams, "shortner-cli")
+	code := Run([]string{"--not-a-real-flag"}, streams, "qurvynex-cli")
 	if code != ExitUsage {
 		t.Fatalf("code = %d, want ExitUsage (64)", code)
 	}
@@ -141,11 +141,11 @@ func TestRunUnknownFlagExitsUsage(t *testing.T) {
 func TestRunNoServerConfigured(t *testing.T) {
 	isolateHome(t)
 	streams, _, errOut := newTestIO()
-	code := Run([]string{"list"}, streams, "shortner-cli")
+	code := Run([]string{"list"}, streams, "qurvynex-cli")
 	if code != ExitConfig {
 		t.Fatalf("code = %d, want ExitConfig", code)
 	}
-	want := i18n.TranslateFormat(i18n.CLILanguage("", ""), "client.no_server_configured_command", map[string]string{"binary": "shortner-cli"})
+	want := i18n.TranslateFormat(i18n.CLILanguage("", ""), "client.no_server_configured_command", map[string]string{"binary": "qurvynex-cli"})
 	if !strings.Contains(errOut.String(), want) {
 		t.Fatalf("errOut = %q, want %q", errOut.String(), want)
 	}
@@ -156,7 +156,7 @@ func TestRunNoServerConfigured(t *testing.T) {
 func TestRunHelpCommandDoesNotRequireServer(t *testing.T) {
 	isolateHome(t)
 	streams, out, _ := newTestIO()
-	code := Run([]string{"help"}, streams, "shortner-cli")
+	code := Run([]string{"help"}, streams, "qurvynex-cli")
 	if code != ExitOK {
 		t.Fatalf("code = %d, want ExitOK", code)
 	}
@@ -170,10 +170,10 @@ func TestRunHelpCommandDoesNotRequireServer(t *testing.T) {
 func TestRunFirstInvocationWritesConfigFile(t *testing.T) {
 	isolateHome(t)
 	streams, _, _ := newTestIO()
-	Run([]string{"help"}, streams, "shortner-cli")
+	Run([]string{"help"}, streams, "qurvynex-cli")
 
 	streams2, _, errOut2 := newTestIO()
-	code := Run([]string{"list"}, streams2, "shortner-cli")
+	code := Run([]string{"list"}, streams2, "qurvynex-cli")
 	if code != ExitConfig {
 		t.Fatalf("second run code = %d, want ExitConfig (still no server)", code)
 	}
@@ -196,7 +196,7 @@ func TestInitLoggerHonorsSelectedPathPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	streams, _, _ := newTestIO()
-	r := &runner{io: streams, binaryName: "shortner-cli", lang: "en"}
+	r := &runner{io: streams, binaryName: "qurvynex-cli", lang: "en"}
 	p := paths.Paths{LogDir: logDir, LogFile: filepath.Join(logDir, "cli.log")}
 	cfg := clientconfig.Default()
 	cfg.Logging.File = selected
@@ -213,7 +213,7 @@ func TestInitLoggerHonorsSelectedPathPermissions(t *testing.T) {
 	if info.Mode().Perm() != 0o640 {
 		t.Fatalf("selected log mode = %o, want preserved 640", info.Mode().Perm())
 	}
-	defaultRunner := &runner{io: streams, binaryName: "shortner-cli", lang: "en"}
+	defaultRunner := &runner{io: streams, binaryName: "qurvynex-cli", lang: "en"}
 	cfg.Logging.File = ""
 	if err := defaultRunner.initLogger(cfg, p); err != nil {
 		t.Fatalf("initLogger default path: %v", err)
@@ -235,7 +235,7 @@ func TestInitLoggerHonorsSelectedPathPermissions(t *testing.T) {
 func TestRunInvalidOutputFlagIsUsageError(t *testing.T) {
 	isolateHome(t)
 	streams, _, errOut := newTestIO()
-	code := Run([]string{"--output", "xml", "list"}, streams, "shortner-cli")
+	code := Run([]string{"--output", "xml", "list"}, streams, "qurvynex-cli")
 	if code != ExitUsage {
 		t.Fatalf("code = %d, want ExitUsage", code)
 	}
@@ -271,10 +271,10 @@ func TestServerEnvironmentOverrideIsSessionOnlyAndFlagSaveUsesFileConfig(t *test
 	}
 	server := discoveryServer(t, ProjectName)
 	defer server.Close()
-	t.Setenv("SHORTNER_SERVER_PRIMARY", "https://environment.example")
+	t.Setenv("QURVYNEX_SERVER_PRIMARY", "https://environment.example")
 
 	streams, _, _ := newTestIO()
-	r := &runner{io: streams, binaryName: "shortner-cli", flags: Flags{Server: server.URL}}
+	r := &runner{io: streams, binaryName: "qurvynex-cli", flags: Flags{Server: server.URL}}
 	if code := r.loadConfig(); code != ExitOK {
 		t.Fatalf("loadConfig() = %d, want ExitOK", code)
 	}
@@ -316,10 +316,10 @@ func TestServerEnvironmentOverrideDoesNotChangeSavedConfig(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	t.Setenv("SHORTNER_SERVER_PRIMARY", server.URL)
+	t.Setenv("QURVYNEX_SERVER_PRIMARY", server.URL)
 
 	streams, _, _ := newTestIO()
-	r := &runner{io: streams, binaryName: "shortner-cli"}
+	r := &runner{io: streams, binaryName: "qurvynex-cli"}
 	if code := r.loadConfig(); code != ExitOK {
 		t.Fatalf("loadConfig() = %d, want ExitOK", code)
 	}
@@ -354,9 +354,9 @@ func TestSessionEnvironmentDoesNotPersistWhenFlagSavesAnotherSetting(t *testing.
 		}
 	}))
 	defer server.Close()
-	t.Setenv("SHORTNER_SERVER_PRIMARY", server.URL)
+	t.Setenv("QURVYNEX_SERVER_PRIMARY", server.URL)
 	streams, _, _ := newTestIO()
-	r := &runner{io: streams, binaryName: "shortner-cli", flags: Flags{Token: "own_" + strings.Repeat("a", 32)}}
+	r := &runner{io: streams, binaryName: "qurvynex-cli", flags: Flags{Token: "own_" + strings.Repeat("a", 32)}}
 	if code := r.loadConfig(); code != ExitOK {
 		t.Fatalf("loadConfig() = %d, want ExitOK", code)
 	}
@@ -385,7 +385,7 @@ func TestRunUnknownCommand(t *testing.T) {
 	server := discoveryServer(t, ProjectName)
 	defer server.Close()
 	streams, _, errOut := newTestIO()
-	code := Run([]string{"--server", server.URL, "%%not-a-slug%%"}, streams, "shortner-cli")
+	code := Run([]string{"--server", server.URL, "%%not-a-slug%%"}, streams, "qurvynex-cli")
 	if code != ExitUsage {
 		t.Fatalf("code = %d, want ExitUsage", code)
 	}
@@ -401,7 +401,7 @@ func TestRunUnknownCommand(t *testing.T) {
 func TestSplitCommandViaRunEmptyArgsIsInteractive(t *testing.T) {
 	isolateHome(t)
 	streams, _, errOut := newTestIO()
-	code := Run(nil, streams, "shortner-cli")
+	code := Run(nil, streams, "qurvynex-cli")
 	if code != ExitUsage {
 		t.Fatalf("code = %d, want ExitUsage (no command, no terminal)", code)
 	}
@@ -415,8 +415,8 @@ func TestSplitCommandViaRunEmptyArgsIsInteractive(t *testing.T) {
 // basename.
 func TestUserAgent(t *testing.T) {
 	ua := UserAgent()
-	if !strings.HasPrefix(ua, "shortner-cli/") {
-		t.Fatalf("UserAgent() = %q, want a shortner-cli/ prefix", ua)
+	if !strings.HasPrefix(ua, "qurvynex-cli/") {
+		t.Fatalf("UserAgent() = %q, want a qurvynex-cli/ prefix", ua)
 	}
 }
 

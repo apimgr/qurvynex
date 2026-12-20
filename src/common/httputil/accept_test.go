@@ -11,7 +11,7 @@ func TestAcceptsExplicit(t *testing.T) {
 	}{
 		{name: "exact match", accept: "application/json", mediaType: "application/json", want: true},
 		{name: "case insensitive", accept: "APPLICATION/JSON", mediaType: "application/json", want: true},
-		{name: "other parameters ignored", accept: "application/json; charset=utf-8; profile=shortner", mediaType: "application/json", want: true},
+		{name: "other parameters ignored", accept: "application/json; charset=utf-8; profile=qurvynex", mediaType: "application/json", want: true},
 		{name: "positive quality", accept: "text/plain;q=0.25", mediaType: "text/plain", want: true},
 		{name: "zero quality", accept: "application/json;q=0", mediaType: "application/json"},
 		{name: "invalid quality", accept: "application/json;q=bogus", mediaType: "application/json"},

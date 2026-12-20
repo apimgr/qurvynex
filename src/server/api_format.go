@@ -9,10 +9,10 @@ import (
 	"net/http/httptest"
 	"strings"
 
-	"github.com/apimgr/shortner/src/apperr"
-	"github.com/apimgr/shortner/src/common/httputil"
-	"github.com/apimgr/shortner/src/routecontract"
-	"github.com/apimgr/shortner/src/swagger"
+	"github.com/apimgr/qurvynex/src/apperr"
+	"github.com/apimgr/qurvynex/src/common/httputil"
+	"github.com/apimgr/qurvynex/src/routecontract"
+	"github.com/apimgr/qurvynex/src/swagger"
 )
 
 func apiResponseFormatMiddleware(next http.Handler) http.Handler {

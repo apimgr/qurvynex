@@ -8,7 +8,7 @@ import (
 )
 
 func TestStatePath(t *testing.T) {
-	if got := StatePath("/var/lib/apimgr/shortner"); got != "/var/lib/apimgr/shortner/update.json" {
+	if got := StatePath("/var/lib/apimgr/qurvynex"); got != "/var/lib/apimgr/qurvynex/update.json" {
 		t.Errorf("StatePath = %q, want the data-dir update.json", got)
 	}
 }

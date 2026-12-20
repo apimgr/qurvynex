@@ -1,4 +1,4 @@
-// Command shortner-cli is the required companion client for the shortner
+// Command qurvynex-cli is the required companion client for the qurvynex
 // server. It provides full terminal access to every server feature, plus an
 // interactive TUI when started with no command. See AI.md PART 32.
 package main
@@ -6,7 +6,7 @@ package main
 import (
 	"os"
 
-	"github.com/apimgr/shortner/src/client/cmd"
+	"github.com/apimgr/qurvynex/src/client/cmd"
 )
 
 // main runs the client and exits with the code the command returned.

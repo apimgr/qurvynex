@@ -14,14 +14,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/mode"
-	"github.com/apimgr/shortner/src/paths"
-	"github.com/apimgr/shortner/src/server"
-	"github.com/apimgr/shortner/src/ssl"
-	"github.com/apimgr/shortner/src/svcmgr"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/mode"
+	"github.com/apimgr/qurvynex/src/paths"
+	"github.com/apimgr/qurvynex/src/server"
+	"github.com/apimgr/qurvynex/src/ssl"
+	"github.com/apimgr/qurvynex/src/svcmgr"
 )
 
 func TestInitializeRemoteDatabaseResumesEncryptionRotationStages(t *testing.T) {
@@ -84,7 +84,7 @@ func TestInitializeRemoteDatabaseResumesEncryptionRotationStages(t *testing.T) {
 			if stage == "active_before_reencryption" {
 				tokenKey = newKey
 			}
-			if err := initializeRemoteDatabase(ctx, store, &tokenKey, cfg, configPath, filepath.Join(dir, "logs"), "shortner"); err != nil {
+			if err := initializeRemoteDatabase(ctx, store, &tokenKey, cfg, configPath, filepath.Join(dir, "logs"), "qurvynex"); err != nil {
 				t.Fatalf("initialize staged rotation: %v", err)
 			}
 			if !bytes.Equal(tokenKey, newKey) || cfg.Server.Security.EncryptionKey != newEncoded {
@@ -252,7 +252,7 @@ func TestRotateEncryptionKeyRecoversEveryFileAndDatabaseBoundary(t *testing.T) {
 			if err != nil || credentials["CF_DNS_API_TOKEN"] != "rotation-test-value" {
 				t.Fatalf("DNS credentials after %s failure = (%v, %v)", failure, credentials, err)
 			}
-			if err := initializeRemoteDatabase(ctx, store, &tokenKey, cfg, configPath, filepath.Join(dir, "logs"), "shortner"); err != nil {
+			if err := initializeRemoteDatabase(ctx, store, &tokenKey, cfg, configPath, filepath.Join(dir, "logs"), "qurvynex"); err != nil {
 				t.Fatalf("recover committed rotation: %v", err)
 			}
 			stored, err := db.GetTokenByID(ctx, store, token.ID)
@@ -383,9 +383,9 @@ func TestFirstRunAdminToken(t *testing.T) {
 func TestRootMaintenancePreparesOwnershipBeforeDroppingPrivileges(t *testing.T) {
 	var events []string
 	p := paths.Paths{
-		Config: "/config/shortner", Data: "/data/shortner", Cache: "/cache/shortner",
-		Logs: "/logs/shortner", Backup: "/backup/shortner", DB: "/data/shortner/db",
-		PIDFile: "/run/shortner/shortner.pid",
+		Config: "/config/qurvynex", Data: "/data/qurvynex", Cache: "/cache/qurvynex",
+		Logs: "/logs/qurvynex", Backup: "/backup/qurvynex", DB: "/data/qurvynex/db",
+		PIDFile: "/run/qurvynex/qurvynex.pid",
 	}
 	hooks := rootMaintenanceHooks{
 		createAccount: func(params svcmgr.Params) (int, error) {
@@ -547,13 +547,13 @@ func TestCLIEnvironmentWarningsAreLocalized(t *testing.T) {
 				"DATABASE_DRIVER differs from the saved database driver and was ignored",
 			}
 			for _, warning := range warnings {
-				got := cliConnectionEnvironmentWarning("shortner", warning)
+				got := cliConnectionEnvironmentWarning("qurvynex", warning)
 				variable := strings.Fields(warning)[0]
 				if !strings.Contains(got, variable) || strings.Contains(got, "differs from the saved") || strings.Contains(got, "disagrees with DATABASE_URL scheme") {
 					t.Errorf("connection environment warning = %q, want translated text", got)
 				}
 			}
-			got := cliI2PEnvironmentWarning("shortner", "invalid I2P_ENABLED value; using server.i2p.enabled")
+			got := cliI2PEnvironmentWarning("qurvynex", "invalid I2P_ENABLED value; using server.i2p.enabled")
 			if strings.Contains(got, "invalid I2P_ENABLED value") || !strings.Contains(got, "I2P_ENABLED") {
 				t.Errorf("I2P environment warning = %q, want translated text with the variable name", got)
 			}
@@ -576,7 +576,7 @@ func TestCLIConfigurationWarningsAreLocalized(t *testing.T) {
 			setCLILanguage(lang, "")
 			for _, tt := range tests {
 				t.Run(tt.name, func(t *testing.T) {
-					got := cliConfigWarning("shortner", tt.warning)
+					got := cliConfigWarning("qurvynex", tt.warning)
 					if !strings.Contains(got, "server.") || strings.Contains(got, tt.englishText) {
 						t.Errorf("cliConfigWarning() = %q, want localized warning retaining setting", got)
 					}
@@ -593,7 +593,7 @@ func TestCLIConfigurationWarningsIncludeLocalizedSourceLocation(t *testing.T) {
 	for _, lang := range []string{"ar", "de", "es", "fr", "it", "ja", "zh"} {
 		t.Run(lang, func(t *testing.T) {
 			setCLILanguage(lang, "")
-			got := cliConfigWarning("shortner", "invalid limit.max_active_requests, using CPU-scaled default", location)
+			got := cliConfigWarning("qurvynex", "invalid limit.max_active_requests, using CPU-scaled default", location)
 			if !strings.Contains(got, "limits.yml") || !strings.Contains(got, "7") || !strings.Contains(got, "limit.max_active_requests") {
 				t.Errorf("cliConfigWarning() = %q, want localized source location and setting", got)
 			}
@@ -753,7 +753,7 @@ func TestRunStatusDoesNotMutatePrivatePaths(t *testing.T) {
 	}
 
 	_, _, code := captureOutput(t, func() int {
-		return run([]string{"--status", "--config", configDir, "--data", dataDir, "--pid", filepath.Join(t.TempDir(), "shortner.pid")})
+		return run([]string{"--status", "--config", configDir, "--data", dataDir, "--pid", filepath.Join(t.TempDir(), "qurvynex.pid")})
 	})
 	if code != 1 {
 		t.Fatalf("run(--status) code = %d, want 1 for a stopped server", code)
@@ -812,7 +812,7 @@ func TestRunFullStartupPathWithIsolatedDirs(t *testing.T) {
 	cacheDir := filepath.Join(base, "cache")
 	logDir := filepath.Join(base, "logs")
 	backupDir := filepath.Join(base, "backup")
-	pidFile := filepath.Join(base, "run", "shortner.pid")
+	pidFile := filepath.Join(base, "run", "qurvynex.pid")
 
 	args := []string{
 		"--config", configDir,
@@ -861,7 +861,7 @@ func TestRunAppliesAddressPortBaseURLOverrides(t *testing.T) {
 		"--cache", filepath.Join(base, "cache"),
 		"--log", filepath.Join(base, "logs"),
 		"--backup", filepath.Join(base, "backup"),
-		"--pid", filepath.Join(base, "run", "shortner.pid"),
+		"--pid", filepath.Join(base, "run", "qurvynex.pid"),
 		"--address", "127.0.0.1",
 		"--port", "9999",
 		"--baseurl", "/s/",

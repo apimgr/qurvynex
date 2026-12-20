@@ -6,9 +6,9 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/apimgr/shortner/src/apperr"
-	"github.com/apimgr/shortner/src/common/httputil"
-	"github.com/apimgr/shortner/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/apperr"
+	"github.com/apimgr/qurvynex/src/common/httputil"
+	"github.com/apimgr/qurvynex/src/common/i18n"
 )
 
 type preferenceSyncPageData struct {

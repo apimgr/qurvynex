@@ -5,7 +5,7 @@
 # Walks PART 28's negotiation matrix against an ALREADY-RUNNING server and
 # reports one PASS/FAIL per cell. It only speaks HTTP — it never starts,
 # builds, or installs anything — so it is safe to point at a server running
-# in a container, in Incus, or on a remote host.
+# in a container, in Incus, or on a remote machine.
 #
 # Usage:
 #   ./tests/test_content_negotiation.sh [base_url]

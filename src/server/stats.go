@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/apimgr/shortner/src/db"
+	"github.com/apimgr/qurvynex/src/db"
 )
 
 // statsBuckets is the number of one-minute buckets covering the rolling

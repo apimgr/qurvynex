@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/fqdn"
-	"github.com/apimgr/shortner/src/mode"
-	"github.com/apimgr/shortner/src/remotelog"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/fqdn"
+	"github.com/apimgr/qurvynex/src/mode"
+	"github.com/apimgr/qurvynex/src/remotelog"
 )
 
 func (s *Server) startBrandingConfigWatcher(configPath, dbPath string) {

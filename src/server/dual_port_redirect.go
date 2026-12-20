@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/apimgr/shortner/src/fqdn"
-	"github.com/apimgr/shortner/src/mode"
+	"github.com/apimgr/qurvynex/src/fqdn"
+	"github.com/apimgr/qurvynex/src/mode"
 )
 
 func dualPortRedirectMiddleware(httpsPort, binaryName string, resolver *ProxyResolver, next http.Handler) http.Handler {

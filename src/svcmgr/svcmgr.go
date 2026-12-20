@@ -17,7 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/apimgr/shortner/src/common/pidfile"
+	"github.com/apimgr/qurvynex/src/common/pidfile"
 )
 
 // Params carries every value the service templates and manager commands

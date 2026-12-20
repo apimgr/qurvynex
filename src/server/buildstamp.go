@@ -32,7 +32,7 @@ func (w *buildStampWriter) WriteHeader(status int) {
 		w.Header().Set("ETag", buildETag(w.stamp))
 		if w.shouldRefresh(status) {
 			w.Header().Add("Set-Cookie", (&http.Cookie{
-				Name: "shortner_build", Value: w.stamp, Path: "/", MaxAge: 31536000,
+				Name: "qurvynex_build", Value: w.stamp, Path: "/", MaxAge: 31536000,
 				Secure: OverlayHostNetwork(w.request.Host) != OverlayI2P && overlayFromContext(w.request.Context()) != OverlayI2P, SameSite: http.SameSiteLaxMode,
 			}).String())
 			if w.shouldPurge(status) {
@@ -85,7 +85,7 @@ func (w *buildStampWriter) shouldPurge(status int) bool {
 	if (dest != "" || mode != "") && (dest != "document" || mode != "navigate") {
 		return false
 	}
-	cookie, err := w.request.Cookie("shortner_build")
+	cookie, err := w.request.Cookie("qurvynex_build")
 	return err == nil && cookie.Value != w.stamp
 }
 

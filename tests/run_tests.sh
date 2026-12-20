@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # @@License      : MIT
-# @@Description  : Docker-only basic test entry point for shortner (AI.md PART 28)
+# @@Description  : Docker-only basic test entry point for qurvynex (AI.md PART 28)
 #
 # Runs tests/docker.sh. The Incus-based full-app suite, clean-OS VM suite,
 # and browser E2E suite are separate entry points and are never auto-selected.

@@ -8,14 +8,14 @@ pipeline {
     }
 
     environment {
-        PROJECT_NAME = 'shortner'
+        PROJECT_NAME = 'qurvynex'
         PROJECT_ORG = 'apimgr'
-        INTERNAL_NAME = 'shortner'
+        INTERNAL_NAME = 'qurvynex'
         TMP_ROOT = "${env.TMPDIR ?: (env.HOME + '/.local/tmp')}"
         PROJECT_TMP_DIR = "${TMP_ROOT}/${PROJECT_ORG}/${INTERNAL_NAME}"
         BINDIR = "${PROJECT_TMP_DIR}/go/bin"
         RELDIR = "${PROJECT_TMP_DIR}/go/release"
-        ARCHIVE_DIR = ".ci-tmp/${PROJECT_ORG}/${INTERNAL_NAME}/${BUILD_NUMBER}/release"
+        ARCHIVE_DIR = "binaries/${PROJECT_ORG}/${INTERNAL_NAME}/${BUILD_NUMBER}/release"
         GO_CACHE = "${PROJECT_TMP_DIR}/go/mod"
         GO_BUILD = "${PROJECT_TMP_DIR}/go/build"
 
@@ -94,7 +94,7 @@ pipeline {
                         if printf '%s' "$SITE" | tr -d '[]' | grep -q '[^A-Za-z0-9._~:/?#@!&()*+,;=%-]'; then echo "OFFICIAL_SITE has characters outside a URL" >&2; exit 1; fi
                         printf '%s' "$SITE"
                     ''', returnStdout: true).trim()
-                    env.LDFLAGS = "-s -w -X 'github.com/apimgr/shortner/src/common/version.Version=${env.VERSION}' -X 'github.com/apimgr/shortner/src/common/version.CommitID=${env.COMMIT_ID}' -X 'github.com/apimgr/shortner/src/common/version.BuildEpoch=${env.BUILD_EPOCH}' -X 'github.com/apimgr/shortner/src/common/version.OfficialSite=${env.OFFICIAL_SITE}'"
+                    env.LDFLAGS = "-s -w -X 'github.com/apimgr/qurvynex/src/common/version.Version=${env.VERSION}' -X 'github.com/apimgr/qurvynex/src/common/version.CommitID=${env.COMMIT_ID}' -X 'github.com/apimgr/qurvynex/src/common/version.BuildEpoch=${env.BUILD_EPOCH}' -X 'github.com/apimgr/qurvynex/src/common/version.OfficialSite=${env.OFFICIAL_SITE}'"
                     env.HAS_CLI = sh(script: '[ -d src/client ] && echo true || echo false', returnStdout: true).trim()
                 }
                 sh 'mkdir -p ${BINDIR} ${RELDIR} ${GO_CACHE} ${GO_BUILD}'
@@ -621,7 +621,7 @@ pipeline {
                     done
 
                     tar --exclude='.git' --exclude='.github' --exclude='.gitea' \
-                        --exclude='.forgejo' --exclude='.ci-tmp' \
+                        --exclude='.forgejo' --exclude='.ci-tmp' --exclude='binaries' \
                         --exclude='*.tar.gz' \
                         -czf "${RELDIR}/${PROJECT_NAME}-${VERSION}-source.tar.gz" .
                 '''
@@ -668,7 +668,7 @@ pipeline {
                     done
 
                     tar --exclude='.git' --exclude='.github' --exclude='.gitea' \
-                        --exclude='.forgejo' --exclude='.ci-tmp' \
+                        --exclude='.forgejo' --exclude='.ci-tmp' --exclude='binaries' \
                         --exclude='*.tar.gz' \
                         -czf "${RELDIR}/${PROJECT_NAME}-${VERSION}-source.tar.gz" .
                 '''
@@ -715,7 +715,7 @@ pipeline {
                     done
 
                     tar --exclude='.git' --exclude='.github' --exclude='.gitea' \
-                        --exclude='.forgejo' --exclude='.ci-tmp' \
+                        --exclude='.forgejo' --exclude='.ci-tmp' --exclude='binaries' \
                         --exclude='*.tar.gz' \
                         -czf "${RELDIR}/${PROJECT_NAME}-${VERSION}-source.tar.gz" .
                 '''

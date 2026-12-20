@@ -9,7 +9,7 @@ import (
 )
 
 func TestSafeDirPath(t *testing.T) {
-	if got, err := SafeDirPath("/var/lib/shortner/data"); err != nil || got != "/var/lib/shortner/data" {
+	if got, err := SafeDirPath("/var/lib/qurvynex/data"); err != nil || got != "/var/lib/qurvynex/data" {
 		t.Fatalf("SafeDirPath() = %q, %v; want absolute path unchanged", got, err)
 	}
 	got, err := SafeDirPath(filepath.Join("relative", "data"))
@@ -29,8 +29,8 @@ func TestResolveContainer(t *testing.T) {
 	if p != want {
 		t.Errorf("Resolve(true) = %+v, want %+v", p, want)
 	}
-	if p.Config != "/config/shortner" {
-		t.Errorf("Config = %q, want /config/shortner", p.Config)
+	if p.Config != "/config/qurvynex" {
+		t.Errorf("Config = %q, want /config/qurvynex", p.Config)
 	}
 	if p.DB != filepath.Join("/data", "db", "sqlite") {
 		t.Errorf("DB = %q, want /data/db/sqlite", p.DB)
@@ -267,8 +267,8 @@ func TestGetDatabaseDir(t *testing.T) {
 	})
 	t.Run("native container uses the OS data directory", func(t *testing.T) {
 		t.Setenv("DATABASE_DIR", "")
-		if got := GetDatabaseDir("/var/lib/shortner", false); got != filepath.Join("/var/lib/shortner", "db") {
-			t.Errorf("GetDatabaseDir(native) = %q, want /var/lib/shortner/db", got)
+		if got := GetDatabaseDir("/var/lib/qurvynex", false); got != filepath.Join("/var/lib/qurvynex", "db") {
+			t.Errorf("GetDatabaseDir(native) = %q, want /var/lib/qurvynex/db", got)
 		}
 	})
 }
@@ -332,7 +332,7 @@ func TestEnsureDockerParentsSetsOnlyMatchingManagedRoots(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := ensureDockerParents(filepath.Join(logRoot, "shortner"), configRoot, dataRoot, logRoot); err != nil {
+	if err := ensureDockerParents(filepath.Join(logRoot, "qurvynex"), configRoot, dataRoot, logRoot); err != nil {
 		t.Fatal(err)
 	}
 	for _, root := range []string{dataRoot, logRoot} {
@@ -367,7 +367,7 @@ func TestEnsureDirFailsOnUnwritableParent(t *testing.T) {
 
 func TestEnsurePIDFile(t *testing.T) {
 	base := t.TempDir()
-	pidPath := filepath.Join(base, "run", "shortner.pid")
+	pidPath := filepath.Join(base, "run", "qurvynex.pid")
 
 	if err := EnsurePIDFile(pidPath); err != nil {
 		t.Fatalf("EnsurePIDFile() error = %v", err)

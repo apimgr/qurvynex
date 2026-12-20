@@ -10,9 +10,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/i2p"
-	"github.com/apimgr/shortner/src/paths"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/i2p"
+	"github.com/apimgr/qurvynex/src/paths"
 )
 
 // runI2P dispatches `i2p [COMMAND]` and returns the process exit code:

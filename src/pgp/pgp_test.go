@@ -17,7 +17,7 @@ import (
 // testKey generates one keypair for a test, failing fast on error.
 func testKey(t *testing.T) *Keypair {
 	t.Helper()
-	key, err := Generate("Shortner", "security@example.com", time.Now().UTC())
+	key, err := Generate("Qurvynex", "security@example.com", time.Now().UTC())
 	if err != nil {
 		t.Fatalf("Generate() error = %v", err)
 	}
@@ -32,8 +32,8 @@ func TestIdentity(t *testing.T) {
 		want    string
 		wantSub string
 	}{
-		{name: "full", app: "Shortner", email: "security@example.com", want: "Shortner Security <security@example.com>"},
-		{name: "no email", app: "Shortner", email: "", want: "Shortner Security"},
+		{name: "full", app: "Qurvynex", email: "security@example.com", want: "Qurvynex Security <security@example.com>"},
+		{name: "no email", app: "Qurvynex", email: "", want: "Qurvynex Security"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -46,7 +46,7 @@ func TestIdentity(t *testing.T) {
 
 func TestGenerateProducesUsableKeypair(t *testing.T) {
 	now := time.Now().UTC()
-	key, err := Generate("Shortner", "security@example.com", now)
+	key, err := Generate("Qurvynex", "security@example.com", now)
 	if err != nil {
 		t.Fatalf("Generate() error = %v", err)
 	}

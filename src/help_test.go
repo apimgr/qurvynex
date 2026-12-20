@@ -7,13 +7,13 @@ import (
 
 func TestPrintHelp(t *testing.T) {
 	out, _, code := captureOutput(t, func() int {
-		printHelp("shortner")
+		printHelp("qurvynex")
 		return 0
 	})
 	if code != 0 {
 		t.Fatalf("unexpected code %d", code)
 	}
-	for _, want := range []string{"shortner", projectDescription, "Usage:", "--shell", "--service", "--maintenance", "--update"} {
+	for _, want := range []string{"qurvynex", projectDescription, "Usage:", "--shell", "--service", "--maintenance", "--update"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("printHelp() output missing %q; got %q", want, out)
 		}
@@ -22,13 +22,13 @@ func TestPrintHelp(t *testing.T) {
 
 func TestPrintVersion(t *testing.T) {
 	out, _, code := captureOutput(t, func() int {
-		printVersion("shortner")
+		printVersion("qurvynex")
 		return 0
 	})
 	if code != 0 {
 		t.Fatalf("unexpected code %d", code)
 	}
-	if !strings.HasPrefix(out, "shortner ") || !strings.Contains(strings.SplitN(out, "\n", 2)[0], " (") {
+	if !strings.HasPrefix(out, "qurvynex ") || !strings.Contains(strings.SplitN(out, "\n", 2)[0], " (") {
 		t.Errorf("printVersion() output = %q, want first line name, version, and commit", out)
 	}
 }

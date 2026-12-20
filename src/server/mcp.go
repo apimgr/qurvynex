@@ -16,13 +16,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/apperr"
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/common/i18n"
-	"github.com/apimgr/shortner/src/common/sanitize"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/routecontract"
-	"github.com/apimgr/shortner/src/swagger"
+	"github.com/apimgr/qurvynex/src/apperr"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/common/sanitize"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/routecontract"
+	"github.com/apimgr/qurvynex/src/swagger"
 )
 
 const mcpProtocolVersion = "2026-07-28"
@@ -548,7 +548,7 @@ func mcpCallTool(fd *frontendDeps, router http.Handler, original *http.Request, 
 	req.Header = original.Header.Clone()
 	req.Header.Del("Cookie")
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "shortner-mcp")
+	req.Header.Set("User-Agent", "qurvynex-mcp")
 	if len(body) > 0 {
 		req.Header.Set("Content-Type", "application/json")
 	}

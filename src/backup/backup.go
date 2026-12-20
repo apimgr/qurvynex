@@ -25,7 +25,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/db"
+	"github.com/apimgr/qurvynex/src/db"
 )
 
 // ErrComplianceEncryptionRequired is returned when compliance mode is on
@@ -125,7 +125,7 @@ func Create(opts Options) (result *Result, resultErr error) {
 	}
 	sourceDBPath := opts.DBPath
 	if opts.SourceDriver == "sqlite" {
-		snapshot, err := os.CreateTemp(filepath.Dir(sourceDBPath), ".shortner-db-snapshot-*")
+		snapshot, err := os.CreateTemp(filepath.Dir(sourceDBPath), ".qurvynex-db-snapshot-*")
 		if err != nil {
 			return nil, fmt.Errorf("backup: create database snapshot path: %w", err)
 		}

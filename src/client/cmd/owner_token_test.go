@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/client/api"
-	clientconfig "github.com/apimgr/shortner/src/client/config"
-	"github.com/apimgr/shortner/src/client/paths"
+	"github.com/apimgr/qurvynex/src/client/api"
+	clientconfig "github.com/apimgr/qurvynex/src/client/config"
+	"github.com/apimgr/qurvynex/src/client/paths"
 )
 
 func TestTwoCreationsReusePersistedOwnerToken(t *testing.T) {
@@ -51,7 +51,7 @@ func TestTwoCreationsReusePersistedOwnerToken(t *testing.T) {
 	}
 	streams, out, errOut := newTestIO()
 	r := &runner{
-		io: streams, binaryName: "shortner-cli", lang: "en",
+		io: streams, binaryName: "qurvynex-cli", lang: "en",
 		cfg: cfg, persisted: cfg, savedServer: server.URL, paths: p,
 		client:  api.New(api.Options{BaseURL: server.URL, APIVersion: "v1", UserAgent: UserAgent()}),
 		printer: NewPrinter(out, errOut, "table", false, false),
@@ -128,7 +128,7 @@ func TestSuppliedTokenReplacementRequiresConfirmed401And200(t *testing.T) {
 				t.Fatal(err)
 			}
 			streams, _, _ := newTestIO()
-			r := &runner{io: streams, binaryName: "shortner-cli", flags: Flags{Token: suppliedToken}}
+			r := &runner{io: streams, binaryName: "qurvynex-cli", flags: Flags{Token: suppliedToken}}
 			if code := r.loadConfig(); code != ExitOK {
 				t.Fatalf("loadConfig() = %d", code)
 			}

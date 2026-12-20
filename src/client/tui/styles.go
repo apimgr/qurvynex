@@ -3,7 +3,7 @@ package tui
 import (
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/apimgr/shortner/src/common/theme"
+	"github.com/apimgr/qurvynex/src/common/theme"
 )
 
 // TUIStyles holds lipgloss styles derived from a TerminalPalette. AI.md

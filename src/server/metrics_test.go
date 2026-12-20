@@ -9,8 +9,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/metrics"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/metrics"
 )
 
 func testMetricsConfig(prom, grafana string, allowUnauth bool) config.Metrics {

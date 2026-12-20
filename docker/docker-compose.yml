@@ -1,7 +1,7 @@
 # nginx proxy address - http://172.17.0.1:64580
-# shortner - self-hosted URL shortener with API + web UI
+# qurvynex - self-hosted URL shortener with API + web UI
 
-name: shortner
+name: qurvynex
 
 x-logging: &default-logging
   options:
@@ -10,17 +10,17 @@ x-logging: &default-logging
   driver: json-file
 
 services:
-  shortner:
-    image: ghcr.io/apimgr/shortner:${IMAGE_TAG:-latest}
-    container_name: shortner-app
-    hostname: shortner
+  qurvynex:
+    image: ghcr.io/apimgr/qurvynex:${IMAGE_TAG:-latest}
+    container_name: qurvynex-app
+    hostname: qurvynex
     restart: always
     pull_policy: always
     logging: *default-logging
     environment:
       PORT: 80
       TZ: ${TZ:-America/New_York}
-      CACHE_URL: valkey://shortner-cache:6379
+      CACHE_URL: valkey://qurvynex-cache:6379
       # For remote databases: set DB_TYPE and the DB_HOST/DB_* connection fields
       # DB_TYPE: postgres
       # DB_HOST: database.example.test
@@ -30,21 +30,21 @@ services:
     ports:
       - '172.17.0.1:${PORT:-64580}:80'
     healthcheck:
-      test: ['CMD', '/usr/local/bin/shortner', '--status']
+      test: ['CMD', '/usr/local/bin/qurvynex', '--status']
       interval: 10s
       timeout: 5s
       retries: 3
       start_period: 90s
     depends_on:
-      shortner-cache:
+      qurvynex-cache:
         condition: service_healthy
     networks:
-      - shortner
+      - qurvynex
 
-  shortner-cache:
+  qurvynex-cache:
     image: valkey/valkey:alpine
     pull_policy: always
-    container_name: shortner-cache
+    container_name: qurvynex-cache
     restart: always
     logging: *default-logging
     volumes:
@@ -56,9 +56,9 @@ services:
       retries: 3
       start_period: 30s
     networks:
-      - shortner
+      - qurvynex
 
 networks:
-  shortner:
-    name: shortner
+  qurvynex:
+    name: qurvynex
     external: false

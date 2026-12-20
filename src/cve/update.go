@@ -22,7 +22,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/health"
+	"github.com/apimgr/qurvynex/src/health"
 )
 
 const (
@@ -285,7 +285,7 @@ func fetchNVDPage(ctx context.Context, client *http.Client, requestURL, apiKey s
 	if apiKey != "" {
 		req.Header.Set("apiKey", apiKey)
 	}
-	req.Header.Set("User-Agent", "shortner-security-data/1")
+	req.Header.Set("User-Agent", "qurvynex-security-data/1")
 	resp, err := client.Do(req)
 	if err != nil {
 		return nvdPage{}, fmt.Errorf("cve: NVD request: %w", err)

@@ -32,7 +32,7 @@ func TestEncryptDecryptRoundTrip(t *testing.T) {
 }
 
 func TestEncryptionHeaderContainsKDFAndBaseMetadata(t *testing.T) {
-	sealed, err := Encrypt([]byte("secret payload"), "pw", "shortner_backup_2026-11-26.tar.gz.enc")
+	sealed, err := Encrypt([]byte("secret payload"), "pw", "qurvynex_backup_2026-11-26.tar.gz.enc")
 	if err != nil {
 		t.Fatalf("Encrypt: %v", err)
 	}
@@ -43,7 +43,7 @@ func TestEncryptionHeaderContainsKDFAndBaseMetadata(t *testing.T) {
 	if header.MemoryKiB != backupArgonM || header.Iterations != backupArgonT || header.Parallelism != backupArgonP {
 		t.Fatalf("Argon2 parameters = (%d,%d,%d), want (%d,%d,%d)", header.MemoryKiB, header.Iterations, header.Parallelism, backupArgonM, backupArgonT, backupArgonP)
 	}
-	if header.BaseName != "shortner_backup_2026-11-26.tar.gz.enc" {
+	if header.BaseName != "qurvynex_backup_2026-11-26.tar.gz.enc" {
 		t.Fatalf("BaseName = %q", header.BaseName)
 	}
 	if len(header.KeyID) != backupKeyIDLen {
@@ -156,10 +156,10 @@ func TestDecryptNotEncrypted(t *testing.T) {
 
 func TestIsEncryptedName(t *testing.T) {
 	cases := map[string]bool{
-		"shortner_backup_2025-01-15.tar.gz":      false,
-		"shortner_backup_2025-01-15.tar.gz.enc":  true,
-		"/var/backups/shortner-daily.tar.gz.enc": true,
-		"shortner-daily.tar.gz":                  false,
+		"qurvynex_backup_2025-01-15.tar.gz":      false,
+		"qurvynex_backup_2025-01-15.tar.gz.enc":  true,
+		"/var/backups/qurvynex-daily.tar.gz.enc": true,
+		"qurvynex-daily.tar.gz":                  false,
 	}
 	for name, want := range cases {
 		if got := IsEncryptedName(name); got != want {

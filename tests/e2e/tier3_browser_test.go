@@ -194,6 +194,32 @@ func TestTier3HealthRefreshPauseControl(t *testing.T) {
 	}
 }
 
+func TestTier3OrdinaryTabRemovesPreviousServiceWorker(t *testing.T) {
+	ctx, browserErrs := browserContext(t)
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(browserBaseURL+"/sw.js"),
+		chromedp.Evaluate(`navigator.serviceWorker.register('/sw.js', {scope: '/'}).then(async () => {
+			await navigator.serviceWorker.ready;
+			const cache = await caches.open('qurvynex-previous-build');
+			await cache.put('/stale', new Response('stale'));
+		})`, nil),
+	); err != nil {
+		t.Fatalf("installing the previous service worker and cache: %v", err)
+	}
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(browserBaseURL+"/"),
+		chromedp.WaitReady("body", chromedp.ByQuery),
+		chromedp.Poll(`navigator.serviceWorker.getRegistrations().then(registrations =>
+			registrations.every(registration => registration.scope !== location.origin + '/') &&
+			caches.keys().then(names => names.every(name => !name.startsWith('qurvynex-'))))`, nil, chromedp.WithPollingTimeout(10*time.Second)),
+	); err != nil {
+		t.Fatalf("ordinary tab did not remove its previous service worker and caches: %v", err)
+	}
+	if errs := browserErrs.list(); len(errs) > 0 {
+		t.Errorf("browser reported console or network errors during stale-worker cleanup: %s", strings.Join(errs, " | "))
+	}
+}
+
 // TestTier3MobileAndLanguagePreferences checks mobile layout and confirms
 // selecting a language changes server-rendered strings in the browser.
 func TestTier3MobileAndLanguagePreferences(t *testing.T) {
@@ -430,7 +456,7 @@ func TestTier3APIDocsInteractions(t *testing.T) {
 					status: 200,
 					headers: {
 						"Content-Type": "application/octet-stream",
-						"Content-Disposition": 'attachment; filename="shortner-cli-linux-amd64"'
+						"Content-Disposition": 'attachment; filename="qurvynex-cli-linux-amd64"'
 					}
 				}))
 				: nativeFetch(input, init);
@@ -438,7 +464,7 @@ func TestTier3APIDocsInteractions(t *testing.T) {
 				.find(item => item.querySelector("summary").textContent.includes("GET /cli/binaries/{name}"));
 			if (!operation) return false;
 			operation.open = true;
-			operation.querySelector('input[data-location="path"]').value = "shortner-cli-linux-amd64";
+			operation.querySelector('input[data-location="path"]').value = "qurvynex-cli-linux-amd64";
 			operation.querySelector("form").requestSubmit();
 			return true;
 		})()`, &binaryDownloadOK),
@@ -446,13 +472,13 @@ func TestTier3APIDocsInteractions(t *testing.T) {
 			const operation = [...document.querySelectorAll("#openapi-operations details")]
 				.find(item => item.querySelector("summary").textContent.includes("GET /cli/binaries/{name}"));
 			const link = operation?.querySelector(".code-block a");
-			return link?.download === "shortner-cli-linux-amd64" || false;
+			return link?.download === "qurvynex-cli-linux-amd64" || false;
 		})()`, nil, chromedp.WithPollingTimeout(10*time.Second)),
 		chromedp.Evaluate(`(() => {
 			const operation = [...document.querySelectorAll("#openapi-operations details")]
 				.find(item => item.querySelector("summary").textContent.includes("GET /cli/binaries/{name}"));
 			const link = operation?.querySelector(".code-block a");
-			return link?.download === "shortner-cli-linux-amd64" && link.href.startsWith("blob:");
+			return link?.download === "qurvynex-cli-linux-amd64" && link.href.startsWith("blob:");
 		})()`, &binaryDownloadOK),
 	)
 	if err != nil {

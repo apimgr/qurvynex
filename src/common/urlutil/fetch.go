@@ -125,7 +125,7 @@ func FetchRemoteImage(ctx context.Context, rawURL string, cfg FetchRemoteImageCo
 	if err != nil {
 		return nil, "", fmt.Errorf("creating request: %w", err)
 	}
-	req.Header.Set("User-Agent", "shortner/branding-image")
+	req.Header.Set("User-Agent", "qurvynex/branding-image")
 	req.Header.Set("Accept", strings.Join(cfg.AllowedTypes, ", "))
 	resp, err := client.Do(req)
 	if err != nil {

@@ -12,7 +12,7 @@ import (
 func TestCompletionScriptAllShells(t *testing.T) {
 	for _, shell := range supportedShells {
 		t.Run(shell, func(t *testing.T) {
-			got := completionScript("shortner-cli", shell)
+			got := completionScript("qurvynex-cli", shell)
 			if got == "" {
 				t.Fatalf("completionScript(%q) returned empty output", shell)
 			}
@@ -94,11 +94,11 @@ func TestResolveShellAutoDetect(t *testing.T) {
 func TestInitSnippetAllShells(t *testing.T) {
 	for _, shell := range supportedShells {
 		t.Run(shell, func(t *testing.T) {
-			got := initSnippet("shortner-cli", shell)
+			got := initSnippet("qurvynex-cli", shell)
 			if got == "" {
 				t.Fatalf("initSnippet(%q) returned empty output", shell)
 			}
-			if !strings.Contains(got, "shortner-cli") {
+			if !strings.Contains(got, "qurvynex-cli") {
 				t.Fatalf("initSnippet(%q) does not mention the binary name: %q", shell, got)
 			}
 		})
@@ -110,7 +110,7 @@ func TestInitSnippetAllShells(t *testing.T) {
 func TestRunShellDispatch(t *testing.T) {
 	t.Run("completions", func(t *testing.T) {
 		var out, errOut bytes.Buffer
-		code := runShell(&out, &errOut, "shortner-cli", "completions", "bash")
+		code := runShell(&out, &errOut, "qurvynex-cli", "completions", "bash")
 		if code != ExitOK {
 			t.Fatalf("code = %d, want ExitOK", code)
 		}
@@ -122,7 +122,7 @@ func TestRunShellDispatch(t *testing.T) {
 	t.Run("completions unresolvable shell is a usage error", func(t *testing.T) {
 		t.Setenv("SHELL", "")
 		var out, errOut bytes.Buffer
-		code := runShell(&out, &errOut, "shortner-cli", "completions", "")
+		code := runShell(&out, &errOut, "qurvynex-cli", "completions", "")
 		if code != ExitUsage {
 			t.Fatalf("code = %d, want ExitUsage", code)
 		}
@@ -133,18 +133,18 @@ func TestRunShellDispatch(t *testing.T) {
 
 	t.Run("init", func(t *testing.T) {
 		var out, errOut bytes.Buffer
-		code := runShell(&out, &errOut, "shortner-cli", "init", "fish")
+		code := runShell(&out, &errOut, "qurvynex-cli", "init", "fish")
 		if code != ExitOK {
 			t.Fatalf("code = %d, want ExitOK", code)
 		}
-		if !strings.Contains(out.String(), "shortner-cli") {
+		if !strings.Contains(out.String(), "qurvynex-cli") {
 			t.Fatalf("out = %q", out.String())
 		}
 	})
 
 	t.Run("init invalid shell is a usage error", func(t *testing.T) {
 		var out, errOut bytes.Buffer
-		code := runShell(&out, &errOut, "shortner-cli", "init", "csh")
+		code := runShell(&out, &errOut, "qurvynex-cli", "init", "csh")
 		if code != ExitUsage {
 			t.Fatalf("code = %d, want ExitUsage", code)
 		}
@@ -152,18 +152,18 @@ func TestRunShellDispatch(t *testing.T) {
 
 	t.Run("bare shell prints help", func(t *testing.T) {
 		var out, errOut bytes.Buffer
-		code := runShell(&out, &errOut, "shortner-cli", "", "")
+		code := runShell(&out, &errOut, "qurvynex-cli", "", "")
 		if code != ExitOK {
 			t.Fatalf("code = %d, want ExitOK", code)
 		}
-		if !strings.Contains(out.String(), "shortner-cli") {
+		if !strings.Contains(out.String(), "qurvynex-cli") {
 			t.Fatalf("out = %q", out.String())
 		}
 	})
 
 	t.Run("help command", func(t *testing.T) {
 		var out, errOut bytes.Buffer
-		code := runShell(&out, &errOut, "shortner-cli", "help", "")
+		code := runShell(&out, &errOut, "qurvynex-cli", "help", "")
 		if code != ExitOK {
 			t.Fatalf("code = %d, want ExitOK", code)
 		}
@@ -171,7 +171,7 @@ func TestRunShellDispatch(t *testing.T) {
 
 	t.Run("unknown command is a usage error", func(t *testing.T) {
 		var out, errOut bytes.Buffer
-		code := runShell(&out, &errOut, "shortner-cli", "bogus", "")
+		code := runShell(&out, &errOut, "qurvynex-cli", "bogus", "")
 		if code != ExitUsage {
 			t.Fatalf("code = %d, want ExitUsage", code)
 		}
@@ -202,7 +202,7 @@ func TestDetectShell(t *testing.T) {
 // shell function identifiers.
 func TestSanitize(t *testing.T) {
 	cases := []struct{ in, want string }{
-		{"shortner-cli", "shortner_cli"},
+		{"qurvynex-cli", "qurvynex_cli"},
 		{"plain", "plain"},
 		{"a-b-c", "a_b_c"},
 		{"", ""},

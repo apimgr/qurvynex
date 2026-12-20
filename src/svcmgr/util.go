@@ -25,7 +25,7 @@ func containsWord(text, name string) bool {
 
 // hasPrefixWord reports whether the first whitespace-delimited field of
 // text (with any trailing colon removed) equals word — the shape of
-// `sv status` output, e.g. "run: shortner: (pid 123) 5s".
+// `sv status` output, e.g. "run: qurvynex: (pid 123) 5s".
 func hasPrefixWord(text, word string) bool {
 	fields := strings.Fields(text)
 	if len(fields) == 0 {

@@ -25,7 +25,7 @@ func clearDisplayEnv(t *testing.T) {
 }
 
 func TestSetupConnectionRequiresProjectDiscovery(t *testing.T) {
-	for _, project := range []string{"shortner", "another-project"} {
+	for _, project := range []string{"qurvynex", "another-project"} {
 		t.Run(project, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path != "/api/autodiscover" {
@@ -37,9 +37,9 @@ func TestSetupConnectionRequiresProjectDiscovery(t *testing.T) {
 			defer server.Close()
 			inputs := []textinput.Model{textinput.New(), textinput.New()}
 			inputs[fieldServer].SetValue(server.URL)
-			model := wizardModel{ctx: context.Background(), opts: Options{UserAgent: "shortner-cli/test", APIVersion: "v1", Language: "en"}, inputs: inputs}
+			model := wizardModel{ctx: context.Background(), opts: Options{UserAgent: "qurvynex-cli/test", APIVersion: "v1", Language: "en"}, inputs: inputs}
 			message := model.testConnection()().(testResultMsg)
-			if project == "shortner" {
+			if project == "qurvynex" {
 				if message.err != nil || message.doc == nil || message.doc.Name != project {
 					t.Fatalf("testConnection() = (%+v, %v), want project discovery", message.doc, message.err)
 				}
@@ -128,7 +128,7 @@ func TestRunModeErrorReturnsCancellationWithoutLaunchingTheWizard(t *testing.T) 
 		t.Skip("this test environment has a TTY or display attached; ModeError is not reachable here")
 	}
 
-	result, err := Run(context.Background(), Options{BinaryName: "shortner-cli"})
+	result, err := Run(context.Background(), Options{BinaryName: "qurvynex-cli"})
 	if err == nil {
 		t.Fatal("want an error when no terminal or display is available")
 	}

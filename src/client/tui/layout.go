@@ -1,6 +1,6 @@
 package tui
 
-import "github.com/apimgr/shortner/src/common/terminal"
+import "github.com/apimgr/qurvynex/src/common/terminal"
 
 // LayoutConfig provides TUI-specific layout settings for a SizeMode, per
 // AI.md PART 32 "TUI Responsive Layout".

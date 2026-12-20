@@ -16,7 +16,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/apimgr/shortner/src/certmgr"
+	"github.com/apimgr/qurvynex/src/certmgr"
 	"gopkg.in/yaml.v3"
 )
 

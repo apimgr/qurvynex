@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/apimgr/shortner/src/apperr"
+	"github.com/apimgr/qurvynex/src/apperr"
 )
 
 func TestRequestBodyDecodeErrorMapsSizeLimit(t *testing.T) {

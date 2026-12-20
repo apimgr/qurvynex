@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # @@License      : MIT
-# @@Description  : Verify a built shortner runtime image against AI.md PART 26
+# @@Description  : Verify a built qurvynex runtime image against AI.md PART 26
 
 set -eo pipefail
 
@@ -10,7 +10,7 @@ if [ -z "$image" ]; then
   exit 2
 fi
 
-project_name="${PROJECT_NAME:-shortner}"
+project_name="${PROJECT_NAME:-qurvynex}"
 timeout_seconds="${DOCKER_TIMEOUT:-3600}"
 require_overlay="${REQUIRE_OVERLAY:-0}"
 container_name="$project_name-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)"
@@ -83,7 +83,7 @@ if printf '%s' "$response" | jq -e '.status == "healthy"' >/dev/null 2>&1; then
   expected_status_code=0
 fi
 status_code=0
-__docker exec "$container_name" /usr/local/bin/shortner --status >/dev/null 2>&1 || status_code=$?
+__docker exec "$container_name" /usr/local/bin/qurvynex --status >/dev/null 2>&1 || status_code=$?
 if [ "$status_code" != "$expected_status_code" ]; then
   printf 'container --status exited %s, expected %s for health status %s\n' \
     "$status_code" "$expected_status_code" "$(printf '%s' "$response" | jq -r '.status')" >&2

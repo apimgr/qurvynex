@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/common/version"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/paths"
-	"github.com/apimgr/shortner/src/updater"
+	"github.com/apimgr/qurvynex/src/common/version"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/paths"
+	"github.com/apimgr/qurvynex/src/updater"
 )
 
 // updatePaths builds a throwaway Paths rooted in a temp dir so the update
@@ -46,7 +46,7 @@ func TestRunUpdateCheck(t *testing.T) {
 	p := updatePaths(t)
 	stubUpdater(t, &updater.Release{TagName: "v9.9.9"}, nil)
 
-	out, _, code := captureOutput(t, func() int { return runUpdate("shortner", p, "check", "") })
+	out, _, code := captureOutput(t, func() int { return runUpdate("qurvynex", p, "check", "") })
 	if code != 0 {
 		t.Fatalf("code = %d, want 0", code)
 	}
@@ -65,7 +65,7 @@ func TestRunUpdateCheckAlreadyCurrent(t *testing.T) {
 	p := updatePaths(t)
 	stubUpdater(t, nil, nil)
 
-	out, _, code := captureOutput(t, func() int { return runUpdate("shortner", p, "check", "") })
+	out, _, code := captureOutput(t, func() int { return runUpdate("qurvynex", p, "check", "") })
 	if code != 0 {
 		t.Errorf("code = %d, want 0 (AI.md PART 22: no update available is exit 0)", code)
 	}
@@ -78,7 +78,7 @@ func TestRunUpdateCheckError(t *testing.T) {
 	p := updatePaths(t)
 	stubUpdater(t, nil, errors.New("github is down"))
 
-	_, stderr, code := captureOutput(t, func() int { return runUpdate("shortner", p, "check", "") })
+	_, stderr, code := captureOutput(t, func() int { return runUpdate("qurvynex", p, "check", "") })
 	if code != 1 {
 		t.Errorf("code = %d, want 1", code)
 	}
@@ -100,7 +100,7 @@ func TestRunUpdateInstall(t *testing.T) {
 	for _, cmd := range []string{"", "yes"} {
 		t.Run("cmd="+cmd, func(t *testing.T) {
 			installed = ""
-			out, _, code := captureOutput(t, func() int { return runUpdate("shortner", p, cmd, "") })
+			out, _, code := captureOutput(t, func() int { return runUpdate("qurvynex", p, cmd, "") })
 			if code != 0 {
 				t.Fatalf("code = %d, want 0", code)
 			}
@@ -127,7 +127,7 @@ func TestRunUpdateInstallAlreadyCurrent(t *testing.T) {
 		return nil
 	}
 
-	out, _, code := captureOutput(t, func() int { return runUpdate("shortner", p, "yes", "") })
+	out, _, code := captureOutput(t, func() int { return runUpdate("qurvynex", p, "yes", "") })
 	if code != 0 {
 		t.Errorf("code = %d, want 0", code)
 	}
@@ -143,7 +143,7 @@ func TestRunUpdateInstallFailure(t *testing.T) {
 		return errors.New("checksum mismatch")
 	}
 
-	_, stderr, code := captureOutput(t, func() int { return runUpdate("shortner", p, "yes", "") })
+	_, stderr, code := captureOutput(t, func() int { return runUpdate("qurvynex", p, "yes", "") })
 	if code != 1 {
 		t.Errorf("code = %d, want 1", code)
 	}
@@ -156,7 +156,7 @@ func TestRunUpdateHelp(t *testing.T) {
 	p := updatePaths(t)
 	for _, cmd := range []string{"help", "--help", "-h"} {
 		t.Run(cmd, func(t *testing.T) {
-			out, _, code := captureOutput(t, func() int { return runUpdate("shortner", p, cmd, "") })
+			out, _, code := captureOutput(t, func() int { return runUpdate("qurvynex", p, cmd, "") })
 			if code != 0 {
 				t.Errorf("code = %d, want 0", code)
 			}
@@ -164,7 +164,7 @@ func TestRunUpdateHelp(t *testing.T) {
 				"check ",
 				"yes ",
 				"branch <name>",
-				"shortner --update branch beta",
+				"qurvynex --update branch beta",
 				"Branch:  stable",
 			} {
 				if !strings.Contains(out, want) {
@@ -182,7 +182,7 @@ func TestRunUpdateHelpShowsCachedLatest(t *testing.T) {
 		t.Fatalf("setup: %v", err)
 	}
 
-	out, _, code := captureOutput(t, func() int { return runUpdate("shortner", p, "help", "") })
+	out, _, code := captureOutput(t, func() int { return runUpdate("qurvynex", p, "help", "") })
 	if code != 0 {
 		t.Errorf("code = %d, want 0", code)
 	}
@@ -194,7 +194,7 @@ func TestRunUpdateHelpShowsCachedLatest(t *testing.T) {
 func TestRunUpdateBranchPersists(t *testing.T) {
 	p := updatePaths(t)
 
-	out, _, code := captureOutput(t, func() int { return runUpdate("shortner", p, "branch", "beta") })
+	out, _, code := captureOutput(t, func() int { return runUpdate("qurvynex", p, "branch", "beta") })
 	if code != 0 {
 		t.Fatalf("code = %d, want 0 (stderr-free branch switch); out = %q", code, out)
 	}
@@ -214,7 +214,7 @@ func TestRunUpdateBranchPersists(t *testing.T) {
 	}
 
 	// A second switch to the same channel is a no-op, not an error.
-	out, _, code = captureOutput(t, func() int { return runUpdate("shortner", p, "branch", "beta") })
+	out, _, code = captureOutput(t, func() int { return runUpdate("qurvynex", p, "branch", "beta") })
 	if code != 0 {
 		t.Errorf("code = %d, want 0 for an already-set branch", code)
 	}
@@ -227,7 +227,7 @@ func TestRunUpdateBranchInvalid(t *testing.T) {
 	p := updatePaths(t)
 	for _, name := range []string{"", "nightly", "STABLE "} {
 		t.Run("branch="+name, func(t *testing.T) {
-			_, stderr, code := captureOutput(t, func() int { return runUpdate("shortner", p, "branch", name) })
+			_, stderr, code := captureOutput(t, func() int { return runUpdate("qurvynex", p, "branch", name) })
 			if code != 1 {
 				t.Errorf("code = %d, want 1", code)
 			}
@@ -243,7 +243,7 @@ func TestRunUpdateBranchInvalid(t *testing.T) {
 
 func TestRunUpdateUnknownCommand(t *testing.T) {
 	p := updatePaths(t)
-	_, stderr, code := captureOutput(t, func() int { return runUpdate("shortner", p, "bogus", "") })
+	_, stderr, code := captureOutput(t, func() int { return runUpdate("qurvynex", p, "bogus", "") })
 	if code != 1 {
 		t.Errorf("code = %d, want 1", code)
 	}
@@ -298,11 +298,11 @@ func TestRecordUpdateState(t *testing.T) {
 
 func TestPrintUpdateHelpUsesConfiguredBranch(t *testing.T) {
 	p := updatePaths(t)
-	if _, _, code := captureOutput(t, func() int { return runUpdateBranch("shortner", p, "devel") }); code != 0 {
+	if _, _, code := captureOutput(t, func() int { return runUpdateBranch("qurvynex", p, "devel") }); code != 0 {
 		t.Fatalf("runUpdateBranch code = %d, want 0", code)
 	}
 
-	out, _, _ := captureOutput(t, func() int { printUpdateHelp("shortner", p); return 0 })
+	out, _, _ := captureOutput(t, func() int { printUpdateHelp("qurvynex", p); return 0 })
 	if !strings.Contains(out, "Branch:  devel") {
 		t.Errorf("output = %q, want the configured branch", out)
 	}

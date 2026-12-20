@@ -297,11 +297,11 @@ func FormatSecurityFields(format string, t time.Time, event string, fields map[s
 	case "", "fail2ban":
 		return FormatFail2ban(t, message)
 	case "syslog":
-		return FormatSyslogRFC5424(12, t, "-", "shortner", "-", event, message)
+		return FormatSyslogRFC5424(12, t, "-", "qurvynex", "-", event, message)
 	case "cef":
 		severity := 5
 		cleanFields["msg"] = message
-		return FormatCEF("apimgr", "shortner", "1", severity, event, message, cleanFields)
+		return FormatCEF("apimgr", "qurvynex", "1", severity, event, message, cleanFields)
 	case "json":
 		cleanFields["event"] = event
 		cleanFields["level"] = "WARN"

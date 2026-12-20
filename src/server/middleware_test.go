@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/apperr"
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/cache"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/security"
+	"github.com/apimgr/qurvynex/src/apperr"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/cache"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/security"
 )
 
 func TestIsHealthProbe(t *testing.T) {
@@ -609,7 +609,7 @@ func TestCORSMiddlewareAllowsLearnedDomain(t *testing.T) {
 	d := testDeps(t)
 	d.cors = config.CORS{Policy: "remote,https://configured.example.org", HasPolicy: true, AllowedOrigins: []string{"https://configured.example.org"}}
 	d.resolver = NewProxyResolver(nil)
-	d.resolver.ConfigureDomainLearning(config.URLDetection{Learning: true, MinSamples: 2, SampleWindow: "5m", LiveReload: true}, false, "shortner", nil)
+	d.resolver.ConfigureDomainLearning(config.URLDetection{Learning: true, MinSamples: 2, SampleWindow: "5m", LiveReload: true}, false, "qurvynex", nil)
 	d.resolver.observeTrustedURL("other.example.com", "https", "443")
 	d.resolver.observeTrustedURL("other.example.com", "https", "443")
 
@@ -636,7 +636,7 @@ func TestCORSMiddlewareWildcardIgnoresLearnedDomain(t *testing.T) {
 	d := testDeps(t)
 	d.cors = config.CORS{Policy: "*", HasPolicy: true}
 	d.resolver = NewProxyResolver(nil)
-	d.resolver.ConfigureDomainLearning(config.URLDetection{Learning: true, MinSamples: 2, SampleWindow: "5m", LiveReload: true}, false, "shortner", nil)
+	d.resolver.ConfigureDomainLearning(config.URLDetection{Learning: true, MinSamples: 2, SampleWindow: "5m", LiveReload: true}, false, "qurvynex", nil)
 	d.resolver.observeTrustedURL("one.example.com", "https", "443")
 	d.resolver.observeTrustedURL("api.example.com", "https", "443")
 

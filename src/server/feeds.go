@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/apimgr/shortner/src/db"
+	"github.com/apimgr/qurvynex/src/db"
 )
 
 const feedDescription = "Recent public short links"
@@ -203,7 +203,7 @@ func (sd *sitemapDeps) feedTitle() string {
 	if title := strings.TrimSpace(sd.branding.load(sd.cfg).Branding.Title); title != "" {
 		return truncateXMLText(title, 140)
 	}
-	return "Shortner"
+	return "Qurvynex"
 }
 
 func truncateXMLText(value string, maxRunes int) string {

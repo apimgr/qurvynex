@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/mode"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/mode"
 )
 
 // TestBuildPermissionsPolicy covers the empty-input boundary, the

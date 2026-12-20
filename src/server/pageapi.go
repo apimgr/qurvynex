@@ -5,10 +5,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/apperr"
-	"github.com/apimgr/shortner/src/common/i18n"
-	"github.com/apimgr/shortner/src/pgp"
-	"github.com/apimgr/shortner/src/security"
+	"github.com/apimgr/qurvynex/src/apperr"
+	"github.com/apimgr/qurvynex/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/pgp"
+	"github.com/apimgr/qurvynex/src/security"
 )
 
 func (fd *frontendDeps) homepageAPIHandler(w http.ResponseWriter, r *http.Request) {

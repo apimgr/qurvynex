@@ -10,7 +10,7 @@
 #   1. chromedp/headless-shell — the browser, exposing a CDP endpoint
 #   2. casjaysdev/go            — runs `go test -tags e2e ./tests/e2e/...`,
 #                                 which itself starts the server binary
-#   3. a temp dir on the host   — receives screenshots and HTML dumps for
+#   3. a temp dir on the local machine — receives screenshots and HTML dumps for
 #                                 failing tests (never the project dir)
 #
 # The three PART 28 tiers all run inside that go test invocation:

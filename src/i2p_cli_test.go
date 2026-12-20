@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/i2p"
-	"github.com/apimgr/shortner/src/paths"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/i2p"
+	"github.com/apimgr/qurvynex/src/paths"
 )
 
 // i2pTestPaths builds a Paths whose every directory lives under a fresh
@@ -23,7 +23,7 @@ func i2pTestPaths(t *testing.T) paths.Paths {
 		Data:       filepath.Join(base, "data"),
 		Logs:       filepath.Join(base, "logs"),
 		DB:         filepath.Join(base, "db"),
-		PIDFile:    filepath.Join(base, "run", "shortner.pid"),
+		PIDFile:    filepath.Join(base, "run", "qurvynex.pid"),
 	}
 }
 
@@ -53,7 +53,7 @@ func i2pDummyFile(t *testing.T) string {
 
 func TestRunI2PHelp(t *testing.T) {
 	for _, args := range [][]string{nil, {"help"}, {"--help"}, {"-h"}} {
-		out, _, code := captureOutput(t, func() int { return runI2P("shortner", i2pTestPaths(t), args) })
+		out, _, code := captureOutput(t, func() int { return runI2P("qurvynex", i2pTestPaths(t), args) })
 		if code != 0 {
 			t.Errorf("runI2P(%v) code = %d, want 0", args, code)
 		}
@@ -64,7 +64,7 @@ func TestRunI2PHelp(t *testing.T) {
 }
 
 func TestRunI2PUnknownCommand(t *testing.T) {
-	_, stderr, code := captureOutput(t, func() int { return runI2P("shortner", i2pTestPaths(t), []string{"bogus"}) })
+	_, stderr, code := captureOutput(t, func() int { return runI2P("qurvynex", i2pTestPaths(t), []string{"bogus"}) })
 	if code != 2 {
 		t.Errorf("code = %d, want 2", code)
 	}
@@ -161,7 +161,7 @@ func TestRunI2PValidateEnabledWithProvider(t *testing.T) {
 
 func TestRunI2PRegenerateNoAddress(t *testing.T) {
 	p := i2pTestPaths(t)
-	out, _, code := captureOutput(t, func() int { return runI2PRegenerate("shortner", p) })
+	out, _, code := captureOutput(t, func() int { return runI2PRegenerate("qurvynex", p) })
 	if code != 0 {
 		t.Errorf("code = %d, want 0", code)
 	}
@@ -191,7 +191,7 @@ func TestRunI2PRegenerateCancelled(t *testing.T) {
 	seedEepsiteAddress(t, p, "existingaddress1234.b32.i2p")
 	withPromptAnswer(t, "n")
 
-	out, _, code := captureOutput(t, func() int { return runI2PRegenerate("shortner", p) })
+	out, _, code := captureOutput(t, func() int { return runI2PRegenerate("qurvynex", p) })
 	if code != 1 {
 		t.Errorf("code = %d, want 1", code)
 	}
@@ -208,7 +208,7 @@ func TestRunI2PRegenerateConfirmed(t *testing.T) {
 	seedEepsiteAddress(t, p, "existingaddress1234.b32.i2p")
 	withPromptAnswer(t, "y")
 
-	out, _, code := captureOutput(t, func() int { return runI2PRegenerate("shortner", p) })
+	out, _, code := captureOutput(t, func() int { return runI2PRegenerate("qurvynex", p) })
 	if code != 0 {
 		t.Errorf("code = %d, want 0", code)
 	}

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # @@License      : MIT
-# @@Description  : Test the locally built shortner runtime image (AI.md PART 26)
+# @@Description  : Test the locally built qurvynex runtime image (AI.md PART 26)
 
 set -eo pipefail
 

@@ -16,8 +16,8 @@ import (
 // internalOrg and internalName are frozen project identifiers — see IDEA.md.
 const (
 	internalOrg  = "apimgr"
-	internalName = "shortner"
-	projectName  = "shortner"
+	internalName = "qurvynex"
+	projectName  = "qurvynex"
 )
 
 // ProjectName is the user-facing project name used in the filenames this

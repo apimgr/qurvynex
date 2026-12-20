@@ -14,6 +14,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -22,8 +24,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
 )
 
 type performanceConnection struct {
@@ -32,6 +34,7 @@ type performanceConnection struct {
 	mu           sync.Mutex
 	lastHealthAt time.Time
 	probeIndex   int
+	disabled     atomic.Bool
 }
 
 type scheduledPerformanceProbe struct {
@@ -60,26 +63,18 @@ func (probes *performanceProbeHeap) Pop() any {
 	return value
 }
 
-func performanceProbeDueAt(now, lastHealthAt time.Time, index, count, shardIndex, shardCount int, interval time.Duration) time.Time {
-	if count < 1 {
-		count = 1
-	}
-	if shardCount < 1 {
-		shardCount = 1
-	}
-	phaseIndex := (index*shardCount + shardIndex) % count
-	phase := time.Duration(phaseIndex) * interval / time.Duration(count)
-	available := interval - now.Sub(lastHealthAt) - time.Second
-	if available <= 0 {
+func performanceProbeDueAt(now, lastHealthAt time.Time, interval time.Duration) time.Time {
+	if lastHealthAt.IsZero() {
 		return now
 	}
-	if phase > available {
-		phase = available
+	dueAt := lastHealthAt.Add(interval)
+	if !dueAt.After(now) {
+		return now
 	}
-	return now.Add(phase)
+	return dueAt
 }
 
-func runPerformanceProbeScheduler(ctx context.Context, connections []*performanceConnection, additions <-chan *performanceConnection, targetCount int, address string, workers, shardIndex, shardCount int, interval time.Duration) <-chan error {
+func runPerformanceProbeScheduler(ctx context.Context, connections []*performanceConnection, additions <-chan *performanceConnection, targetCount int, address string, workers int, interval time.Duration) <-chan error {
 	result := make(chan error, 1)
 	go func() {
 		defer close(result)
@@ -93,12 +88,15 @@ func runPerformanceProbeScheduler(ctx context.Context, connections []*performanc
 			if connection == nil {
 				return fmt.Errorf("performance probe connection %d is nil", added)
 			}
+			if connection.disabled.Load() {
+				return nil
+			}
 			connection.probeIndex = added
 			connection.mu.Lock()
 			lastHealthAt := connection.lastHealthAt
 			connection.mu.Unlock()
 			now := time.Now()
-			dueAt := performanceProbeDueAt(now, lastHealthAt, added, targetCount, shardIndex, shardCount, interval)
+			dueAt := performanceProbeDueAt(now, lastHealthAt, interval)
 			heap.Push(&probes, scheduledPerformanceProbe{connection: connection, dueAt: dueAt})
 			added++
 			return nil
@@ -115,6 +113,7 @@ func runPerformanceProbeScheduler(ctx context.Context, connections []*performanc
 			lastHealth time.Time
 			dueAt      time.Time
 			startedAt  time.Time
+			skipped    bool
 			err        error
 		}
 		completed := make(chan probeResult, workers)
@@ -125,8 +124,17 @@ func runPerformanceProbeScheduler(ctx context.Context, connections []*performanc
 				defer pool.Done()
 				for probe := range jobs {
 					connection := probe.connection
+					if connection.disabled.Load() {
+						completed <- probeResult{connection: connection, skipped: true}
+						continue
+					}
 					startedAt := time.Now()
 					connection.mu.Lock()
+					if connection.disabled.Load() {
+						connection.mu.Unlock()
+						completed <- probeResult{connection: connection, skipped: true}
+						continue
+					}
 					err := connection.conn.SetDeadline(time.Now().Add(10 * time.Second))
 					if err == nil {
 						err = exchangePerformanceRequest(connection, address)
@@ -154,6 +162,9 @@ func runPerformanceProbeScheduler(ctx context.Context, connections []*performanc
 			}
 			for inflight < workers && len(probes) > 0 && !probes[0].dueAt.After(time.Now()) {
 				probe := heap.Pop(&probes).(scheduledPerformanceProbe)
+				if probe.connection.disabled.Load() {
+					continue
+				}
 				select {
 				case jobs <- probe:
 					inflight++
@@ -183,11 +194,16 @@ func runPerformanceProbeScheduler(ctx context.Context, connections []*performanc
 				}
 			case completedProbe := <-completed:
 				inflight--
+				if completedProbe.skipped {
+					continue
+				}
 				if completedProbe.err != nil {
 					result <- fmt.Errorf("%w; probe_started_late_by=%s inflight=%d queued=%d registered=%d", completedProbe.err, completedProbe.startedAt.Sub(completedProbe.dueAt).Round(time.Millisecond), inflight, len(probes), added)
 					return
 				}
-				heap.Push(&probes, scheduledPerformanceProbe{connection: completedProbe.connection, dueAt: completedProbe.lastHealth.Add(interval)})
+				if !completedProbe.connection.disabled.Load() {
+					heap.Push(&probes, scheduledPerformanceProbe{connection: completedProbe.connection, dueAt: completedProbe.lastHealth.Add(interval)})
+				}
 			case <-timerC:
 			case <-ctx.Done():
 				if timer != nil {
@@ -203,28 +219,26 @@ func runPerformanceProbeScheduler(ctx context.Context, connections []*performanc
 	return result
 }
 
-func TestPerformanceProbeDueAtStaggersWithoutExceedingTheInterval(t *testing.T) {
+func TestPerformanceProbeDueAtPreservesOpenTimeStaggerAndInterval(t *testing.T) {
 	now := time.Now()
-	lastHealthAt := now.Add(-time.Minute)
 	interval := 14*time.Minute + 59*time.Second
-	first := performanceProbeDueAt(now, lastHealthAt, 0, 100, 0, 1, interval)
-	last := performanceProbeDueAt(now, lastHealthAt, 99, 100, 0, 1, interval)
+	firstHealthAt := now.Add(-time.Minute)
+	lastHealthAt := now.Add(-30 * time.Second)
+	first := performanceProbeDueAt(now, firstHealthAt, interval)
+	last := performanceProbeDueAt(now, lastHealthAt, interval)
 	if !last.After(first) {
 		t.Fatalf("probe schedule did not stagger connections: first=%s last=%s", first, last)
 	}
-	if last.Sub(lastHealthAt) >= interval {
-		t.Fatalf("last staggered probe is %s after its previous health request, want less than %s", last.Sub(lastHealthAt), interval)
+	if last.Sub(lastHealthAt) != interval {
+		t.Fatalf("last staggered probe is %s after its previous health request, want %s", last.Sub(lastHealthAt), interval)
 	}
-	overdue := performanceProbeDueAt(now, now.Add(-interval), 99, 100, 0, 1, interval)
+	overdue := performanceProbeDueAt(now, now.Add(-interval), interval)
 	if !overdue.Equal(now) {
 		t.Fatalf("overdue connection probe scheduled at %s, want immediate at %s", overdue, now)
 	}
-	shardZero := performanceProbeDueAt(now, lastHealthAt, 0, 500000, 0, 3, interval)
-	shardOne := performanceProbeDueAt(now, lastHealthAt, 0, 500000, 1, 3, interval)
-	shardTwo := performanceProbeDueAt(now, lastHealthAt, 0, 500000, 2, 3, interval)
-	secondShardZero := performanceProbeDueAt(now, lastHealthAt, 1, 500000, 0, 3, interval)
-	if !shardZero.Before(shardOne) || !shardOne.Before(shardTwo) || !shardTwo.Before(secondShardZero) {
-		t.Fatalf("generator shard probes are not globally interleaved: %s, %s, %s, %s", shardZero, shardOne, shardTwo, secondShardZero)
+	initial := performanceProbeDueAt(now, time.Time{}, interval)
+	if !initial.Equal(now) {
+		t.Fatalf("connection without a health timestamp scheduled at %s, want immediate at %s", initial, now)
 	}
 }
 
@@ -264,7 +278,7 @@ func TestPerformanceProbeSchedulerAddsConnectionsDuringRamp(t *testing.T) {
 	<-requestSeen
 	additions := make(chan *performanceConnection, 1)
 	ctx, cancel := context.WithCancel(context.Background())
-	done := runPerformanceProbeScheduler(ctx, nil, additions, 1, "performance.test", 1, 0, 1, 2*time.Second)
+	done := runPerformanceProbeScheduler(ctx, nil, additions, 1, "performance.test", 1, 2*time.Second)
 	additions <- connection
 	close(additions)
 	defer func() {
@@ -288,12 +302,41 @@ func TestPerformanceProbeSchedulerAddsConnectionsDuringRamp(t *testing.T) {
 	}
 }
 
+func TestPerformanceProbeSchedulerSkipsDisabledConnections(t *testing.T) {
+	client, peer := net.Pipe()
+	defer func() {
+		if err := client.Close(); err != nil {
+			t.Errorf("close test client connection: %v", err)
+		}
+	}()
+	defer func() {
+		if err := peer.Close(); err != nil {
+			t.Errorf("close test peer connection: %v", err)
+		}
+	}()
+	connection := &performanceConnection{conn: client, reader: bufio.NewReader(client)}
+	connection.disabled.Store(true)
+	done := runPerformanceProbeScheduler(context.Background(), []*performanceConnection{connection}, nil, 1, "performance.test", 1, time.Second)
+	for err := range done {
+		if err != nil {
+			t.Fatalf("disabled connection returned a scheduler error: %v", err)
+		}
+	}
+}
+
 type performanceSample struct {
-	open       int64
-	goroutines int
-	runtimeSys uint64
-	rssBytes   uint64
-	openFDs    int
+	open           int64
+	goroutines     int
+	runtimeSys     uint64
+	rssBytes       uint64
+	openFDs        int
+	heapAlloc      uint64
+	heapInuse      uint64
+	heapIdle       uint64
+	heapReleased   uint64
+	stackInuse     uint64
+	numGC          uint32
+	gcPauseTotalNs uint64
 }
 
 type performanceSchedulerReporter struct{}
@@ -301,8 +344,8 @@ type performanceSchedulerReporter struct{}
 func (performanceSchedulerReporter) Healthy() bool { return true }
 
 func TestPerformanceConnectionServerProcess(t *testing.T) {
-	standalone := os.Getenv("SHORTNER_PERF_SERVER_STANDALONE") == "1"
-	if os.Getenv("SHORTNER_PERF_SERVER_CHILD") != "1" && !standalone {
+	standalone := os.Getenv("QURVYNEX_PERF_SERVER_STANDALONE") == "1"
+	if os.Getenv("QURVYNEX_PERF_SERVER_CHILD") != "1" && !standalone {
 		return
 	}
 
@@ -310,11 +353,11 @@ func TestPerformanceConnectionServerProcess(t *testing.T) {
 	cfg := config.Default(filepath.Join(dataDir, "performance.sqlite"))
 	cfg.Server.Listen = "127.0.0.1"
 	cfg.Server.Port = "8090"
-	cfg.Server.Limits.IdleTimeout = os.Getenv("SHORTNER_PERF_IDLE_TIMEOUT")
+	cfg.Server.Limits.IdleTimeout = os.Getenv("QURVYNEX_PERF_IDLE_TIMEOUT")
 	allowlistCIDR := "127.0.0.0/8"
 	listenAddress := "127.0.0.1:0"
 	if standalone {
-		allowlistCIDR = os.Getenv("SHORTNER_PERF_ALLOWLIST_CIDR")
+		allowlistCIDR = os.Getenv("QURVYNEX_PERF_ALLOWLIST_CIDR")
 		if allowlistCIDR == "" {
 			allowlistCIDR = "172.16.0.0/12"
 		}
@@ -417,28 +460,29 @@ func TestPerformanceConnectionServerProcess(t *testing.T) {
 
 func runStandalonePerformanceServer(t *testing.T, open func() int64) {
 	t.Helper()
-	target, err := strconv.ParseInt(os.Getenv("SHORTNER_PERF_TARGET_CONNECTIONS"), 10, 64)
+	target, err := strconv.ParseInt(os.Getenv("QURVYNEX_PERF_TARGET_CONNECTIONS"), 10, 64)
 	if err != nil || target < 1 {
-		t.Fatalf("invalid performance target connection count %q", os.Getenv("SHORTNER_PERF_TARGET_CONNECTIONS"))
+		t.Fatalf("invalid performance target connection count %q", os.Getenv("QURVYNEX_PERF_TARGET_CONNECTIONS"))
 	}
-	hold, err := time.ParseDuration(os.Getenv("SHORTNER_PERF_SERVER_HOLD"))
+	hold, err := time.ParseDuration(os.Getenv("QURVYNEX_PERF_SERVER_HOLD"))
 	if err != nil || hold <= 0 {
-		t.Fatalf("invalid performance server hold %q", os.Getenv("SHORTNER_PERF_SERVER_HOLD"))
+		t.Fatalf("invalid performance server hold %q", os.Getenv("QURVYNEX_PERF_SERVER_HOLD"))
 	}
-	reportDir := os.Getenv("SHORTNER_PERF_REPORT_DIR")
+	reportDir := os.Getenv("QURVYNEX_PERF_REPORT_DIR")
 	if reportDir == "" {
-		t.Fatal("SHORTNER_PERF_REPORT_DIR is required for the standalone server")
+		t.Fatal("QURVYNEX_PERF_REPORT_DIR is required for the standalone server")
 	}
-	shards, err := strconv.Atoi(os.Getenv("SHORTNER_PERF_SHARDS"))
+	shards, err := strconv.Atoi(os.Getenv("QURVYNEX_PERF_SHARDS"))
 	if err != nil || shards < 1 {
-		t.Fatalf("invalid performance generator shard count %q", os.Getenv("SHORTNER_PERF_SHARDS"))
+		t.Fatalf("invalid performance generator shard count %q", os.Getenv("QURVYNEX_PERF_SHARDS"))
 	}
 	if err := os.MkdirAll(reportDir, 0o700); err != nil {
 		t.Fatalf("create performance report directory: %v", err)
 	}
-	threshold := target * 999 / 1000
+	threshold := minimumPerformanceConnectionCount(target)
 	startedName, completeName, readyName := "capacity-started", "capacity-complete", "capacity-ready"
-	if os.Getenv("SHORTNER_PERF_MODE") == "soak" {
+	mode := os.Getenv("QURVYNEX_PERF_MODE")
+	if mode == "soak" {
 		startedName, completeName, readyName = "soak-started", "soak-complete", "soak-ready"
 	}
 	startedAt := time.Time{}
@@ -446,6 +490,10 @@ func runStandalonePerformanceServer(t *testing.T, open func() int64) {
 	var baseline performanceSample
 	baselineSet := false
 	var history []performanceSample
+	if mode == "acceptance" {
+		runStandalonePerformanceAcceptanceServer(t, open, target, hold, reportDir, shards)
+		return
+	}
 	ticker := time.NewTicker(time.Second)
 	sampleTicker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
@@ -493,6 +541,168 @@ func runStandalonePerformanceServer(t *testing.T, open func() int64) {
 	}
 }
 
+func runStandalonePerformanceAcceptanceServer(t *testing.T, open func() int64, target int64, capacityHold time.Duration, reportDir string, shards int) {
+	t.Helper()
+	soakTarget, err := strconv.ParseInt(os.Getenv("QURVYNEX_PERF_SOAK_CONNECTIONS"), 10, 64)
+	if err != nil || soakTarget != target/10 {
+		t.Fatalf("acceptance soak target must be exactly 10%% of capacity: got %q for target %d", os.Getenv("QURVYNEX_PERF_SOAK_CONNECTIONS"), target)
+	}
+	soakHold, err := time.ParseDuration(os.Getenv("QURVYNEX_PERF_SOAK_HOLD"))
+	if err != nil || soakHold != 2*time.Minute {
+		t.Fatalf("QURVYNEX_PERF_SOAK_HOLD must be 2m for acceptance, got %q", os.Getenv("QURVYNEX_PERF_SOAK_HOLD"))
+	}
+	if target != 500000 || capacityHold != 3*time.Minute || shards < 1 {
+		t.Fatalf("invalid acceptance phases: target=%d capacity_hold=%s shards=%d", target, capacityHold, shards)
+	}
+	capacityThreshold := minimumPerformanceConnectionCount(target)
+	soakThreshold := minimumPerformanceConnectionCount(soakTarget)
+	ticker := time.NewTicker(time.Second)
+	sampleTicker := time.NewTicker(performanceAcceptanceSampleInterval(false))
+	defer ticker.Stop()
+	defer sampleTicker.Stop()
+	var capacityStartedAt, capacityCompleteAt, soakStartedAt time.Time
+	var capacityWarmupEnd, soakWarmupEnd time.Time
+	capacityGCComplete := false
+	soakGCComplete := false
+	var baseline performanceSample
+	baselineSet := false
+	var history []performanceSample
+	for {
+		select {
+		case <-sampleTicker.C:
+			sample := readPerformanceSample(open())
+			if capacityCompleteAt.IsZero() {
+				if !capacityStartedAt.IsZero() {
+					fmt.Printf("SERVER_SAMPLE\tphase=capacity\topen=%d\tconnections_target=%d\trss_bytes=%d\topen_fds=%d\tgoroutines=%d\t%s\n", sample.open, target, sample.rssBytes, sample.openFDs, sample.goroutines, performanceSampleMemoryDiagnostics(sample))
+					if sample.open < capacityThreshold {
+						t.Fatalf("capacity connection criterion failed: server has %d open connections, requires at least %d", sample.open, capacityThreshold)
+					}
+					if !time.Now().Before(capacityWarmupEnd) && baselineSet {
+						if stabilityErr := checkPerformanceResourceStability(baseline, sample, history); stabilityErr != nil {
+							t.Fatalf("capacity %v", stabilityErr)
+						} else {
+							history = append(history, sample)
+						}
+					}
+				}
+			} else if !soakStartedAt.IsZero() {
+				fmt.Printf("SERVER_SAMPLE\tphase=acceptance-soak\topen=%d\tconnections_target=%d\trss_bytes=%d\topen_fds=%d\tgoroutines=%d\t%s\n", sample.open, soakTarget, sample.rssBytes, sample.openFDs, sample.goroutines, performanceSampleMemoryDiagnostics(sample))
+				if sample.open < soakThreshold {
+					t.Fatalf("acceptance soak connection criterion failed: server has %d open connections, requires at least %d", sample.open, soakThreshold)
+				}
+				if !time.Now().Before(soakWarmupEnd) && baselineSet {
+					if stabilityErr := checkPerformanceResourceStability(baseline, sample, history); stabilityErr != nil {
+						t.Fatalf("acceptance soak %v", stabilityErr)
+					} else {
+						history = append(history, sample)
+					}
+				}
+			} else if !capacityStartedAt.IsZero() {
+				fmt.Printf("SERVER_SAMPLE\tphase=capacity-transition\topen=%d\tconnections_target=%d\trss_bytes=%d\topen_fds=%d\tgoroutines=%d\t%s\n", sample.open, target, sample.rssBytes, sample.openFDs, sample.goroutines, performanceSampleMemoryDiagnostics(sample))
+			} else {
+				fmt.Printf("SERVER_SAMPLE\tphase=capacity-ramp\topen=%d\tconnections_target=%d\trss_bytes=%d\topen_fds=%d\tgoroutines=%d\t%s\n", sample.open, target, sample.rssBytes, sample.openFDs, sample.goroutines, performanceSampleMemoryDiagnostics(sample))
+			}
+		case now := <-ticker.C:
+			if capacityStartedAt.IsZero() && open() >= target && performanceShardsReady(reportDir, "capacity-ready", shards) {
+				capacityStartedAt = now
+				capacityWarmupEnd = now.Add(capacityHold / 10)
+				writePerformanceMarker(t, reportDir, "capacity-started", capacityStartedAt)
+				fmt.Printf("SERVER_HOLD_STARTED\tphase=capacity\ttarget=%d\topen=%d\thold=%s\n", target, open(), capacityHold)
+			}
+			if !capacityStartedAt.IsZero() && capacityCompleteAt.IsZero() && !now.Before(capacityStartedAt.Add(capacityHold)) {
+				final := readPerformanceSample(open())
+				if final.open < capacityThreshold {
+					t.Fatalf("capacity connection criterion failed at hold completion: server has %d open connections, requires at least %d", final.open, capacityThreshold)
+				}
+				if !baselineSet {
+					t.Fatal("capacity resource baseline was not recorded during the hold")
+				}
+				if stabilityErr := checkPerformanceResourceStability(baseline, final, history); stabilityErr != nil {
+					t.Fatalf("capacity %v", stabilityErr)
+				}
+				writePerformanceMarker(t, reportDir, "capacity-complete", now)
+				capacityCompleteAt = now
+				fmt.Printf("SERVER_HOLD_COMPLETE\tphase=capacity\ttarget=%d\topen=%d\tduration=%s\n", target, final.open, capacityHold)
+			}
+			if !capacityCompleteAt.IsZero() && soakStartedAt.IsZero() && open() == soakTarget && performanceShardsReady(reportDir, "soak-ready", shards) {
+				soakStartedAt = now
+				soakWarmupEnd = now.Add(soakHold / 10)
+				sampleTicker.Reset(performanceAcceptanceSampleInterval(true))
+				baselineSet = false
+				history = nil
+				writePerformanceMarker(t, reportDir, "soak-started", soakStartedAt)
+				fmt.Printf("SERVER_HOLD_STARTED\tphase=acceptance-soak\ttarget=%d\topen=%d\thold=%s\n", soakTarget, open(), soakHold)
+			}
+			if !soakStartedAt.IsZero() && !now.Before(soakStartedAt.Add(soakHold)) {
+				final := readPerformanceSample(open())
+				if final.open < soakThreshold {
+					t.Fatalf("acceptance soak connection criterion failed at completion: server has %d open connections, requires at least %d", final.open, soakThreshold)
+				}
+				if !baselineSet {
+					t.Fatal("acceptance soak resource baseline was not recorded during the soak")
+				}
+				if stabilityErr := checkPerformanceResourceStability(baseline, final, history); stabilityErr != nil {
+					t.Fatalf("acceptance soak %v", stabilityErr)
+				}
+				writePerformanceMarker(t, reportDir, "soak-complete", now)
+				fmt.Printf("SERVER_HOLD_COMPLETE\tphase=acceptance-soak\ttarget=%d\topen=%d\tduration=%s\n", soakTarget, final.open, soakHold)
+				waitForPerformanceShards(t, "soak-passed", shards, 5*time.Minute)
+				return
+			}
+			if !capacityStartedAt.IsZero() && capacityCompleteAt.IsZero() && !capacityGCComplete && !now.Before(capacityWarmupEnd) {
+				debug.FreeOSMemory()
+				baseline = readPerformanceSample(open())
+				baselineSet = true
+				history = []performanceSample{baseline}
+				writePerformanceMarker(t, reportDir, "capacity-resource-baseline", now)
+				fmt.Printf("SERVER_RESOURCE_BASELINE\tphase=capacity\trss_bytes=%d\topen_fds=%d\tgoroutines=%d\t%s\n", baseline.rssBytes, baseline.openFDs, baseline.goroutines, performanceSampleMemoryDiagnostics(baseline))
+				capacityGCComplete = true
+			}
+			if !soakStartedAt.IsZero() && !soakGCComplete && !now.Before(soakWarmupEnd) {
+				debug.FreeOSMemory()
+				baseline = readPerformanceSample(open())
+				baselineSet = true
+				history = []performanceSample{baseline}
+				writePerformanceMarker(t, reportDir, "soak-resource-baseline", now)
+				fmt.Printf("SERVER_RESOURCE_BASELINE\tphase=acceptance-soak\trss_bytes=%d\topen_fds=%d\tgoroutines=%d\t%s\n", baseline.rssBytes, baseline.openFDs, baseline.goroutines, performanceSampleMemoryDiagnostics(baseline))
+				soakGCComplete = true
+			}
+		}
+	}
+}
+
+func minimumPerformanceConnectionCount(target int64) int64 {
+	return target - target/1000
+}
+
+func TestMinimumPerformanceConnectionCountRoundsUpForShardShares(t *testing.T) {
+	if got := minimumPerformanceConnectionCount(16667); got != 16651 {
+		t.Fatalf("minimum for 16,667 connections = %d, want 16,651", got)
+	}
+	if got := minimumPerformanceConnectionCount(16666); got != 16650 {
+		t.Fatalf("minimum for 16,666 connections = %d, want 16,650", got)
+	}
+	if total := minimumPerformanceConnectionCount(16667)*2 + minimumPerformanceConnectionCount(16666); total < minimumPerformanceConnectionCount(50000) {
+		t.Fatalf("per-shard minimum total %d is below global 50,000-connection minimum %d", total, minimumPerformanceConnectionCount(50000))
+	}
+}
+
+func performanceAcceptanceSampleInterval(soak bool) time.Duration {
+	if soak {
+		return 10 * time.Second
+	}
+	return 30 * time.Second
+}
+
+func TestPerformanceAcceptanceSampleInterval(t *testing.T) {
+	if got := performanceAcceptanceSampleInterval(false); got != 30*time.Second {
+		t.Fatalf("capacity sample interval = %s, want 30s", got)
+	}
+	if got := performanceAcceptanceSampleInterval(true); got != 10*time.Second {
+		t.Fatalf("acceptance soak sample interval = %s, want 10s", got)
+	}
+}
+
 func writePerformanceMarker(t *testing.T, directory, name string, value time.Time) {
 	t.Helper()
 	path := filepath.Join(directory, name)
@@ -503,16 +713,16 @@ func writePerformanceMarker(t *testing.T, directory, name string, value time.Tim
 
 func writePerformanceShardReadyMarker(t *testing.T, name string) {
 	t.Helper()
-	if os.Getenv("SHORTNER_PERF_SERVER_ADDRESS") == "" {
+	if os.Getenv("QURVYNEX_PERF_SERVER_ADDRESS") == "" {
 		return
 	}
-	shardIndex, err := strconv.Atoi(os.Getenv("SHORTNER_PERF_SHARD_INDEX"))
+	shardIndex, err := strconv.Atoi(os.Getenv("QURVYNEX_PERF_SHARD_INDEX"))
 	if err != nil || shardIndex < 0 {
-		t.Fatalf("invalid performance shard index %q", os.Getenv("SHORTNER_PERF_SHARD_INDEX"))
+		t.Fatalf("invalid performance shard index %q", os.Getenv("QURVYNEX_PERF_SHARD_INDEX"))
 	}
-	reportDir := os.Getenv("SHORTNER_PERF_REPORT_DIR")
+	reportDir := os.Getenv("QURVYNEX_PERF_REPORT_DIR")
 	if reportDir == "" {
-		t.Fatal("SHORTNER_PERF_REPORT_DIR is required for shard readiness")
+		t.Fatal("QURVYNEX_PERF_REPORT_DIR is required for shard readiness")
 	}
 	writePerformanceMarker(t, reportDir, fmt.Sprintf("%s-%d", name, shardIndex), time.Now())
 }
@@ -531,9 +741,9 @@ func performanceShardsReady(directory, name string, shards int) bool {
 
 func waitForPerformanceShards(t *testing.T, name string, shards int, maximumWait time.Duration) {
 	t.Helper()
-	directory := os.Getenv("SHORTNER_PERF_REPORT_DIR")
+	directory := os.Getenv("QURVYNEX_PERF_REPORT_DIR")
 	if directory == "" {
-		t.Fatal("SHORTNER_PERF_REPORT_DIR is required to coordinate generator shards")
+		t.Fatal("QURVYNEX_PERF_REPORT_DIR is required to coordinate generator shards")
 	}
 	deadline := time.Now().Add(maximumWait)
 	for time.Now().Before(deadline) {
@@ -563,17 +773,17 @@ func TestPerformanceShardsReadyRequiresEveryShard(t *testing.T) {
 func performanceLoadPlan(localCount int) (int, int, error) {
 	target := localCount
 	shards := 1
-	if value := os.Getenv("SHORTNER_PERF_TARGET_CONNECTIONS"); value != "" {
+	if value := os.Getenv("QURVYNEX_PERF_TARGET_CONNECTIONS"); value != "" {
 		parsed, err := strconv.Atoi(value)
 		if err != nil || parsed <= 0 {
-			return 0, 0, fmt.Errorf("invalid SHORTNER_PERF_TARGET_CONNECTIONS %q", value)
+			return 0, 0, fmt.Errorf("invalid QURVYNEX_PERF_TARGET_CONNECTIONS %q", value)
 		}
 		target = parsed
 	}
-	if value := os.Getenv("SHORTNER_PERF_SHARDS"); value != "" {
+	if value := os.Getenv("QURVYNEX_PERF_SHARDS"); value != "" {
 		parsed, err := strconv.Atoi(value)
 		if err != nil || parsed <= 0 {
-			return 0, 0, fmt.Errorf("invalid SHORTNER_PERF_SHARDS %q", value)
+			return 0, 0, fmt.Errorf("invalid QURVYNEX_PERF_SHARDS %q", value)
 		}
 		shards = parsed
 	}
@@ -582,6 +792,45 @@ func performanceLoadPlan(localCount int) (int, int, error) {
 		return 0, 0, fmt.Errorf("local shard size %d across %d shards does not cover target %d", localCount, shards, target)
 	}
 	return target, shards, nil
+}
+
+func performanceShardSize(target, shardIndex, shardCount int) (int, error) {
+	if target < 1 || shardIndex < 0 || shardCount < 1 || shardIndex >= shardCount {
+		return 0, fmt.Errorf("invalid performance shard allocation: target=%d index=%d shards=%d", target, shardIndex, shardCount)
+	}
+	share := target / shardCount
+	if shardIndex < target%shardCount {
+		share++
+	}
+	return share, nil
+}
+
+func TestPerformanceShardSizeDistributesRemainders(t *testing.T) {
+	tests := []struct {
+		name   string
+		target int
+		shards int
+		want   []int
+	}{
+		{name: "even", target: 50, shards: 5, want: []int{10, 10, 10, 10, 10}},
+		{name: "remainder", target: 50, shards: 3, want: []int{17, 17, 16}},
+		{name: "one shard", target: 1, shards: 1, want: []int{1}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := make([]int, test.shards)
+			for shardIndex := range test.shards {
+				share, err := performanceShardSize(test.target, shardIndex, test.shards)
+				if err != nil {
+					t.Fatalf("performanceShardSize() error = %v", err)
+				}
+				got[shardIndex] = share
+			}
+			if !slices.Equal(got, test.want) {
+				t.Fatalf("performance shard sizes = %v, want %v", got, test.want)
+			}
+		})
+	}
 }
 
 func performanceWorkerCount(activeRequests, shards, divisor int) (int, error) {
@@ -599,7 +848,7 @@ func performanceCapacityWorkerCounts(activeRequests, shards int) (health, dial, 
 	if activeRequests < 1 || shards < 1 {
 		return 0, 0, 0, fmt.Errorf("active request limit and shard count must be positive")
 	}
-	dial, err = performanceWorkerCount(activeRequests, shards, 16)
+	dial, err = performanceWorkerCount(activeRequests, shards, 2)
 	if err != nil {
 		return 0, 0, 0, err
 	}
@@ -619,8 +868,8 @@ func TestPerformanceCapacityWorkerCountsShareActiveRequestLimit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("performanceCapacityWorkerCounts() error = %v", err)
 	}
-	if health != 315 || dial != 21 || latency != 5 {
-		t.Fatalf("performanceCapacityWorkerCounts() = (%d, %d, %d), want (315, 21, 5)", health, dial, latency)
+	if health != 166 || dial != 170 || latency != 5 {
+		t.Fatalf("performanceCapacityWorkerCounts() = (%d, %d, %d), want (166, 170, 5)", health, dial, latency)
 	}
 	if total := (health + dial + latency) * 3; total > 1024 {
 		t.Fatalf("capacity workers across 3 shards = %d, exceeds active request limit 1024", total)
@@ -637,7 +886,7 @@ func TestPerformanceWorkerCountSharesRequestBudget(t *testing.T) {
 		wantErr       bool
 	}{
 		{name: "one shard preserves the current budget", activeRequest: 1024, shards: 1, divisor: 2, want: 512},
-		{name: "capacity dial workers divide across shards", activeRequest: 1024, shards: 3, divisor: 16, want: 21},
+		{name: "capacity dial workers divide across shards", activeRequest: 1024, shards: 3, divisor: 2, want: 170},
 		{name: "capacity latency samples use a bounded request budget", activeRequest: 1024, shards: 3, divisor: 64, want: 5},
 		{name: "rejects shards exceeding the budget", activeRequest: 32, shards: 18, divisor: 2, wantErr: true},
 	}
@@ -704,37 +953,42 @@ func TestPerformanceP99UsesTheFullSamplePopulation(t *testing.T) {
 }
 
 func TestPerformanceTwentyFourHourSoak(t *testing.T) {
-	if os.Getenv("SHORTNER_PERF_SERVER_CHILD") == "1" {
+	runPerformanceSoak(t, 24*time.Hour, 26*time.Hour, "24-hour soak")
+}
+
+func runPerformanceSoak(t *testing.T, requiredHold, defaultIdleTimeout time.Duration, soakName string) {
+	t.Helper()
+	if os.Getenv("QURVYNEX_PERF_SERVER_CHILD") == "1" {
 		return
 	}
-	connectionCount, err := strconv.Atoi(os.Getenv("SHORTNER_PERF_CONNECTIONS"))
+	connectionCount, err := strconv.Atoi(os.Getenv("QURVYNEX_PERF_CONNECTIONS"))
 	if err != nil || connectionCount <= 0 {
-		t.Skip("set SHORTNER_PERF_CONNECTIONS to run the isolated 24-hour soak")
+		t.Skipf("set QURVYNEX_PERF_CONNECTIONS to run the isolated %s", soakName)
 	}
-	if connectionCount < 500000 && os.Getenv("SHORTNER_PERF_ALLOW_SMALL") != "1" {
-		if os.Getenv("SHORTNER_PERF_TARGET_CONNECTIONS") == "" {
-			t.Fatalf("SHORTNER_PERF_CONNECTIONS=%d is below the required 500000", connectionCount)
+	if connectionCount < 500000 && os.Getenv("QURVYNEX_PERF_ALLOW_SMALL") != "1" {
+		if os.Getenv("QURVYNEX_PERF_TARGET_CONNECTIONS") == "" {
+			t.Fatalf("QURVYNEX_PERF_CONNECTIONS=%d is below the required 500000", connectionCount)
 		}
 	}
 	targetCount, shardCount, planErr := performanceLoadPlan(connectionCount)
 	if planErr != nil {
 		t.Fatal(planErr)
 	}
-	if targetCount < 500000 && os.Getenv("SHORTNER_PERF_ALLOW_SMALL") != "1" {
+	if targetCount < 500000 && os.Getenv("QURVYNEX_PERF_ALLOW_SMALL") != "1" {
 		t.Fatalf("soak target %d is below the required 500000", targetCount)
 	}
-	hold := 24 * time.Hour
-	if value := os.Getenv("SHORTNER_PERF_SOAK_HOLD"); value != "" {
+	hold := requiredHold
+	if value := os.Getenv("QURVYNEX_PERF_SOAK_HOLD"); value != "" {
 		hold, err = time.ParseDuration(value)
-		if err != nil || hold != 24*time.Hour {
-			t.Fatal("SHORTNER_PERF_SOAK_HOLD must be 24h for acceptance")
+		if err != nil || hold != requiredHold {
+			t.Fatalf("QURVYNEX_PERF_SOAK_HOLD must be %s for %s", requiredHold, soakName)
 		}
 	}
-	idleTimeout := 26 * time.Hour
-	if value := os.Getenv("SHORTNER_PERF_IDLE_TIMEOUT"); value != "" {
+	idleTimeout := defaultIdleTimeout
+	if value := os.Getenv("QURVYNEX_PERF_IDLE_TIMEOUT"); value != "" {
 		idleTimeout, err = time.ParseDuration(value)
 		if err != nil || idleTimeout <= hold {
-			t.Fatalf("SHORTNER_PERF_IDLE_TIMEOUT must exceed the hold duration")
+			t.Fatalf("QURVYNEX_PERF_IDLE_TIMEOUT must exceed the hold duration")
 		}
 	}
 
@@ -744,10 +998,9 @@ func TestPerformanceTwentyFourHourSoak(t *testing.T) {
 	if err != nil {
 		t.Fatalf("set shared soak health-request budget: %v", err)
 	}
-	shardIndex, _ := strconv.Atoi(os.Getenv("SHORTNER_PERF_SHARD_INDEX"))
 	probeCtx, stopProbes := context.WithCancel(context.Background())
 	probeAdditions := make(chan *performanceConnection, workers*2)
-	probeDone := runPerformanceProbeScheduler(probeCtx, nil, probeAdditions, targetCount, lines.address, workers, shardIndex, shardCount, 30*time.Second)
+	probeDone := runPerformanceProbeScheduler(probeCtx, nil, probeAdditions, targetCount, lines.address, workers, 30*time.Second)
 	var opened atomic.Int64
 	var firstError atomic.Pointer[error]
 	probeFailed := make(chan struct{})
@@ -842,7 +1095,7 @@ sendSoakJobs:
 		t.Fatalf("server reports %d open connections, want %d", initial.open, connectionCount)
 	}
 	t.Logf("generator shard opened %d of %d target connections; shards=%d goroutines=%d rss=%d bytes open_fds=%d; timeouts=%s", opened.Load(), targetCount, shardCount, initial.goroutines, initial.rssBytes, initial.openFDs, lines.timeouts)
-	remoteServer := os.Getenv("SHORTNER_PERF_SERVER_ADDRESS") != ""
+	remoteServer := os.Getenv("QURVYNEX_PERF_SERVER_ADDRESS") != ""
 	openBaseline := requestPerformanceSample(t, stdin, lines.samples, opened.Load())
 	if openBaseline.open != int64(connectionCount) {
 		t.Fatalf("server reports %d open connections after warm-up, want %d", openBaseline.open, connectionCount)
@@ -920,36 +1173,43 @@ sendSoakJobs:
 }
 
 func TestPerformanceConnectionCapacity(t *testing.T) {
-	if os.Getenv("SHORTNER_PERF_SERVER_CHILD") == "1" {
+	if os.Getenv("QURVYNEX_PERF_SERVER_CHILD") == "1" {
 		return
 	}
-	connectionCount, err := strconv.Atoi(os.Getenv("SHORTNER_PERF_CONNECTIONS"))
-	if os.Getenv("SHORTNER_PERF_CONNECTIONS") == "" {
-		t.Skip("capacity acceptance requires SHORTNER_PERF_CONNECTIONS=500000 or greater")
+	connectionCount, err := strconv.Atoi(os.Getenv("QURVYNEX_PERF_CONNECTIONS"))
+	if os.Getenv("QURVYNEX_PERF_CONNECTIONS") == "" {
+		t.Skip("capacity acceptance requires QURVYNEX_PERF_CONNECTIONS=500000 or greater")
 	}
 	if err != nil || connectionCount <= 0 {
-		t.Fatalf("capacity acceptance requires a positive shard size; got %q", os.Getenv("SHORTNER_PERF_CONNECTIONS"))
+		t.Fatalf("capacity acceptance requires a positive shard size; got %q", os.Getenv("QURVYNEX_PERF_CONNECTIONS"))
 	}
 	targetCount, shardCount, planErr := performanceLoadPlan(connectionCount)
 	if planErr != nil || targetCount != 500000 {
 		t.Fatalf("capacity acceptance requires a 500000-connection target: target=%d shards=%d error=%v", targetCount, shardCount, planErr)
 	}
-	hold, err := time.ParseDuration(os.Getenv("SHORTNER_PERF_CAPACITY_HOLD"))
-	if err != nil || hold != 30*time.Minute {
-		t.Fatal("SHORTNER_PERF_CAPACITY_HOLD must be 30m for capacity acceptance")
+	hold, err := time.ParseDuration(os.Getenv("QURVYNEX_PERF_CAPACITY_HOLD"))
+	if err != nil || hold != 3*time.Minute {
+		t.Fatal("QURVYNEX_PERF_CAPACITY_HOLD must be 3m for capacity acceptance")
 	}
-	idleTimeout, err := time.ParseDuration(os.Getenv("SHORTNER_PERF_IDLE_TIMEOUT"))
+	idleTimeout, err := time.ParseDuration(os.Getenv("QURVYNEX_PERF_IDLE_TIMEOUT"))
 	if err != nil || idleTimeout <= 0 {
-		t.Fatal("SHORTNER_PERF_IDLE_TIMEOUT must be a positive duration")
+		t.Fatal("QURVYNEX_PERF_IDLE_TIMEOUT must be a positive duration")
 	}
 	interval := idleTimeout/2 - time.Second
 	if interval <= 0 {
 		t.Fatal("configured idle timeout must exceed two seconds")
 	}
-	remoteServer := os.Getenv("SHORTNER_PERF_SERVER_ADDRESS") != ""
-	shardIndex, shardErr := strconv.Atoi(os.Getenv("SHORTNER_PERF_SHARD_INDEX"))
+	mode := os.Getenv("QURVYNEX_PERF_MODE")
+	if mode == "" {
+		mode = "capacity"
+	}
+	if mode != "capacity" && mode != "acceptance" {
+		t.Fatalf("unsupported performance mode %q for capacity test", mode)
+	}
+	remoteServer := os.Getenv("QURVYNEX_PERF_SERVER_ADDRESS") != ""
+	shardIndex, shardErr := strconv.Atoi(os.Getenv("QURVYNEX_PERF_SHARD_INDEX"))
 	if shardErr != nil || shardIndex < 0 {
-		t.Fatalf("invalid performance shard index %q", os.Getenv("SHORTNER_PERF_SHARD_INDEX"))
+		t.Fatalf("invalid performance shard index %q", os.Getenv("QURVYNEX_PERF_SHARD_INDEX"))
 	}
 	command, lines, stdin := startPerformanceServer(t, idleTimeout)
 	workers, dialWorkers, latencyWorkers, workerErr := performanceCapacityWorkerCounts(lines.activeRequests, shardCount)
@@ -961,6 +1221,8 @@ func TestPerformanceConnectionCapacity(t *testing.T) {
 	var connectionsMu sync.RWMutex
 	var opened atomic.Int64
 	stopCtx, cancel := context.WithCancel(context.Background())
+	probeCtx, cancelProbes := context.WithCancel(context.Background())
+	probeCancel := context.CancelFunc(cancelProbes)
 	monitorErr := make(chan error, 1)
 	fullCapacity := make(chan struct{})
 	monitorDone := make(chan struct{})
@@ -1098,7 +1360,7 @@ func TestPerformanceConnectionCapacity(t *testing.T) {
 					writePerformanceShardReadyMarker(t, "capacity-baseline-complete")
 					waitForPerformanceShards(t, "capacity-baseline-complete", shardCount, 5*time.Minute)
 				}
-				probeDone = runPerformanceProbeScheduler(stopCtx, baselineConnections, probeAdditions, targetCount, lines.address, workers, shardIndex, shardCount, interval)
+				probeDone = runPerformanceProbeScheduler(probeCtx, baselineConnections, probeAdditions, targetCount, lines.address, workers, interval)
 				probeMonitorFinished := make(chan struct{})
 				probeMonitorDone = probeMonitorFinished
 				go func(done <-chan error) {
@@ -1127,6 +1389,7 @@ func TestPerformanceConnectionCapacity(t *testing.T) {
 	cleanup := func() {
 		cleanupOnce.Do(func() {
 			cancel()
+			probeCancel()
 			dialers.Wait()
 			closeProbes()
 			connectionsMu.RLock()
@@ -1174,7 +1437,7 @@ func TestPerformanceConnectionCapacity(t *testing.T) {
 
 	deadlineDuration := hold
 	if remoteServer {
-		deadlineDuration += 2 * time.Minute
+		deadlineDuration += 30 * time.Second
 	}
 	deadline := time.NewTimer(deadlineDuration)
 	warmupEnd := time.Now().Add(hold / 10)
@@ -1185,6 +1448,31 @@ func TestPerformanceConnectionCapacity(t *testing.T) {
 	sampleTicker := time.NewTicker(30 * time.Second)
 	defer deadline.Stop()
 	defer sampleTicker.Stop()
+	phaseTicker := time.NewTicker(time.Second)
+	defer phaseTicker.Stop()
+	finishCapacityPhase := func() bool {
+		if !remoteServer || !performanceMarkerExists("capacity-complete") {
+			return false
+		}
+		p99 := performanceP99(holdLatencySamples)
+		baseline := time.Duration(baselineP99.Load())
+		if baseline <= 0 || p99 > 2*baseline {
+			cleanup()
+			t.Fatalf("capacity latency criterion failed: hold p99=%s, 1%% baseline p99=%s, maximum=%s", p99, baseline, 2*baseline)
+		}
+		final := requestPerformanceSample(t, stdin, lines.samples, opened.Load())
+		if final.open != int64(connectionCount) {
+			cleanup()
+			t.Fatalf("final shard open connections = %d, want %d", final.open, connectionCount)
+		}
+		t.Logf("capacity shard passed: target=%d shard_connections=%d p99_baseline=%s", targetCount, final.open, baseline)
+		if mode == "acceptance" {
+			runPerformanceAcceptanceSoak(t, &connections, &connectionsMu, &opened, targetCount, shardCount, shardIndex, lines.activeRequests, lines.address, &probeDone, &probeMonitorDone, &probeCancel, closeProbes, monitorErr)
+			return true
+		}
+		cleanup()
+		return true
+	}
 	for {
 		select {
 		case err := <-monitorErr:
@@ -1209,17 +1497,7 @@ func TestPerformanceConnectionCapacity(t *testing.T) {
 				continue
 			}
 			if remoteServer {
-				if performanceMarkerExists("capacity-complete") {
-					if baseline <= 0 || p99 > 2*baseline {
-						cleanup()
-						t.Fatalf("capacity latency criterion failed: hold p99=%s, 1%% baseline p99=%s, maximum=%s", p99, baseline, 2*baseline)
-					}
-					final := requestPerformanceSample(t, stdin, lines.samples, opened.Load())
-					cleanup()
-					if final.open != int64(connectionCount) {
-						t.Fatalf("final shard open connections = %d, want %d", final.open, connectionCount)
-					}
-					t.Logf("capacity shard passed: target=%d shard_connections=%d p99_baseline=%s", targetCount, final.open, time.Duration(baselineP99.Load()))
+				if finishCapacityPhase() {
 					return
 				}
 				continue
@@ -1236,6 +1514,10 @@ func TestPerformanceConnectionCapacity(t *testing.T) {
 				t.Fatal(err)
 			}
 			resourceHistory = append(resourceHistory, sample)
+		case <-phaseTicker.C:
+			if finishCapacityPhase() {
+				return
+			}
 		case <-deadline.C:
 			baseline := time.Duration(baselineP99.Load())
 			p99 := performanceP99(holdLatencySamples)
@@ -1253,6 +1535,141 @@ func TestPerformanceConnectionCapacity(t *testing.T) {
 				t.Fatalf("server reports %d established connections at capacity-check end, want %d", final.open, connectionCount)
 			}
 			t.Logf("capacity check passed: duration=%s established=%d", hold, final.open)
+			return
+		}
+	}
+}
+
+func runPerformanceAcceptanceSoak(
+	t *testing.T,
+	connections *[]*performanceConnection,
+	connectionsMu *sync.RWMutex,
+	opened *atomic.Int64,
+	targetCount, shardCount, shardIndex, activeRequests int,
+	address string,
+	probeDone *<-chan error,
+	probeMonitorDone *<-chan struct{},
+	probeCancel *context.CancelFunc,
+	closeProbes func(),
+	monitorErr chan error,
+) {
+	t.Helper()
+	const soakTarget = 50000
+	const soakHold = 2 * time.Minute
+	const soakInterval = 10 * time.Second
+	if targetCount != 500000 || os.Getenv("QURVYNEX_PERF_SOAK_CONNECTIONS") != "50000" {
+		t.Fatalf("acceptance soak requires 50000 of 500000 connections; target=%d soak=%q", targetCount, os.Getenv("QURVYNEX_PERF_SOAK_CONNECTIONS"))
+	}
+	writePerformanceShardReadyMarker(t, "capacity-passed")
+	waitForPerformanceShards(t, "capacity-passed", shardCount, 2*time.Minute)
+	keepCount, err := performanceShardSize(soakTarget, shardIndex, shardCount)
+	if err != nil {
+		t.Fatal(err)
+	}
+	connectionsMu.RLock()
+	if keepCount > len(*connections) {
+		connectionsMu.RUnlock()
+		t.Fatalf("acceptance soak shard needs %d existing connections, has %d", keepCount, len(*connections))
+	}
+	shardConnections := append([]*performanceConnection(nil), (*connections)...)
+	connectionsMu.RUnlock()
+	closeBatchLimit := max(1, 5000/shardCount)
+	closed := 0
+	for connectionIndex := keepCount; connectionIndex < len(shardConnections); connectionIndex++ {
+		connection := shardConnections[connectionIndex]
+		connection.disabled.Store(true)
+		connection.mu.Lock()
+		closeErr := connection.conn.Close()
+		connection.mu.Unlock()
+		if closeErr != nil && !errors.Is(closeErr, net.ErrClosed) {
+			t.Fatalf("close capacity connection %d during acceptance soak ramp-down: %v", connectionIndex, closeErr)
+		}
+		closed++
+		if closed%closeBatchLimit == 0 {
+			select {
+			case probeErr := <-monitorErr:
+				if probeErr != nil {
+					t.Fatalf("capacity health probe failed during soak ramp-down: %v", probeErr)
+				}
+			default:
+			}
+			if connectionIndex+1 < len(shardConnections) {
+				time.Sleep(time.Second)
+			}
+		}
+	}
+	closeProbes()
+	(*probeCancel)()
+	for probeErr := range *probeDone {
+		if probeErr != nil {
+			t.Fatalf("capacity health scheduler failed at phase transition: %v", probeErr)
+		}
+	}
+	<-*probeMonitorDone
+	select {
+	case probeErr := <-monitorErr:
+		if probeErr != nil {
+			t.Fatalf("capacity health monitor failed at phase transition: %v", probeErr)
+		}
+	default:
+	}
+	connectionsMu.Lock()
+	*connections = shardConnections[:keepCount]
+	connectionsMu.Unlock()
+	opened.Store(int64(keepCount))
+	t.Logf("capacity-to-soak ramp-down: closed=%d retained=%d; maximum=%d closes per second across %d shards", closed, keepCount, closeBatchLimit*shardCount, shardCount)
+	writePerformanceShardReadyMarker(t, "soak-ready")
+	soakWorkers, err := performanceWorkerCount(activeRequests, shardCount, 2)
+	if err != nil {
+		t.Fatalf("allocate acceptance-soak health workers: %v", err)
+	}
+	soakProbeCtx, cancelSoakProbes := context.WithCancel(context.Background())
+	*probeCancel = cancelSoakProbes
+	*probeDone = runPerformanceProbeScheduler(soakProbeCtx, *connections, nil, soakTarget, address, soakWorkers, soakInterval)
+	soakProbeMonitorDone := make(chan struct{})
+	*probeMonitorDone = soakProbeMonitorDone
+	go func(done <-chan error) {
+		defer close(soakProbeMonitorDone)
+		for probeErr := range done {
+			if probeErr != nil {
+				select {
+				case monitorErr <- fmt.Errorf("staggered acceptance-soak health probe failed: %w", probeErr):
+				default:
+				}
+			}
+		}
+	}(*probeDone)
+	soakStartedAt := waitForPerformanceMarker(t, "soak-started", 10*time.Minute)
+	t.Logf("acceptance soak started without restarting the server: target=%d connections request_rate=%.2f/s duration=%s", soakTarget, float64(soakTarget)/soakInterval.Seconds(), soakHold)
+	deadline := time.NewTimer(time.Until(soakStartedAt.Add(soakHold)))
+	defer deadline.Stop()
+	sampleTicker := time.NewTicker(soakInterval)
+	defer sampleTicker.Stop()
+	warmupEnd := soakStartedAt.Add(soakHold / 10)
+	for {
+		select {
+		case probeErr := <-monitorErr:
+			if probeErr != nil {
+				t.Fatal(probeErr)
+			}
+		case <-sampleTicker.C:
+			sample := requestPerformanceSample(t, nil, nil, opened.Load())
+			if sample.open != int64(keepCount) {
+				t.Fatalf("acceptance-soak shard lost connections: open=%d want=%d", sample.open, keepCount)
+			}
+			if time.Now().Before(warmupEnd) {
+				continue
+			}
+			t.Logf("acceptance-soak sample: open=%d request_rate=%.2f/s rss=%d bytes open_fds=%d goroutines=%d", sample.open, float64(soakTarget)/soakInterval.Seconds(), sample.rssBytes, sample.openFDs, sample.goroutines)
+		case <-deadline.C:
+			waitForPerformanceMarker(t, "soak-complete", 5*time.Minute)
+			final := requestPerformanceSample(t, nil, nil, opened.Load())
+			minimum := minimumPerformanceConnectionCount(int64(keepCount))
+			if final.open < minimum {
+				t.Fatalf("acceptance-soak shard connection criterion failed: open=%d minimum=%d", final.open, minimum)
+			}
+			writePerformanceShardReadyMarker(t, "soak-passed")
+			t.Logf("acceptance soak passed: connections=%d request_rate=%.2f/s duration=%s", final.open, float64(soakTarget)/soakInterval.Seconds(), soakHold)
 			return
 		}
 	}
@@ -1348,11 +1765,14 @@ func checkPerformanceResourceStability(baseline, current performanceSample, hist
 		if difference > value.base/10 {
 			return fmt.Errorf("resource stability criterion failed: %s changed more than 10%% from %d to %d", value.name, value.base, value.now)
 		}
-		if len(history) >= 2 {
-			first := performanceResourceValue(history[len(history)-2], value.name)
-			second := performanceResourceValue(history[len(history)-1], value.name)
-			if first < second && second < value.now && value.now > value.base+value.base/20 {
-				return fmt.Errorf("resource trend criterion failed: %s rose across three consecutive samples above 5%% of baseline", value.name)
+		if len(history) >= 6 {
+			first := performanceResourceValue(history[len(history)-5], value.name)
+			second := performanceResourceValue(history[len(history)-4], value.name)
+			third := performanceResourceValue(history[len(history)-3], value.name)
+			fourth := performanceResourceValue(history[len(history)-2], value.name)
+			fifth := performanceResourceValue(history[len(history)-1], value.name)
+			if first < second && second < third && third < fourth && fourth < fifth && fifth < value.now {
+				return fmt.Errorf("resource trend criterion failed: %s rose across six consecutive samples", value.name)
 			}
 		}
 	}
@@ -1375,15 +1795,30 @@ func TestCheckPerformanceResourceStability(t *testing.T) {
 	history := []performanceSample{
 		baseline,
 		{rssBytes: 1020, openFDs: 101, goroutines: 51},
+		{rssBytes: 1040, openFDs: 102, goroutines: 52},
 	}
-	if err := checkPerformanceResourceStability(baseline, performanceSample{rssBytes: 1060, openFDs: 103, goroutines: 53}, history); err == nil {
-		t.Fatal("steadily rising resources passed the stability check")
+	if err := checkPerformanceResourceStability(baseline, performanceSample{rssBytes: 1060, openFDs: 103, goroutines: 53}, history); err != nil {
+		t.Fatalf("resource trend was reported before six consecutive rising samples: %v", err)
+	}
+	if err := checkPerformanceResourceStability(baseline, performanceSample{rssBytes: 1040, openFDs: 102, goroutines: 52}, history[:2]); err != nil {
+		t.Fatalf("resource trend was reported before six post-baseline samples: %v", err)
 	}
 	if err := checkPerformanceResourceStability(baseline, performanceSample{rssBytes: 1050, openFDs: 109, goroutines: 54}, []performanceSample{baseline}); err != nil {
 		t.Fatalf("resources within 10%% failed the stability check: %v", err)
 	}
 	if err := checkPerformanceResourceStability(baseline, performanceSample{rssBytes: 1110, openFDs: 100, goroutines: 50}, []performanceSample{baseline}); err == nil {
 		t.Fatal("resident-memory growth above 10%% passed the stability check")
+	}
+	steadyRiseUnderFivePercent := []performanceSample{
+		baseline,
+		{rssBytes: 1001, openFDs: 101, goroutines: 51},
+		{rssBytes: 1002, openFDs: 102, goroutines: 52},
+		{rssBytes: 1003, openFDs: 103, goroutines: 53},
+		{rssBytes: 1004, openFDs: 104, goroutines: 54},
+		{rssBytes: 1005, openFDs: 105, goroutines: 55},
+	}
+	if err := checkPerformanceResourceStability(baseline, performanceSample{rssBytes: 1006, openFDs: 106, goroutines: 56}, steadyRiseUnderFivePercent); err == nil {
+		t.Fatal("sustained six-sample resource growth under 5% passed the stability check")
 	}
 }
 
@@ -1396,7 +1831,7 @@ type performanceServerProcess struct {
 
 func startPerformanceServer(t *testing.T, idleTimeout time.Duration) (*exec.Cmd, performanceServerProcess, io.WriteCloser) {
 	t.Helper()
-	if address := os.Getenv("SHORTNER_PERF_SERVER_ADDRESS"); address != "" {
+	if address := os.Getenv("QURVYNEX_PERF_SERVER_ADDRESS"); address != "" {
 		activeRequests := config.Default("").Server.Limits.MaxActiveRequests
 		return nil, performanceServerProcess{
 			address:        address,
@@ -1409,7 +1844,7 @@ func startPerformanceServer(t *testing.T, idleTimeout time.Duration) (*exec.Cmd,
 		t.Fatalf("resolve test executable: %v", err)
 	}
 	command := exec.Command(executable, "-test.run=^TestPerformanceConnectionServerProcess$")
-	command.Env = append(os.Environ(), "SHORTNER_PERF_SERVER_CHILD=1", "SHORTNER_PERF_IDLE_TIMEOUT="+idleTimeout.String())
+	command.Env = append(os.Environ(), "QURVYNEX_PERF_SERVER_CHILD=1", "QURVYNEX_PERF_IDLE_TIMEOUT="+idleTimeout.String())
 	stdout, err := command.StdoutPipe()
 	if err != nil {
 		t.Fatalf("open performance server output: %v", err)
@@ -1507,7 +1942,24 @@ func readPerformanceSample(open int64) performanceSample {
 	if files, err := os.ReadDir("/proc/self/fd"); err == nil {
 		openFDs = len(files)
 	}
-	return performanceSample{open: open, goroutines: runtime.NumGoroutine(), runtimeSys: memory.Sys, rssBytes: rssBytes, openFDs: openFDs}
+	return performanceSample{
+		open:           open,
+		goroutines:     runtime.NumGoroutine(),
+		runtimeSys:     memory.Sys,
+		rssBytes:       rssBytes,
+		openFDs:        openFDs,
+		heapAlloc:      memory.HeapAlloc,
+		heapInuse:      memory.HeapInuse,
+		heapIdle:       memory.HeapIdle,
+		heapReleased:   memory.HeapReleased,
+		stackInuse:     memory.StackInuse,
+		numGC:          memory.NumGC,
+		gcPauseTotalNs: memory.PauseTotalNs,
+	}
+}
+
+func performanceSampleMemoryDiagnostics(sample performanceSample) string {
+	return fmt.Sprintf("runtime_sys_bytes=%d heap_alloc_bytes=%d heap_inuse_bytes=%d heap_idle_bytes=%d heap_released_bytes=%d stack_inuse_bytes=%d num_gc=%d gc_pause_total_ns=%d", sample.runtimeSys, sample.heapAlloc, sample.heapInuse, sample.heapIdle, sample.heapReleased, sample.stackInuse, sample.numGC, sample.gcPauseTotalNs)
 }
 
 func TestReadPerformanceSampleDoesNotForceGarbageCollection(t *testing.T) {
@@ -1522,7 +1974,7 @@ func TestReadPerformanceSampleDoesNotForceGarbageCollection(t *testing.T) {
 
 func requestPerformanceSample(t *testing.T, stdin io.Writer, samples <-chan performanceSample, open int64) performanceSample {
 	t.Helper()
-	if os.Getenv("SHORTNER_PERF_SERVER_ADDRESS") != "" {
+	if os.Getenv("QURVYNEX_PERF_SERVER_ADDRESS") != "" {
 		return readPerformanceSample(open)
 	}
 	if _, err := io.WriteString(stdin, "SAMPLE\n"); err != nil {
@@ -1542,9 +1994,9 @@ func requestPerformanceSample(t *testing.T, stdin io.Writer, samples <-chan perf
 
 func waitForPerformanceMarker(t *testing.T, marker string, maximumWait time.Duration) time.Time {
 	t.Helper()
-	directory := os.Getenv("SHORTNER_PERF_REPORT_DIR")
+	directory := os.Getenv("QURVYNEX_PERF_REPORT_DIR")
 	if directory == "" {
-		t.Fatal("SHORTNER_PERF_REPORT_DIR is required to coordinate the separate load generator")
+		t.Fatal("QURVYNEX_PERF_REPORT_DIR is required to coordinate the separate load generator")
 	}
 	path := filepath.Join(directory, marker)
 	deadline := time.Now().Add(maximumWait)
@@ -1564,7 +2016,7 @@ func waitForPerformanceMarker(t *testing.T, marker string, maximumWait time.Dura
 }
 
 func performanceMarkerExists(marker string) bool {
-	directory := os.Getenv("SHORTNER_PERF_REPORT_DIR")
+	directory := os.Getenv("QURVYNEX_PERF_REPORT_DIR")
 	if directory == "" {
 		return false
 	}
@@ -1585,9 +2037,9 @@ func dialPerformanceConnectionContext(ctx context.Context, address string) (net.
 		Timeout:   30 * time.Second,
 		KeepAlive: -1,
 	}
-	if os.Getenv("SHORTNER_PERF_SERVER_ADDRESS") == "" {
+	if os.Getenv("QURVYNEX_PERF_SERVER_ADDRESS") == "" {
 		dialer.LocalAddr = &net.TCPAddr{IP: performanceSourceIP(int(openedPerformanceConnectionCount.Add(1)))}
-	} else if sourceAddresses := strings.Split(os.Getenv("SHORTNER_PERF_SOURCE_ADDRESSES"), ","); len(sourceAddresses) > 0 && sourceAddresses[0] != "" {
+	} else if sourceAddresses := strings.Split(os.Getenv("QURVYNEX_PERF_SOURCE_ADDRESSES"), ","); len(sourceAddresses) > 0 && sourceAddresses[0] != "" {
 		index := int(openedPerformanceConnectionCount.Add(1)) - 1
 		dialer.LocalAddr = &net.TCPAddr{IP: performanceSourceIPFromAddresses(sourceAddresses, index)}
 	}

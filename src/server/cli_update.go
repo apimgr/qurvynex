@@ -18,14 +18,14 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/fqdn"
-	"github.com/apimgr/shortner/src/paths"
-	"github.com/apimgr/shortner/src/security"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/fqdn"
+	"github.com/apimgr/qurvynex/src/paths"
+	"github.com/apimgr/qurvynex/src/security"
 )
 
-var cliBinaryName = regexp.MustCompile(`^shortner-cli-(linux|darwin|windows|freebsd)-(amd64|arm64)(\.exe)?$`)
+var cliBinaryName = regexp.MustCompile(`^qurvynex-cli-(linux|darwin|windows|freebsd)-(amd64|arm64)(\.exe)?$`)
 
 type cliBinaryVersion struct {
 	Version string `json:"version"`

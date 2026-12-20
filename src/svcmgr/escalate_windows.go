@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"unsafe"
 
-	"github.com/apimgr/shortner/src/paths"
+	"github.com/apimgr/qurvynex/src/paths"
 	"golang.org/x/sys/windows"
 )
 

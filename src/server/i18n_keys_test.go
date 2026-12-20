@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/common/i18n"
 )
 
 var templateTranslationCall = regexp.MustCompile(`{{\s*(?:t|tf|tp)\s+[^\"]*\"([a-z][a-z0-9_.]*)\"`)

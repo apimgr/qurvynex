@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/apimgr/shortner/src/common/httputil"
+	"github.com/apimgr/qurvynex/src/common/httputil"
 )
 
 // wantsText reports whether req should receive the text/plain rendering

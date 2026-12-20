@@ -24,8 +24,8 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"github.com/apimgr/shortner/src/metrics"
-	"github.com/apimgr/shortner/src/pgp"
+	"github.com/apimgr/qurvynex/src/metrics"
+	"github.com/apimgr/qurvynex/src/pgp"
 	"github.com/google/uuid"
 )
 
@@ -370,9 +370,8 @@ func isWindowsDrivePath(path string) bool {
 	return len(path) >= 3 && ((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z')) && path[1] == ':' && (path[2] == '\\' || path[2] == '/')
 }
 
-// createStatements are the idempotent CREATE TABLE / CREATE INDEX
-// statements applied on every startup, per AI.md PART 10 "Schema Updates
-// (Idempotent Approach)". Table shapes: links/clicks from IDEA.md
+// createStatements lists idempotent table and index declarations; EnsureSchema
+// runs its table and index entries in separate schema phases. Table shapes: links/clicks from IDEA.md
 // "Data models"; api_tokens verbatim from AI.md PART 8 "API Tokens"
 // schema; app_secrets from AI.md PART 11 "Cryptographic Keys"; pgp_keys
 // stores the non-secret metadata from AI.md PART 11 "Keypair properties".
@@ -404,6 +403,11 @@ var createStatements = []string{
 		hour_start INTEGER PRIMARY KEY,
 		requests INTEGER NOT NULL DEFAULT 0
 	)`,
+	`CREATE TABLE IF NOT EXISTS owners (
+		id TEXT PRIMARY KEY,
+		created_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),
+		last_seen_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now'))
+	)`,
 	`CREATE TABLE IF NOT EXISTS links (
 		id              INTEGER PRIMARY KEY AUTOINCREMENT,
 		short_code      TEXT NOT NULL UNIQUE,
@@ -429,11 +433,6 @@ var createStatements = []string{
 	`CREATE INDEX IF NOT EXISTS idx_clicks_link_id ON clicks(link_id)`,
 	`CREATE INDEX IF NOT EXISTS idx_clicks_timestamp ON clicks(timestamp)`,
 
-	`CREATE TABLE IF NOT EXISTS owners (
-		id TEXT PRIMARY KEY,
-		created_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),
-		last_seen_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now'))
-	)`,
 	`CREATE TABLE IF NOT EXISTS api_tokens (
 		id TEXT PRIMARY KEY,
 		owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
@@ -595,9 +594,8 @@ var createStatements = []string{
 	`CREATE INDEX IF NOT EXISTS idx_audit_target ON audit_log(target_type, target_id)`,
 }
 
-// schemaUpdates holds idempotent ALTER TABLE / index additions applied
-// after createStatements, per AI.md PART 10 "Schema Updates". New entries
-// are appended here (never edited in place) as the schema grows.
+// schemaUpdates lists idempotent column additions and data backfills. EnsureSchema
+// runs every column addition before any data backfill, per AI.md PART 10.
 var schemaUpdates = []string{
 	`ALTER TABLE app_secrets ADD COLUMN version INTEGER NOT NULL DEFAULT 1`,
 	`ALTER TABLE app_secrets ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''`,
@@ -628,6 +626,8 @@ var schemaUpdates = []string{
 	`ALTER TABLE scheduler_tasks ADD COLUMN locked_by TEXT`,
 	`ALTER TABLE scheduler_tasks ADD COLUMN locked_at INTEGER`,
 	`ALTER TABLE api_tokens ADD COLUMN token_last4 TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE api_tokens ADD COLUMN scope TEXT NOT NULL DEFAULT 'read-write' CHECK (scope IN ('read', 'read-write', 'global'))`,
+	`ALTER TABLE security_reports ADD COLUMN id_window BIGINT`,
 	`ALTER TABLE security_reports ADD COLUMN cve_id TEXT`,
 }
 
@@ -647,16 +647,45 @@ func markSchemaMigrationDegraded(statement string, err error) {
 func EnsureSchema(ctx context.Context, sqlDB Handle) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	if err := migrateLegacyOwnerSchema(ctx, sqlDB); err != nil {
-		markSchemaMigrationDegraded("legacy owner schema", err)
+	for _, stmt := range createStatements {
+		if !strings.HasPrefix(stmt, "CREATE TABLE") {
+			continue
+		}
+		if _, err := sqlDB.ExecContext(ctx, stmt); err != nil {
+			markSchemaMigrationDegraded(stmt, err)
+		}
 	}
 	if err := migrateCanonicalSchedulerColumns(ctx, sqlDB); err != nil {
 		markSchemaMigrationDegraded("canonical scheduler columns", err)
 	}
-	for _, stmt := range createStatements {
-		if _, err := sqlDB.ExecContext(ctx, stmt); err != nil {
+	if err := ensureLegacyOwnerColumns(ctx, sqlDB); err != nil {
+		markSchemaMigrationDegraded("legacy owner columns", err)
+	}
+	if err := ensureLegacyTokenPublicIDColumn(ctx, sqlDB); err != nil {
+		markSchemaMigrationDegraded("legacy token public ID column", err)
+	}
+	for _, stmt := range schemaUpdates {
+		if _, _, ok := schemaAddColumn(stmt); !ok {
+			continue
+		}
+		table, column, _ := schemaAddColumn(stmt)
+		if table == "security_reports" && column == "id_window" {
+			continue
+		}
+		if columnExists(ctx, sqlDB, table, column) {
+			continue
+		}
+		if _, err := sqlDB.ExecContext(ctx, stmt); err != nil && !isColumnExistsError(err, handleDialect(sqlDB)) {
 			markSchemaMigrationDegraded(stmt, err)
 		}
+	}
+	if err := migrateSecurityReportIDWindowSchema(ctx, sqlDB); err != nil {
+		markSchemaMigrationDegraded("security_reports id_window migration", err)
+		checkPostMigrationSchema(ctx, sqlDB)
+		return nil
+	}
+	if err := migrateLegacyOwnerData(ctx, sqlDB); err != nil {
+		markSchemaMigrationDegraded("legacy owner data", err)
 	}
 	if _, err := sqlDB.ExecContext(ctx, `INSERT OR IGNORE INTO owners(id) VALUES ('system')`); err != nil {
 		markSchemaMigrationDegraded("create system owner", err)
@@ -665,17 +694,12 @@ func EnsureSchema(ctx context.Context, sqlDB Handle) error {
 		markSchemaMigrationDegraded("ensure token public IDs", err)
 	}
 	for _, stmt := range schemaUpdates {
-		if table, column, ok := schemaAddColumn(stmt); ok && columnExists(ctx, sqlDB, table, column) {
+		if _, _, ok := schemaAddColumn(stmt); ok {
 			continue
 		}
-		if _, err := sqlDB.ExecContext(ctx, stmt); err != nil && !isColumnExistsError(err, handleDialect(sqlDB)) {
+		if _, err := sqlDB.ExecContext(ctx, stmt); err != nil {
 			markSchemaMigrationDegraded(stmt, err)
 		}
-	}
-	if err := migrateSecurityReportIDWindow(ctx, sqlDB); err != nil {
-		markSchemaMigrationDegraded("security_reports id_window migration", err)
-		checkPostMigrationSchema(ctx, sqlDB)
-		return nil
 	}
 	if columnExists(ctx, sqlDB, "security_reports", "sealed") {
 		if err := migrateLegacySecurityReportBodies(ctx, sqlDB); err != nil {
@@ -684,11 +708,41 @@ func EnsureSchema(ctx context.Context, sqlDB Handle) error {
 			return nil
 		}
 	}
+	for _, stmt := range createStatements {
+		if !strings.HasPrefix(stmt, "CREATE INDEX") && !strings.HasPrefix(stmt, "CREATE UNIQUE INDEX") {
+			continue
+		}
+		if _, err := sqlDB.ExecContext(ctx, stmt); err != nil {
+			markSchemaMigrationDegraded(stmt, err)
+		}
+	}
+	if columnExists(ctx, sqlDB, "api_tokens", "public_id") {
+		statement := `CREATE UNIQUE INDEX IF NOT EXISTS idx_api_tokens_public_id ON api_tokens(public_id)`
+		if _, err := sqlDB.ExecContext(ctx, statement); err != nil {
+			markSchemaMigrationDegraded(statement, err)
+		}
+	}
 	if _, err := sqlDB.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_security_reports_status ON security_reports(status, created_at)`); err != nil {
 		markSchemaMigrationDegraded(`CREATE INDEX IF NOT EXISTS idx_security_reports_status ON security_reports(status, created_at)`, err)
 	}
 	checkPostMigrationSchema(ctx, sqlDB)
 	return nil
+}
+
+func migrateSecurityReportIDWindowSchema(ctx context.Context, sqlDB Handle) error {
+	return withMigrationTransaction(ctx, sqlDB, func(tx *sql.Tx) error {
+		if !columnExistsTx(ctx, tx, "security_reports", "id_window") {
+			if _, err := tx.ExecContext(ctx, `ALTER TABLE security_reports ADD COLUMN id_window BIGINT`); err != nil {
+				return fmt.Errorf("db: add security_reports.id_window: %w", err)
+			}
+		}
+		if columnExistsTx(ctx, tx, "security_reports", "created_at") && columnExistsTx(ctx, tx, "security_reports", "received_at") {
+			if _, err := tx.ExecContext(ctx, `UPDATE security_reports SET created_at = received_at WHERE created_at = 0`); err != nil {
+				return fmt.Errorf("db: restore security report creation times: %w", err)
+			}
+		}
+		return migrateSecurityReportIDWindowTx(ctx, tx)
+	})
 }
 
 func schemaAddColumn(statement string) (table, column string, ok bool) {
@@ -762,78 +816,45 @@ func checkPostMigrationSchema(ctx context.Context, handle Handle) {
 	}
 }
 
-// migrateSecurityReportIDWindow adds and backfills the report's 48-hour
-// validation window as one schema transaction. A malformed legacy timestamp
-// aborts the transaction so startup can enter maintenance without guessing.
-func migrateSecurityReportIDWindow(ctx context.Context, sqlDB Handle) error {
-	return withMigrationTransaction(ctx, sqlDB, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `PRAGMA table_info(security_reports)`)
-		if err != nil {
-			return fmt.Errorf("db: inspect security report window schema: %w", err)
-		}
-		hasWindow := false
-		for rows.Next() {
-			var cid, notnull, pk int
-			var name, kind string
-			var defaultValue any
-			if err := rows.Scan(&cid, &name, &kind, &notnull, &defaultValue, &pk); err != nil {
-				_ = rows.Close()
-				return fmt.Errorf("db: inspect security report window schema: %w", err)
-			}
-			if name == "id_window" {
-				hasWindow = true
-			}
-		}
-		if err := rows.Err(); err != nil {
-			_ = rows.Close()
-			return fmt.Errorf("db: inspect security report window schema: %w", err)
-		}
-		if err := rows.Close(); err != nil {
-			return fmt.Errorf("db: close security report window schema: %w", err)
-		}
-		if !hasWindow {
-			if _, err := tx.ExecContext(ctx, `ALTER TABLE security_reports ADD COLUMN id_window BIGINT`); err != nil {
-				return fmt.Errorf("db: add security report window column: %w", err)
-			}
-		}
-
-		pending, err := tx.QueryContext(ctx, `SELECT tracking_id, created_at FROM security_reports WHERE id_window IS NULL`)
-		if err != nil {
-			return fmt.Errorf("db: read security report window migration rows: %w", err)
-		}
-		type reportWindow struct {
-			id     string
-			window int64
-		}
-		var updates []reportWindow
-		for pending.Next() {
-			var id string
-			var created any
-			if err := pending.Scan(&id, &created); err != nil {
-				_ = pending.Close()
-				return fmt.Errorf("db: read security report window migration row: %w", err)
-			}
-			seconds, ok := parseCreatedAtUnix(created)
-			if !ok {
-				_ = pending.Close()
-				return fmt.Errorf("db: security report %s has an unparseable created_at; refusing to guess its validation window", id)
-			}
-			updates = append(updates, reportWindow{id: id, window: floorWindow(seconds, 172800)})
-		}
-		if err := pending.Err(); err != nil {
+// migrateSecurityReportIDWindowTx backfills the phase-two column with its
+// 48-hour validation window. A malformed timestamp aborts the transaction.
+func migrateSecurityReportIDWindowTx(ctx context.Context, tx *sql.Tx) error {
+	pending, err := tx.QueryContext(ctx, `SELECT tracking_id, created_at FROM security_reports WHERE id_window IS NULL`)
+	if err != nil {
+		return fmt.Errorf("db: read security report window migration rows: %w", err)
+	}
+	type reportWindow struct {
+		id     string
+		window int64
+	}
+	var updates []reportWindow
+	for pending.Next() {
+		var id string
+		var created any
+		if err := pending.Scan(&id, &created); err != nil {
 			_ = pending.Close()
-			return fmt.Errorf("db: read security report window migration rows: %w", err)
+			return fmt.Errorf("db: read security report window migration row: %w", err)
 		}
-		if err := pending.Close(); err != nil {
-			return fmt.Errorf("db: close security report window migration rows: %w", err)
+		seconds, ok := parseCreatedAtUnix(created)
+		if !ok {
+			_ = pending.Close()
+			return fmt.Errorf("db: security report %s has an unparseable created_at; refusing to guess its validation window", id)
 		}
-		for _, item := range updates {
-			if _, err := tx.ExecContext(ctx, `UPDATE security_reports SET id_window=? WHERE tracking_id=? AND id_window IS NULL`, item.window, item.id); err != nil {
-				return fmt.Errorf("db: backfill security report %s validation window: %w", item.id, err)
-			}
+		updates = append(updates, reportWindow{id: id, window: floorWindow(seconds, 172800)})
+	}
+	if err := pending.Err(); err != nil {
+		_ = pending.Close()
+		return fmt.Errorf("db: read security report window migration rows: %w", err)
+	}
+	if err := pending.Close(); err != nil {
+		return fmt.Errorf("db: close security report window migration rows: %w", err)
+	}
+	for _, item := range updates {
+		if _, err := tx.ExecContext(ctx, `UPDATE security_reports SET id_window=? WHERE tracking_id=? AND id_window IS NULL`, item.window, item.id); err != nil {
+			return fmt.Errorf("db: backfill security report %s validation window: %w", item.id, err)
 		}
-		return nil
-	})
+	}
+	return nil
 }
 
 func parseCreatedAtUnix(value any) (int64, bool) {
@@ -907,16 +928,6 @@ func ensureTokenPublicIDs(ctx context.Context, sqlDB Handle) error {
 	if err := rows.Close(); err != nil {
 		return fmt.Errorf("db: close token id schema: %w", err)
 	}
-	if integerKey && !columnExists(ctx, sqlDB, "api_tokens", "public_id") {
-		if _, err := sqlDB.ExecContext(ctx, `ALTER TABLE api_tokens ADD COLUMN public_id TEXT`); err != nil {
-			return fmt.Errorf("db: add token public id: %w", err)
-		}
-	}
-	if !columnExists(ctx, sqlDB, "api_tokens", "scope") {
-		if _, err := sqlDB.ExecContext(ctx, `ALTER TABLE api_tokens ADD COLUMN scope TEXT NOT NULL DEFAULT 'read-write' CHECK (scope IN ('read', 'read-write', 'global'))`); err != nil {
-			return fmt.Errorf("db: add token scope: %w", err)
-		}
-	}
 	if _, err := sqlDB.ExecContext(ctx, `UPDATE api_tokens SET scope='global' WHERE kind='primary'`); err != nil {
 		return fmt.Errorf("db: set primary token scope: %w", err)
 	}
@@ -951,9 +962,6 @@ func ensureTokenPublicIDs(ctx context.Context, sqlDB Handle) error {
 		if _, err := sqlDB.ExecContext(ctx, `UPDATE api_tokens SET public_id=? WHERE id=? AND (public_id IS NULL OR public_id='')`, publicID.String(), id); err != nil {
 			return fmt.Errorf("db: backfill token public id: %w", err)
 		}
-	}
-	if _, err := sqlDB.ExecContext(ctx, `CREATE UNIQUE INDEX IF NOT EXISTS idx_api_tokens_public_id ON api_tokens(public_id)`); err != nil {
-		return fmt.Errorf("db: index token public id: %w", err)
 	}
 	return nil
 }
@@ -990,57 +998,88 @@ func migrateLegacySecurityReportBodies(ctx context.Context, sqlDB Handle) error 
 	return nil
 }
 
-func migrateLegacyOwnerSchema(ctx context.Context, sqlDB Handle) error {
-	if _, err := sqlDB.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS owners (
-		id TEXT PRIMARY KEY,
-		created_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),
-		last_seen_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now'))
-	)`); err != nil {
-		return fmt.Errorf("db: create owner table: %w", err)
-	}
+func ensureLegacyOwnerColumns(ctx context.Context, sqlDB Handle) error {
 	if !tableExists(ctx, sqlDB, "api_tokens") {
 		return nil
 	}
-	if !columnExists(ctx, sqlDB, "api_tokens", "resource_type") || columnExists(ctx, sqlDB, "api_tokens", "owner_id") {
-		if !columnExists(ctx, sqlDB, "api_tokens", "owner_id") {
-			return fmt.Errorf("db: api_tokens table has an unsupported schema")
-		}
-		if !columnExists(ctx, sqlDB, "links", "owner_id") {
-			if _, err := sqlDB.ExecContext(ctx, `ALTER TABLE links ADD COLUMN owner_id TEXT REFERENCES owners(id) ON DELETE CASCADE`); err != nil {
-				return fmt.Errorf("db: add links owner id: %w", err)
-			}
-		}
-		return backfillLinkOwners(ctx, sqlDB)
+	legacyTokens := columnExists(ctx, sqlDB, "api_tokens", "resource_type")
+	if !legacyTokens && !columnExists(ctx, sqlDB, "api_tokens", "owner_id") {
+		return fmt.Errorf("db: api_tokens table has an unsupported schema")
 	}
-	return withMigrationTransaction(ctx, sqlDB, func(tx *sql.Tx) error {
-		return migrateLegacyTokenSchema(ctx, tx)
-	})
-}
-
-func migrateLegacyTokenSchema(ctx context.Context, tx *sql.Tx) error {
-	if !columnExistsTx(ctx, tx, "links", "owner_id") {
-		if _, err := tx.ExecContext(ctx, `ALTER TABLE links ADD COLUMN owner_id TEXT REFERENCES owners(id) ON DELETE CASCADE`); err != nil {
-			return fmt.Errorf("db: add links owner id: %w", err)
-		}
-	}
-	additions := []struct{ name, declaration string }{
-		{"owner_id", `TEXT REFERENCES owners(id) ON DELETE CASCADE`},
-		{"kind", `TEXT NOT NULL DEFAULT 'linked' CHECK (kind IN ('primary', 'linked'))`},
-		{"name", `TEXT`},
-		{"scope", `TEXT NOT NULL DEFAULT 'read-write' CHECK (scope IN ('read', 'read-write', 'global'))`},
-		{"token_last4", `TEXT NOT NULL DEFAULT ''`},
-		{"token_enc", `TEXT NOT NULL DEFAULT ''`},
-		{"rotated_at", `INTEGER`},
-		{"public_id", `TEXT`},
+	additions := []struct{ table, name, declaration string }{
+		{"links", "owner_id", `TEXT REFERENCES owners(id) ON DELETE CASCADE`},
+		{"api_tokens", "owner_id", `TEXT REFERENCES owners(id) ON DELETE CASCADE`},
+		{"api_tokens", "kind", `TEXT NOT NULL DEFAULT 'linked' CHECK (kind IN ('primary', 'linked'))`},
+		{"api_tokens", "name", `TEXT`},
+		{"api_tokens", "scope", `TEXT NOT NULL DEFAULT 'read-write' CHECK (scope IN ('read', 'read-write', 'global'))`},
+		{"api_tokens", "token_last4", `TEXT NOT NULL DEFAULT ''`},
+		{"api_tokens", "token_enc", `TEXT NOT NULL DEFAULT ''`},
+		{"api_tokens", "rotated_at", `INTEGER`},
 	}
 	for _, addition := range additions {
-		if !columnExistsTx(ctx, tx, "api_tokens", addition.name) {
-			if _, err := tx.ExecContext(ctx, `ALTER TABLE api_tokens ADD COLUMN `+addition.name+` `+addition.declaration); err != nil {
-				return fmt.Errorf("db: add legacy api_tokens.%s: %w", addition.name, err)
-			}
+		if !tableExists(ctx, sqlDB, addition.table) || columnExists(ctx, sqlDB, addition.table, addition.name) {
+			continue
+		}
+		if _, err := sqlDB.ExecContext(ctx, `ALTER TABLE `+addition.table+` ADD COLUMN `+addition.name+` `+addition.declaration); err != nil {
+			return fmt.Errorf("db: add %s.%s: %w", addition.table, addition.name, err)
 		}
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT id, token_hash, token_prefix, resource_type, resource_id, created_at, expires_at, last_used_at, revoked_at, revoked_reason FROM api_tokens ORDER BY id`)
+	return nil
+}
+
+func ensureLegacyTokenPublicIDColumn(ctx context.Context, sqlDB Handle) error {
+	if !tableExists(ctx, sqlDB, "api_tokens") {
+		return nil
+	}
+	rows, err := sqlDB.QueryContext(ctx, `PRAGMA table_info(api_tokens)`)
+	if err != nil {
+		return fmt.Errorf("db: inspect token ID schema: %w", err)
+	}
+	integerKey := false
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, kind string
+		var defaultValue any
+		if err := rows.Scan(&cid, &name, &kind, &notnull, &defaultValue, &pk); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("db: scan token ID schema: %w", err)
+		}
+		if name == "id" && strings.EqualFold(kind, "INTEGER") {
+			integerKey = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return fmt.Errorf("db: read token ID schema: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("db: close token ID schema: %w", err)
+	}
+	if !integerKey {
+		return nil
+	}
+	if !columnExists(ctx, sqlDB, "api_tokens", "public_id") {
+		if _, err := sqlDB.ExecContext(ctx, `ALTER TABLE api_tokens ADD COLUMN public_id TEXT`); err != nil {
+			return fmt.Errorf("db: add legacy token public ID column: %w", err)
+		}
+	}
+	return nil
+}
+
+func migrateLegacyOwnerData(ctx context.Context, sqlDB Handle) error {
+	if !tableExists(ctx, sqlDB, "api_tokens") {
+		return nil
+	}
+	if columnExists(ctx, sqlDB, "api_tokens", "resource_type") {
+		return withMigrationTransaction(ctx, sqlDB, func(tx *sql.Tx) error {
+			return migrateLegacyTokenData(ctx, tx)
+		})
+	}
+	return backfillLinkOwners(ctx, sqlDB)
+}
+
+func migrateLegacyTokenData(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, `SELECT id, token_hash, token_prefix, resource_type, resource_id, created_at, expires_at, last_used_at, revoked_at, revoked_reason FROM api_tokens WHERE owner_id IS NULL OR owner_id = '' ORDER BY id`)
 	if err != nil {
 		return fmt.Errorf("db: read legacy tokens: %w", err)
 	}
@@ -1104,24 +1143,6 @@ func migrateLegacyTokenSchema(ctx context.Context, tx *sql.Tx) error {
 		}
 	}
 	if err := fillUnownedLinks(ctx, tx); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_api_tokens_owner ON api_tokens(owner_id)`); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_api_tokens_hash ON api_tokens(token_hash)`); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_api_tokens_prefix ON api_tokens(token_prefix)`); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_api_tokens_active ON api_tokens(revoked_at) WHERE revoked_at IS NULL`); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `CREATE UNIQUE INDEX IF NOT EXISTS idx_api_tokens_primary ON api_tokens(owner_id) WHERE kind = 'primary' AND revoked_at IS NULL`); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `CREATE UNIQUE INDEX IF NOT EXISTS idx_api_tokens_linked_name ON api_tokens(owner_id, name) WHERE kind = 'linked' AND name IS NOT NULL`); err != nil {
 		return err
 	}
 	return nil

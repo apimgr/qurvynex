@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/apispec"
+	"github.com/apimgr/qurvynex/src/apispec"
 )
 
 func TestGenerateWritesAPISnapshotCandidates(t *testing.T) {
 	projectTmpDir := useTestProjectTempDir(t)
-	outputDir := filepath.Join(projectTmpDir, "runs", "shortner-test", "generated-api")
+	outputDir := filepath.Join(projectTmpDir, "runs", "qurvynex-test", "generated-api")
 	if err := apispec.Generate(outputDir); err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestGenerateRejectsSymlinkedCandidateDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	attackDir := filepath.Join(projectTmpDir, "runs", "shortner-test", "generated-api")
+	attackDir := filepath.Join(projectTmpDir, "runs", "qurvynex-test", "generated-api")
 	if err := os.MkdirAll(filepath.Dir(attackDir), 0o755); err != nil {
 		t.Fatal(err)
 	}

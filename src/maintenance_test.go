@@ -8,15 +8,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/paths"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/paths"
 )
 
 func TestRunMaintenanceHelp(t *testing.T) {
 	for _, cmd := range []string{"", "help", "--help", "-h"} {
 		t.Run("cmd="+cmd, func(t *testing.T) {
-			out, _, code := captureOutput(t, func() int { return runMaintenance("shortner", cmd, maintenanceOptions{}) })
+			out, _, code := captureOutput(t, func() int { return runMaintenance("qurvynex", cmd, maintenanceOptions{}) })
 			if code != 0 {
 				t.Errorf("code = %d, want 0", code)
 			}
@@ -50,7 +50,7 @@ func TestSetupMaintenanceNeverResetsExistingConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 	paths := paths.Paths{ConfigFile: configFile, DB: dataDir}
-	_, _, _ = captureOutput(t, func() int { return runSetupMaintenance("shortner", paths) })
+	_, _, _ = captureOutput(t, func() int { return runSetupMaintenance("qurvynex", paths) })
 	after, err := os.ReadFile(configFile)
 	if err != nil {
 		t.Fatal(err)
@@ -92,7 +92,7 @@ func TestRunTokenMaintenanceListsMaskedAndRevokes(t *testing.T) {
 		t.Fatal(err)
 	}
 	opts := maintenanceOptions{paths: paths.Paths{ConfigFile: filepath.Join(configDir, "server.yml"), DB: dbDir, Logs: logsDir}, args: []string{"list"}}
-	out, stderr, code := captureOutput(t, func() int { return runMaintenance("shortner", "token", opts) })
+	out, stderr, code := captureOutput(t, func() int { return runMaintenance("qurvynex", "token", opts) })
 	if code != 0 {
 		t.Fatalf("list code = %d, stderr = %q", code, stderr)
 	}
@@ -103,7 +103,7 @@ func TestRunTokenMaintenanceListsMaskedAndRevokes(t *testing.T) {
 		t.Error("list output exposed the raw token")
 	}
 	opts.args = []string{"revoke", linked.TokenPrefix, "--yes"}
-	_, stderr, code = captureOutput(t, func() int { return runMaintenance("shortner", "token", opts) })
+	_, stderr, code = captureOutput(t, func() int { return runMaintenance("qurvynex", "token", opts) })
 	if code != 0 {
 		t.Fatalf("revoke code = %d, stderr = %q", code, stderr)
 	}
@@ -134,13 +134,13 @@ func TestRunTokenMaintenanceListsMaskedAndRevokes(t *testing.T) {
 
 func TestComplianceReportIsOperatorWideAndRejectsOwnerArgument(t *testing.T) {
 	_, stderr, code := captureOutput(t, func() int {
-		return runMaintenance("shortner", "compliance", maintenanceOptions{args: []string{"report", "--owner", "prefix"}})
+		return runMaintenance("qurvynex", "compliance", maintenanceOptions{args: []string{"report", "--owner", "prefix"}})
 	})
 	if code != 2 || !strings.Contains(stderr, "usage: --maintenance compliance report") {
 		t.Fatalf("compliance usage result = (%d, %q), want operator-wide usage error", code, stderr)
 	}
 	_, stderr, code = captureOutput(t, func() int {
-		return runMaintenance("shortner", "data", maintenanceOptions{args: []string{"export"}})
+		return runMaintenance("qurvynex", "data", maintenanceOptions{args: []string{"export"}})
 	})
 	if code != 2 || !strings.Contains(stderr, "--owner <prefix>") {
 		t.Fatalf("data usage result = (%d, %q), want required owner prefix", code, stderr)
@@ -169,9 +169,9 @@ func TestDataExportWritesPrivateAPIShapeWithoutTokenSecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := config.Default(filepath.Join(dbDir, "server.db"))
-	cfg.Server.BaseURL = "/shortner"
+	cfg.Server.BaseURL = "/qurvynex"
 	output := filepath.Join(root, "export.json")
-	code := runDataExport("shortner", paths.Paths{Logs: logsDir}, cfg, h, ownerID, output)
+	code := runDataExport("qurvynex", paths.Paths{Logs: logsDir}, cfg, h, ownerID, output)
 	if err := h.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestDataExportWritesPrivateAPIShapeWithoutTokenSecrets(t *testing.T) {
 	if parsed.Format != 1 || parsed.Owner.ID != ownerID || len(parsed.Tokens) != 1 || len(parsed.Resources) != 1 {
 		t.Fatalf("export = %#v, want format 1, owner metadata, one token, one resource", parsed)
 	}
-	if !strings.HasSuffix(parsed.Resources[0].ShortURL, "/shortner/"+parsed.Resources[0].ShortCode) {
+	if !strings.HasSuffix(parsed.Resources[0].ShortURL, "/qurvynex/"+parsed.Resources[0].ShortCode) {
 		t.Errorf("export short URL %q does not include configured base path", parsed.Resources[0].ShortURL)
 	}
 }
@@ -227,7 +227,7 @@ func TestDataDeleteRemovesOwnerResourcesAndLogsOnlyAnonymizedOwner(t *testing.T)
 	}
 	cfg := config.Default(dbPath)
 	p := paths.Paths{Logs: logsDir}
-	_, stderr, code := captureOutput(t, func() int { return runDataDelete("shortner", p, cfg, h, ownerID, true) })
+	_, stderr, code := captureOutput(t, func() int { return runDataDelete("qurvynex", p, cfg, h, ownerID, true) })
 	if code != 0 {
 		t.Fatalf("runDataDelete() = %d, stderr = %q", code, stderr)
 	}
@@ -277,7 +277,7 @@ func TestDataDeleteHonorsErasureWhenRetentionStandardsOverlap(t *testing.T) {
 	cfg.Server.Compliance.GDPR = true
 	cfg.Server.Compliance.HIPAA = true
 	stdout, stderr, code := captureOutput(t, func() int {
-		return runDataDelete("shortner", paths.Paths{Logs: logsDir}, cfg, h, ownerID, true)
+		return runDataDelete("qurvynex", paths.Paths{Logs: logsDir}, cfg, h, ownerID, true)
 	})
 	if code != 0 || stderr != "" || !strings.Contains(stdout, "Deleted 2 items; anonymized 0 retained items.") {
 		t.Fatalf("runDataDelete() = (%d, %q, %q), want deletion despite overlapping standards", code, stdout, stderr)
@@ -298,7 +298,7 @@ func TestDataDeleteHonorsErasureWhenRetentionStandardsOverlap(t *testing.T) {
 }
 
 func TestRunMaintenanceUnknownCommand(t *testing.T) {
-	_, stderr, code := captureOutput(t, func() int { return runMaintenance("shortner", "bogus", maintenanceOptions{}) })
+	_, stderr, code := captureOutput(t, func() int { return runMaintenance("qurvynex", "bogus", maintenanceOptions{}) })
 	if code != 1 {
 		t.Errorf("code = %d, want 1", code)
 	}
@@ -309,7 +309,7 @@ func TestRunMaintenanceUnknownCommand(t *testing.T) {
 
 func TestMaintenanceModeRejectsUnknownMode(t *testing.T) {
 	_, stderr, code := captureOutput(t, func() int {
-		return runMaintenance("shortner", "mode", maintenanceOptions{args: []string{"staging"}})
+		return runMaintenance("qurvynex", "mode", maintenanceOptions{args: []string{"staging"}})
 	})
 	if code != 2 || !strings.Contains(stderr, "mode must be production, development, or debug") {
 		t.Fatalf("mode result = (%d, %q), want usage error", code, stderr)
@@ -318,7 +318,7 @@ func TestMaintenanceModeRejectsUnknownMode(t *testing.T) {
 
 func TestMaintenanceSecretRejectsAutomaticKeys(t *testing.T) {
 	_, stderr, code := captureOutput(t, func() int {
-		return runMaintenance("shortner", "secret", maintenanceOptions{args: []string{"rotate", "csrf_token_secret"}})
+		return runMaintenance("qurvynex", "secret", maintenanceOptions{args: []string{"rotate", "csrf_token_secret"}})
 	})
 	if code != 2 || !strings.Contains(stderr, "cannot be manually rotated") {
 		t.Fatalf("secret result = (%d, %q), want rejected automatic key", code, stderr)
@@ -329,7 +329,7 @@ func TestRunMaintenanceUpdateIsAnAlias(t *testing.T) {
 	// AI.md PART 22: `--maintenance update [cmd]` accepts the same
 	// subcommands as `--update [cmd]`, so its arguments must reach runUpdate.
 	opts := maintenanceOptions{args: []string{"help"}}
-	out, _, code := captureOutput(t, func() int { return runMaintenance("shortner", "update", opts) })
+	out, _, code := captureOutput(t, func() int { return runMaintenance("qurvynex", "update", opts) })
 	if code != 0 {
 		t.Errorf("code = %d, want 0", code)
 	}
@@ -348,13 +348,13 @@ func TestBackupDeleteRequiresKnownFileAndConfirmation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	name := "shortner_backup_2026-08-21_123456.tar.gz"
+	name := "qurvynex_backup_2026-08-21_123456.tar.gz"
 	file := filepath.Join(backupDir, name)
 	if err := os.WriteFile(file, []byte("archive"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	p := paths.Paths{Backup: backupDir}
-	listed, _, listCode := captureOutput(t, func() int { return runBackupList("shortner", p) })
+	listed, _, listCode := captureOutput(t, func() int { return runBackupList("qurvynex", p) })
 	if listCode != 0 || !strings.Contains(listed, name) {
 		t.Fatalf("runBackupList() = (%d, %q), want filename", listCode, listed)
 	}
@@ -369,7 +369,7 @@ func TestBackupDeleteRequiresKnownFileAndConfirmation(t *testing.T) {
 	promptLine = func(string) (string, error) { return "DELETE " + name, nil }
 	promptPassword = func(string) (string, error) { return "operator-token", nil }
 	p.Config, p.ConfigFile, p.DB, p.Logs = configDir, configPath, filepath.Join(root, "db"), logsDir
-	_, stderr, code := captureOutput(t, func() int { return runBackupDelete("shortner", p, name) })
+	_, stderr, code := captureOutput(t, func() int { return runBackupDelete("qurvynex", p, name) })
 	if code != 0 {
 		t.Fatalf("runBackupDelete() = %d, stderr=%q", code, stderr)
 	}
@@ -395,7 +395,7 @@ func TestArgAt(t *testing.T) {
 }
 
 func TestMaintenanceHelpListsImplementedCommands(t *testing.T) {
-	out, _, code := captureOutput(t, func() int { return runMaintenance("shortner", "--help", maintenanceOptions{}) })
+	out, _, code := captureOutput(t, func() int { return runMaintenance("qurvynex", "--help", maintenanceOptions{}) })
 	if code != 0 {
 		t.Fatalf("help code = %d, want 0", code)
 	}
@@ -408,7 +408,7 @@ func TestMaintenanceHelpListsImplementedCommands(t *testing.T) {
 
 func TestMaintenanceEmailHelpAlias(t *testing.T) {
 	out, _, code := captureOutput(t, func() int {
-		return runMaintenance("shortner", "email", maintenanceOptions{paths: emailPaths(t)})
+		return runMaintenance("qurvynex", "email", maintenanceOptions{paths: emailPaths(t)})
 	})
 	if code != 0 || !strings.Contains(out, "email") {
 		t.Fatalf("maintenance email help = %q, code %d", out, code)

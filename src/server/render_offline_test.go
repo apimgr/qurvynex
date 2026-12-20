@@ -22,7 +22,7 @@ func TestOfflineCacheEligibility(t *testing.T) {
 		{name: "link list", method: http.MethodGet, path: "/list", page: "list", want: true},
 		{name: "link stats", method: http.MethodGet, path: "/example/stats", page: "stats", want: true},
 		{name: "owner cookie", method: http.MethodGet, path: "/list", page: "list", cookie: &http.Cookie{Name: ownerTokenCookieName, Value: "owner-token"}},
-		{name: "session cookie", method: http.MethodGet, path: "/list", page: "list", cookie: &http.Cookie{Name: "shortner_session", Value: "session"}},
+		{name: "session cookie", method: http.MethodGet, path: "/list", page: "list", cookie: &http.Cookie{Name: "qurvynex_session", Value: "session"}},
 		{name: "non-GET", method: http.MethodHead, path: "/list", page: "list"},
 		{name: "form page", method: http.MethodGet, path: "/", page: "home"},
 		{name: "custom terms page", method: http.MethodGet, path: "/server/terms", page: "terms"},

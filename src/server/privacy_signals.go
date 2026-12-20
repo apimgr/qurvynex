@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 // privacyDeps carries what the privacy-signal stage needs.

@@ -7,8 +7,8 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/apimgr/shortner/src/common/i18n"
-	"github.com/apimgr/shortner/src/common/version"
+	"github.com/apimgr/qurvynex/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/common/version"
 )
 
 // helpSyntaxColumn is the width of the flag-syntax column; descriptions

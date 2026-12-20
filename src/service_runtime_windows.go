@@ -6,9 +6,9 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/apimgr/shortner/src/paths"
-	"github.com/apimgr/shortner/src/server"
-	"github.com/apimgr/shortner/src/signal"
+	"github.com/apimgr/qurvynex/src/paths"
+	"github.com/apimgr/qurvynex/src/server"
+	"github.com/apimgr/qurvynex/src/signal"
 	"golang.org/x/sys/windows/svc"
 )
 

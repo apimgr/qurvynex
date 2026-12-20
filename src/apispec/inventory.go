@@ -9,8 +9,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/apimgr/shortner/src/routecontract"
-	"github.com/apimgr/shortner/src/swagger"
+	"github.com/apimgr/qurvynex/src/routecontract"
+	"github.com/apimgr/qurvynex/src/swagger"
 )
 
 func validateRouteInventories(projectRoot string) error {

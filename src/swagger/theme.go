@@ -1,6 +1,6 @@
 package swagger
 
-import "github.com/apimgr/shortner/src/common/theme"
+import "github.com/apimgr/qurvynex/src/common/theme"
 
 // ThemeCSS provides local theme tokens for the Swagger page.
 func ThemeCSS() string {

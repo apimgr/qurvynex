@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	clientconfig "github.com/apimgr/shortner/src/client/config"
-	"github.com/apimgr/shortner/src/common/color"
+	clientconfig "github.com/apimgr/qurvynex/src/client/config"
+	"github.com/apimgr/qurvynex/src/common/color"
 )
 
 // Flags holds every parsed command-line flag. AI.md PART 32 requires the

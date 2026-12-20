@@ -23,7 +23,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/common/i18n"
 )
 
 // repoOwner/repoName address the GitHub repository releases are published
@@ -31,7 +31,7 @@ import (
 // IDEA.md "Project variables".
 const (
 	repoOwner = "apimgr"
-	repoName  = "shortner"
+	repoName  = "qurvynex"
 )
 
 // Release channels, per AI.md PART 22 "Update Branches".

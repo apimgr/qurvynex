@@ -286,7 +286,7 @@ func TestSelectDevelUsesBuildEpoch(t *testing.T) {
 }
 
 func TestBinaryName(t *testing.T) {
-	want := "shortner-" + runtime.GOOS + "-" + runtime.GOARCH
+	want := "qurvynex-" + runtime.GOOS + "-" + runtime.GOARCH
 	if runtime.GOOS == "windows" {
 		want += ".exe"
 	}
@@ -335,7 +335,7 @@ func TestCheckForUpdateStableUsesFullListForSemVerOrdering(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CheckForUpdate error = %v", err)
 	}
-	if gotPath != "/repos/apimgr/shortner/releases" {
+	if gotPath != "/repos/apimgr/qurvynex/releases" {
 		t.Errorf("path = %q, want the full release-list endpoint", gotPath)
 	}
 	if release == nil || release.TagName != "v1.5.0" {
@@ -359,7 +359,7 @@ func TestCheckEligibleUsesFullList(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CheckEligible error = %v", err)
 	}
-	if gotPath != "/repos/apimgr/shortner/releases" {
+	if gotPath != "/repos/apimgr/qurvynex/releases" {
 		t.Errorf("path = %q, want the full releases list (the newest may be deferred)", gotPath)
 	}
 	if release == nil || release.TagName != "v1.2.3" {
@@ -381,7 +381,7 @@ func TestCheckForUpdateAPIError(t *testing.T) {
 
 func TestVerifyChecksum(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "binary")
-	payload := []byte("shortner release binary")
+	payload := []byte("qurvynex release binary")
 	if err := os.WriteFile(path, payload, 0o644); err != nil {
 		t.Fatalf("setup: %v", err)
 	}
@@ -405,7 +405,7 @@ func TestVerifyChecksum(t *testing.T) {
 
 func TestFetchExpectedChecksum(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := fmt.Fprint(w, "aaaa  shortner-linux-amd64\nbbbb  shortner-darwin-arm64\n"); err != nil {
+		if _, err := fmt.Fprint(w, "aaaa  qurvynex-linux-amd64\nbbbb  qurvynex-darwin-arm64\n"); err != nil {
 			t.Errorf("writing checksum response: %v", err)
 		}
 	}))
@@ -413,7 +413,7 @@ func TestFetchExpectedChecksum(t *testing.T) {
 	withAPI(t, srv)
 
 	release := &Release{Assets: []Asset{{Name: "sha256.txt", BrowserDownloadURL: srv.URL + "/sha256.txt"}}}
-	got, err := fetchExpectedChecksum(context.Background(), release, "shortner-darwin-arm64")
+	got, err := fetchExpectedChecksum(context.Background(), release, "qurvynex-darwin-arm64")
 	if err != nil {
 		t.Fatalf("fetchExpectedChecksum error = %v", err)
 	}
@@ -421,10 +421,10 @@ func TestFetchExpectedChecksum(t *testing.T) {
 		t.Errorf("checksum = %q, want bbbb", got)
 	}
 
-	if _, err := fetchExpectedChecksum(context.Background(), release, "shortner-plan9-386"); err == nil {
+	if _, err := fetchExpectedChecksum(context.Background(), release, "qurvynex-plan9-386"); err == nil {
 		t.Error("error = nil for an unlisted asset, want an error")
 	}
-	if _, err := fetchExpectedChecksum(context.Background(), &Release{}, "shortner-linux-amd64"); err == nil {
+	if _, err := fetchExpectedChecksum(context.Background(), &Release{}, "qurvynex-linux-amd64"); err == nil {
 		t.Error("error = nil for a release with no sha256.txt, want an error")
 	}
 }
@@ -450,10 +450,10 @@ func TestStageAndApplyUpdateVerifiesOfficialRelease(t *testing.T) {
 			_, _ = w.Write(payload)
 		case "/sha256.txt":
 			_, _ = fmt.Fprintf(w, "%s  %s\n", digest, assetName)
-		case "/repos/apimgr/shortner/releases":
+		case "/repos/apimgr/qurvynex/releases":
 			_, _ = fmt.Fprintf(w, `[{"tag_name":"v2.0.0","published_at":"2026-01-01T00:00:00Z","assets":[{"name":%q,"browser_download_url":%q,"size":%d},{"name":"sha256.txt","browser_download_url":%q}]}]`,
 				assetName, srvURL(r), len(payload), srvURLPath(r, "/sha256.txt"))
-		case "/repos/apimgr/shortner/releases/tags/v2.0.0", "/repos/apimgr/shortner/releases/latest":
+		case "/repos/apimgr/qurvynex/releases/tags/v2.0.0", "/repos/apimgr/qurvynex/releases/latest":
 			_, _ = fmt.Fprintf(w, `{"tag_name":"v2.0.0","assets":[{"name":%q,"browser_download_url":%q,"size":%d},{"name":"sha256.txt","browser_download_url":%q}]}`,
 				assetName, srvURL(r), len(payload), srvURLPath(r, "/sha256.txt"))
 		default:
@@ -471,7 +471,7 @@ func TestStageAndApplyUpdateVerifiesOfficialRelease(t *testing.T) {
 	if err := StageUpdate(context.Background(), release, dataDir); err != nil {
 		t.Fatalf("StageUpdate() error = %v", err)
 	}
-	stagedPath := filepath.Join(dataDir, "update", "shortner.new")
+	stagedPath := filepath.Join(dataDir, "update", "qurvynex.new")
 	got, err := os.ReadFile(stagedPath)
 	if err != nil || string(got) != string(payload) {
 		t.Fatalf("staged payload = %q, error = %v", got, err)
@@ -506,7 +506,7 @@ func TestStageAndApplyUpdateVerifiesOfficialRelease(t *testing.T) {
 
 func TestRemoveStagedUpdateFilesPreservesAttemptAndReadinessMarkers(t *testing.T) {
 	dir := t.TempDir()
-	for _, name := range []string{"shortner.new", "shortner.new.sha256", "release.json", "v2.attempt", "v2.ready"} {
+	for _, name := range []string{"qurvynex.new", "qurvynex.new.sha256", "release.json", "v2.attempt", "v2.ready"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("marker"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -514,7 +514,7 @@ func TestRemoveStagedUpdateFilesPreservesAttemptAndReadinessMarkers(t *testing.T
 	if err := removeStagedUpdateFiles(dir); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"shortner.new", "shortner.new.sha256", "release.json"} {
+	for _, name := range []string{"qurvynex.new", "qurvynex.new.sha256", "release.json"} {
 		if _, err := os.Lstat(filepath.Join(dir, name)); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("staged file %q remains (err=%v)", name, err)
 		}
@@ -554,10 +554,10 @@ func TestApplyStagedSurfacesReplaceAndRestartFailures(t *testing.T) {
 			_, _ = w.Write(payload)
 		case "/sha256.txt":
 			_, _ = fmt.Fprintf(w, "%s  %s\n", digest, assetName)
-		case "/repos/apimgr/shortner/releases":
+		case "/repos/apimgr/qurvynex/releases":
 			_, _ = fmt.Fprintf(w, `[{"tag_name":"v2.0.0","published_at":"2026-01-01T00:00:00Z","assets":[{"name":%q,"browser_download_url":%q,"size":%d},{"name":"sha256.txt","browser_download_url":%q}]}]`,
 				assetName, srvURL(r), len(payload), srvURLPath(r, "/sha256.txt"))
-		case "/repos/apimgr/shortner/releases/tags/v2.0.0", "/repos/apimgr/shortner/releases/latest":
+		case "/repos/apimgr/qurvynex/releases/tags/v2.0.0", "/repos/apimgr/qurvynex/releases/latest":
 			_, _ = fmt.Fprintf(w, `{"tag_name":"v2.0.0","assets":[{"name":%q,"browser_download_url":%q,"size":%d},{"name":"sha256.txt","browser_download_url":%q}]}`,
 				assetName, srvURL(r), len(payload), srvURLPath(r, "/sha256.txt"))
 		default:
@@ -584,7 +584,7 @@ func TestApplyStagedSurfacesReplaceAndRestartFailures(t *testing.T) {
 			if err := os.MkdirAll(updateDir, 0o700); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(updateDir, "shortner.new"), payload, 0o600); err != nil {
+			if err := os.WriteFile(filepath.Join(updateDir, "qurvynex.new"), payload, 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if err := os.WriteFile(filepath.Join(updateDir, "release.json"), []byte(`{"tag_name":"v2.0.0"}`), 0o600); err != nil {
@@ -620,7 +620,7 @@ func TestApplyStagedSurfacesReplaceAndRestartFailures(t *testing.T) {
 			if restarted != tt.wantRestarted {
 				t.Errorf("restart called = %t, want %t", restarted, tt.wantRestarted)
 			}
-			if _, err := os.Stat(filepath.Join(updateDir, "shortner.new")); !errors.Is(err, os.ErrNotExist) {
+			if _, err := os.Stat(filepath.Join(updateDir, "qurvynex.new")); !errors.Is(err, os.ErrNotExist) {
 				t.Errorf("staged binary remains after failure: %v", err)
 			}
 			if tt.restartErr != nil {
@@ -683,7 +683,7 @@ func TestBinaryAssetRejectsInvalidOfficialSize(t *testing.T) {
 
 func TestVerifiedStagedCopyRejectsSizeMismatch(t *testing.T) {
 	dir := t.TempDir()
-	stagedPath := filepath.Join(dir, "shortner.new")
+	stagedPath := filepath.Join(dir, "qurvynex.new")
 	payload := []byte("official bytes")
 	if err := os.WriteFile(stagedPath, payload, 0o600); err != nil {
 		t.Fatal(err)

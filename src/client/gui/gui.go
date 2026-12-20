@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/common/i18n"
 	"github.com/gogpu/gg"
 	_ "github.com/gogpu/gg/gpu"
 	"github.com/gogpu/gg/integration/ggcanvas"
@@ -27,8 +27,8 @@ import (
 	"github.com/gogpu/ui/theme/material3"
 	"github.com/gogpu/ui/widget"
 
-	"github.com/apimgr/shortner/src/client/api"
-	clientconfig "github.com/apimgr/shortner/src/client/config"
+	"github.com/apimgr/qurvynex/src/client/api"
+	clientconfig "github.com/apimgr/qurvynex/src/client/config"
 )
 
 // SetupOptions carries the first-run server details into the GUI wizard.
@@ -54,7 +54,7 @@ func RunDashboard(client *api.Client, server, lang string, saveOwnerToken func(s
 	if client == nil {
 		return fmt.Errorf("%s", i18n.Translate(lang, "client.api_client_required"))
 	}
-	return runWindow("Shortner", func(theme *material3.Theme, window *app.Window) *primitives.BoxWidget {
+	return runWindow("Qurvynex", func(theme *material3.Theme, window *app.Window) *primitives.BoxWidget {
 		return dashboard(client, server, lang, saveOwnerToken, theme, window)
 	})
 }
@@ -63,7 +63,7 @@ func RunDashboard(client *api.Client, server, lang string, saveOwnerToken func(s
 // update. Closing the window or choosing Cancel leaves the binary untouched.
 func ConfirmUpdate(lang, current, latest string) (bool, error) {
 	confirmed := false
-	err := runWindow("Shortner update", func(theme *material3.Theme, window *app.Window) *primitives.BoxWidget {
+	err := runWindow("Qurvynex update", func(theme *material3.Theme, window *app.Window) *primitives.BoxWidget {
 		prompt := dialog.Confirm(
 			i18n.Translate(lang, "client.update.confirm_title"),
 			i18n.TranslateFormat(lang, "client.update.confirm_details", map[string]string{"current": current, "latest": latest}),
@@ -85,13 +85,13 @@ func RunSetup(ctx context.Context, opts SetupOptions) (SetupResult, error) {
 	var result SetupResult
 	var completed bool
 	var failure error
-	err := runWindow("Shortner setup", func(theme *material3.Theme, window *app.Window) *primitives.BoxWidget {
+	err := runWindow("Qurvynex setup", func(theme *material3.Theme, window *app.Window) *primitives.BoxWidget {
 		server := opts.CurrentServer
 		token := opts.CurrentToken
 		status := state.NewSignal("Enter the server URL and optional token, then test the connection.")
 		serverField := textfield.New(
 			textfield.InitialValue(server),
-			textfield.Placeholder("https://shortner.example"),
+			textfield.Placeholder("https://qurvynex.example"),
 			textfield.A11yLabel("Server URL"),
 			textfield.Validation(func(value string) string {
 				if !clientconfig.ValidateServerURL(strings.TrimSpace(value)) {
@@ -109,7 +109,7 @@ func RunSetup(ctx context.Context, opts SetupOptions) (SetupResult, error) {
 			textfield.OnChange(func(v string) { token = strings.TrimSpace(v) }),
 		)
 		return primitives.Box(
-			primitives.Text("Connect to a Shortner server").FontSize(24).Bold(),
+			primitives.Text("Connect to a Qurvynex server").FontSize(24).Bold(),
 			primitives.Text("The token is stored in your user config with owner-only permissions."),
 			serverField,
 			tokenField,
@@ -131,10 +131,10 @@ func RunSetup(ctx context.Context, opts SetupOptions) (SetupResult, error) {
 					showError(window, theme, "Connection failed", err.Error())
 					return
 				}
-				if doc.Name != "shortner" {
+				if doc.Name != "qurvynex" {
 					message := i18n.Translate(opts.Language, "client.not_project_server")
 					status.Set(message)
-					showError(window, theme, "Not a Shortner server", message)
+					showError(window, theme, "Not a Qurvynex server", message)
 					return
 				}
 				result = SetupResult{Server: server, Token: token}
@@ -310,7 +310,7 @@ func dashboard(client *api.Client, server, lang string, saveOwnerToken func(stri
 		status.Set("Server health: " + result.Status)
 	}), button.A11yHint("Check the configured server health"))
 	return primitives.Box(
-		primitives.Text("Shortner").FontSize(28).Bold(),
+		primitives.Text("Qurvynex").FontSize(28).Bold(),
 		primitives.Text("Server: "+server),
 		urlField,
 		primitives.HBox(create, refresh).Gap(12),

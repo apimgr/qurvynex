@@ -1,6 +1,6 @@
 package graphql
 
-import "github.com/apimgr/shortner/src/common/theme"
+import "github.com/apimgr/qurvynex/src/common/theme"
 
 // ThemeCSS gives the locally rendered GraphiQL surface project theme colors.
 func ThemeCSS() string {

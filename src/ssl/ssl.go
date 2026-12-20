@@ -12,12 +12,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/certmgr"
-	"github.com/apimgr/shortner/src/common/i18n"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/fqdn"
-	"github.com/apimgr/shortner/src/mode"
+	"github.com/apimgr/qurvynex/src/certmgr"
+	"github.com/apimgr/qurvynex/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/fqdn"
+	"github.com/apimgr/qurvynex/src/mode"
 )
 
 // Options contains the inputs required to configure TLS for a server.

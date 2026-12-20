@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/apimgr/shortner/src/paths"
+	"github.com/apimgr/qurvynex/src/paths"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 )

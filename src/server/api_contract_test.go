@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/metrics"
-	"github.com/apimgr/shortner/src/swagger"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/metrics"
+	"github.com/apimgr/qurvynex/src/swagger"
 )
 
 func TestRegisteredAPIRoutesMatchGeneratedContract(t *testing.T) {

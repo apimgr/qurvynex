@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 // TestOverlayHostNetwork covers every host-shape branch: bare onion, a

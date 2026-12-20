@@ -498,7 +498,7 @@ func TestMigrateAreaFilesKeepsDropInPathPrecedence(t *testing.T) {
 func TestMigrateTopLevelCLISettingsToMaintenanceArea(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "server.yml")
-	if err := os.WriteFile(path, []byte("cli:\n  binary_download:\n    dir: /srv/shortner/cli\n    require_auth: true\n"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte("cli:\n  binary_download:\n    dir: /srv/qurvynex/cli\n    require_auth: true\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := MigrateAreaFiles(path); err != nil {
@@ -515,7 +515,7 @@ func TestMigrateTopLevelCLISettingsToMaintenanceArea(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.CLI.BinaryDownload.Dir != "/srv/shortner/cli" || !cfg.CLI.BinaryDownload.RequireAuth {
+	if cfg.CLI.BinaryDownload.Dir != "/srv/qurvynex/cli" || !cfg.CLI.BinaryDownload.RequireAuth {
 		t.Fatalf("CLI config = %+v", cfg.CLI.BinaryDownload)
 	}
 }
@@ -1119,7 +1119,7 @@ func TestLoadMigratesDropInCredentials(t *testing.T) {
 func TestMigrateConnectionStringCredentialsIntoSecrets(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "server.yml")
-	urlValue := "libsql://shortner.example.test?authToken=very-secret-token"
+	urlValue := "libsql://qurvynex.example.test?authToken=very-secret-token"
 	if err := os.WriteFile(path, []byte("server:\n  database:\n    driver: libsql\n    url: "+urlValue+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -1425,7 +1425,7 @@ func TestDatabaseConnectionURLAddsTLSFilesToNativeStrings(t *testing.T) {
 		Driver: "mssql", URL: "Server=db.example.test;Database=app;Encrypt=True", configDir: configDir,
 		SSLCert: "client.pem", SSLKey: "client-key.pem",
 	}
-	if got := sqlServer.ConnectionURL(); !strings.Contains(got, "ShortnerSSLMode={require}") || !strings.Contains(got, "ShortnerSSLCert={") || !strings.Contains(got, filepath.Join(configDir, "ssl", "client.pem")) {
+	if got := sqlServer.ConnectionURL(); !strings.Contains(got, "QurvynexSSLMode={require}") || !strings.Contains(got, "QurvynexSSLCert={") || !strings.Contains(got, filepath.Join(configDir, "ssl", "client.pem")) {
 		t.Errorf("SQL Server native connection string omitted TLS settings: %q", got)
 	}
 }
@@ -1443,17 +1443,17 @@ func TestDatabaseConnectionURLRejectsSSLPathOutsideConfigDirectory(t *testing.T)
 
 func TestDatabaseConnectionURLSupportsUnixSocketHosts(t *testing.T) {
 	postgres := Database{
-		Driver: "postgres", Host: "unix:///run/postgresql", Name: "shortner",
+		Driver: "postgres", Host: "unix:///run/postgresql", Name: "qurvynex",
 		Username: "dbuser", Password: "secret", SSLMode: "require",
 	}
-	if got, want := postgres.ConnectionURL(), "host='/run/postgresql' dbname='shortner' user='dbuser' password='secret' sslmode='require'"; got != want {
+	if got, want := postgres.ConnectionURL(), "host='/run/postgresql' dbname='qurvynex' user='dbuser' password='secret' sslmode='require'"; got != want {
 		t.Errorf("PostgreSQL socket URL = %q, want %q", got, want)
 	}
 	mysql := Database{
-		Driver: "mysql", Host: "unix:///run/mysqld/mysqld.sock", Name: "shortner",
+		Driver: "mysql", Host: "unix:///run/mysqld/mysqld.sock", Name: "qurvynex",
 		Username: "dbuser", Password: "secret", SSLMode: "prefer",
 	}
-	if got, want := mysql.ConnectionURL(), "dbuser:secret@unix(/run/mysqld/mysqld.sock)/shortner?tls=preferred"; got != want {
+	if got, want := mysql.ConnectionURL(), "dbuser:secret@unix(/run/mysqld/mysqld.sock)/qurvynex?tls=preferred"; got != want {
 		t.Errorf("MySQL socket URL = %q, want %q", got, want)
 	}
 }
@@ -1465,8 +1465,8 @@ func TestApplyConnectionEnvironmentPreservesExplicitDatabaseConnection(t *testin
 		value  string
 	}{
 		{name: "URL in secrets", driver: "libsql", value: "libsql://db.example.test"},
-		{name: "PostgreSQL native form", driver: "postgres", value: "host=db.example.test dbname=shortner"},
-		{name: "SQL Server native form", driver: "mssql", value: "Server=db.example.test;Database=shortner"},
+		{name: "PostgreSQL native form", driver: "postgres", value: "host=db.example.test dbname=qurvynex"},
+		{name: "SQL Server native form", driver: "mssql", value: "Server=db.example.test;Database=qurvynex"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			cfg := Default("/tmp/server.db")
@@ -1541,8 +1541,8 @@ func TestSeparateRemoteDatabaseEnvironmentSeedsFieldsAndSecrets(t *testing.T) {
 	t.Setenv("DB_TYPE", "postgresql")
 	t.Setenv("DB_HOST", "db.example.test")
 	t.Setenv("DB_PORT", "5433")
-	t.Setenv("DB_NAME", "shortner_data")
-	t.Setenv("DB_USER", "shortner_user")
+	t.Setenv("DB_NAME", "qurvynex_data")
+	t.Setenv("DB_USER", "qurvynex_user")
 	t.Setenv("DB_PASSWORD", "secret-pass")
 	dir := t.TempDir()
 	path := filepath.Join(dir, "server.yml")
@@ -1555,7 +1555,7 @@ func TestSeparateRemoteDatabaseEnvironmentSeedsFieldsAndSecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 	password, hasPassword := connectionURL.User.Password()
-	if cfg.Server.Database.Driver != "postgres" || connectionURL.Scheme != "postgres" || connectionURL.User.Username() != "shortner_user" || !hasPassword || password != "secret-pass" || connectionURL.Host != "db.example.test:5433" || connectionURL.Path != "/shortner_data" {
+	if cfg.Server.Database.Driver != "postgres" || connectionURL.Scheme != "postgres" || connectionURL.User.Username() != "qurvynex_user" || !hasPassword || password != "secret-pass" || connectionURL.Host != "db.example.test:5433" || connectionURL.Path != "/qurvynex_data" {
 		t.Fatalf("remote database seed has unexpected driver or connection fields: %+v", cfg.Server.Database)
 	}
 	if err := Save(path, cfg); err != nil {
@@ -2402,7 +2402,7 @@ func TestLoadPrivacyBooleanSettings(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(dir, "yaml.d", "privacy.yml"), []byte(privacy), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			cfg, err := Load(filepath.Join(dir, "server.yml"), filepath.Join(dir, "shortner.db"))
+			cfg, err := Load(filepath.Join(dir, "server.yml"), filepath.Join(dir, "qurvynex.db"))
 			if err != nil {
 				t.Fatalf("Load() error = %v", err)
 			}

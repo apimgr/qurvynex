@@ -6,12 +6,12 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/notify"
-	"github.com/apimgr/shortner/src/signal"
-	"github.com/apimgr/shortner/src/updater"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/notify"
+	"github.com/apimgr/qurvynex/src/signal"
+	"github.com/apimgr/qurvynex/src/updater"
 )
 
 // UpdateDeps carries everything the AI.md PART 22 `update_check` task

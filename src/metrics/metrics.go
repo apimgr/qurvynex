@@ -1,5 +1,5 @@
 // Package metrics implements AI.md PART 20 "Metrics": Prometheus-compatible
-// instrumentation for shortner. Every metric name carries the "shortner_"
+// instrumentation for qurvynex. Every metric name carries the "qurvynex_"
 // prefix (this project's project_name, per PART 20 "Metric Naming
 // Conventions"), and metrics stay internal-only per PART 20 "Access
 // Control" — never advertised on /server/healthz.
@@ -14,10 +14,10 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
-const namePrefix = "shortner_"
+const namePrefix = "qurvynex_"
 
 // TorMetricsSource reports the three Tor states defined by AI.md PART 20.
 // CircuitEstablished must come from Tor's circuit/bootstrap state, not a

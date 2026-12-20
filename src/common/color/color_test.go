@@ -3,7 +3,7 @@ package color
 import (
 	"testing"
 
-	"github.com/apimgr/shortner/src/common/display"
+	"github.com/apimgr/qurvynex/src/common/display"
 )
 
 func TestParseFlag(t *testing.T) {
@@ -119,7 +119,7 @@ func TestEmojiEnabled(t *testing.T) {
 
 func TestNoColorCannotBeOverriddenForEmoji(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
-	t.Setenv("SHORTNER_OUTPUT_EMOJI", "yes")
+	t.Setenv("QURVYNEX_OUTPUT_EMOJI", "yes")
 	SetEmojiOverride(boolPtr(true))
 	t.Cleanup(func() { SetEmojiOverride(nil) })
 	if emojiEnabledFor(display.DisplayEnv{IsTerminal: true, TerminalType: "xterm"}) {

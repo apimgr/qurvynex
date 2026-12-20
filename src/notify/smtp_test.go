@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 func TestAuthenticateRefusesCredentialsWithoutTLS(t *testing.T) {
@@ -81,14 +81,14 @@ func TestBuildMessage(t *testing.T) {
 		{
 			name: "plain message carries the required headers",
 			msg: Message{
-				FromName:  "shortner",
+				FromName:  "qurvynex",
 				FromEmail: "noreply@example.com",
 				To:        []string{"ops@example.com"},
 				Subject:   "Backup complete",
 				Body:      "all good\n",
 			},
 			wantHas: []string{
-				"From: shortner <noreply@example.com>\r\n",
+				"From: qurvynex <noreply@example.com>\r\n",
 				"To: ops@example.com\r\n",
 				"Subject: Backup complete\r\n",
 				"MIME-Version: 1.0\r\n",
@@ -304,7 +304,7 @@ func TestNormalizeNewlines(t *testing.T) {
 func TestFormatAddress(t *testing.T) {
 	tests := []struct{ name, dispName, addr, want string }{
 		{"no display name", "", "a@example.com", "a@example.com"},
-		{"with display name", "shortner", "a@example.com", "shortner <a@example.com>"},
+		{"with display name", "qurvynex", "a@example.com", "qurvynex <a@example.com>"},
 		{"injection in display name", "a\r\nb", "a@example.com", "a  b <a@example.com>"},
 	}
 

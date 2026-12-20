@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/security"
+	"github.com/apimgr/qurvynex/src/security"
 )
 
 // Link is a shortened URL record, per IDEA.md "Data models": "Link: id,

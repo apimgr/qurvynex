@@ -3,10 +3,10 @@ package tui
 import (
 	"testing"
 
-	"github.com/apimgr/shortner/src/client/api"
-	"github.com/apimgr/shortner/src/common/display"
-	"github.com/apimgr/shortner/src/common/terminal"
-	"github.com/apimgr/shortner/src/common/theme"
+	"github.com/apimgr/qurvynex/src/client/api"
+	"github.com/apimgr/qurvynex/src/common/display"
+	"github.com/apimgr/qurvynex/src/common/terminal"
+	"github.com/apimgr/qurvynex/src/common/theme"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 )

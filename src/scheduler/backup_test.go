@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/backup"
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/backup"
+	"github.com/apimgr/qurvynex/src/config"
 
 	_ "modernc.org/sqlite"
 )
@@ -81,7 +81,7 @@ func newBackupDeps(t *testing.T, audit backup.Auditor) BackupDeps {
 	backupConfig.Retention.KeepWeekly = 1
 	return BackupDeps{
 		Dir:           backupDir,
-		Prefix:        "shortner",
+		Prefix:        "qurvynex",
 		ConfigFile:    configFile,
 		DBPath:        dbPath,
 		ConfigDir:     configDir,
@@ -257,7 +257,7 @@ func TestBackupDailyTaskAppliesRetention(t *testing.T) {
 
 	// A stale full from an earlier day that the default max_backups=1
 	// policy must sweep away.
-	stale := filepath.Join(deps.Dir, "shortner_backup_2020-01-01.tar.gz")
+	stale := filepath.Join(deps.Dir, "qurvynex_backup_2020-01-01.tar.gz")
 	if err := os.WriteFile(stale, []byte("stale archive"), 0o600); err != nil {
 		t.Fatalf("write stale: %v", err)
 	}
@@ -338,7 +338,7 @@ func TestNewestFullTolerates(t *testing.T) {
 	}
 
 	// A file that is not a readable archive must not abort the run.
-	junk := filepath.Join(deps.Dir, "shortner_backup_2020-01-01.tar.gz")
+	junk := filepath.Join(deps.Dir, "qurvynex_backup_2020-01-01.tar.gz")
 	if err := os.WriteFile(junk, []byte("not an archive"), 0o600); err != nil {
 		t.Fatalf("write junk: %v", err)
 	}

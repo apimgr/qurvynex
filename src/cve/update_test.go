@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/health"
+	"github.com/apimgr/qurvynex/src/health"
 )
 
 func TestNVDWindowsRespectMaximumRange(t *testing.T) {

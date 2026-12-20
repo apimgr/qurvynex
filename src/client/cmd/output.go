@@ -11,9 +11,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/apimgr/shortner/src/client/api"
-	"github.com/apimgr/shortner/src/common/i18n"
-	"github.com/apimgr/shortner/src/common/theme"
+	"github.com/apimgr/qurvynex/src/client/api"
+	"github.com/apimgr/qurvynex/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/common/theme"
 )
 
 // Printer renders command results in the format selected by --output.

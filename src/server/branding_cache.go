@@ -26,7 +26,7 @@ import (
 	xdraw "golang.org/x/image/draw"
 	"golang.org/x/image/webp"
 
-	"github.com/apimgr/shortner/src/common/urlutil"
+	"github.com/apimgr/qurvynex/src/common/urlutil"
 )
 
 const brandingRefreshInterval = 24 * time.Hour

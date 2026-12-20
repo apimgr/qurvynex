@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/client/api"
-	clientconfig "github.com/apimgr/shortner/src/client/config"
-	"github.com/apimgr/shortner/src/common/version"
+	"github.com/apimgr/qurvynex/src/client/api"
+	clientconfig "github.com/apimgr/qurvynex/src/client/config"
+	"github.com/apimgr/qurvynex/src/common/version"
 )
 
 type serverCandidate struct {

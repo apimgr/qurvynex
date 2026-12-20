@@ -489,7 +489,7 @@ func DefaultRobots() Robots {
 // channel per AI.md PART 11 "Security Reports").
 func DefaultWebSecurity() WebSecurity {
 	return WebSecurity{
-		ReportURL:  "https://github.com/apimgr/shortner/security/advisories/new",
+		ReportURL:  "https://github.com/apimgr/qurvynex/security/advisories/new",
 		Expires:    "",
 		Keyservers: []string{"keys.openpgp.org"},
 		Policy:     "",

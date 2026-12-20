@@ -2,8 +2,8 @@
 package banner
 
 import (
-	common "github.com/apimgr/shortner/src/common/banner"
-	"github.com/apimgr/shortner/src/common/i18n"
+	common "github.com/apimgr/qurvynex/src/common/banner"
+	"github.com/apimgr/qurvynex/src/common/i18n"
 )
 
 // ClientBanner returns the two CLI identity and server lines.

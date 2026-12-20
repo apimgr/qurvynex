@@ -9,10 +9,10 @@ case "$version_script_path" in
 esac
 version_script_dir="$(cd "${version_script_path%/*}" && pwd -P)"
 project_dir="$(cd "$version_script_dir/.." && pwd -P)"
-project_tmp_dir="${PROJECT_TMP_DIR:-${TMPDIR:-$HOME/.local/tmp}/apimgr/shortner}"
+project_tmp_dir="${PROJECT_TMP_DIR:-${TMPDIR:-$HOME/.local/tmp}/apimgr/qurvynex}"
 temp_base="$project_tmp_dir/runs"
 mkdir -p "$temp_base"
-temp_dir="$(mktemp -d "$temp_base/shortner-version-XXXXXX")"
+temp_dir="$(mktemp -d "$temp_base/qurvynex-version-XXXXXX")"
 trap 'if [ -d "$temp_dir" ]; then rm -r -- "$temp_dir"; fi' EXIT
 
 cp "$project_dir/Makefile" "$temp_dir/Makefile"
@@ -55,12 +55,12 @@ __assert_equal "test helper missing release fallback" devel "$actual"
 
 # Child Bash expands $1 after the source path is supplied.
 # shellcheck disable=SC2016
-actual="$(env OFFICIAL_SITE=https://github.com/apimgr/shortner bash -c 'source "$1"; __build_official_site' _ "$temp_dir/tests/common.sh")"
+actual="$(env OFFICIAL_SITE=https://github.com/apimgr/qurvynex bash -c 'source "$1"; __build_official_site' _ "$temp_dir/tests/common.sh")"
 __assert_equal "site file overrides the environment" https://csj.lol "$actual"
 rm "$temp_dir/site.txt"
 # Child Bash expands $1 after the source path is supplied.
 # shellcheck disable=SC2016
-actual="$(env OFFICIAL_SITE=https://github.com/apimgr/shortner bash -c 'source "$1"; __build_official_site' _ "$temp_dir/tests/common.sh")"
-__assert_equal "environment provides site when file is absent" https://github.com/apimgr/shortner "$actual"
+actual="$(env OFFICIAL_SITE=https://github.com/apimgr/qurvynex bash -c 'source "$1"; __build_official_site' _ "$temp_dir/tests/common.sh")"
+__assert_equal "environment provides site when file is absent" https://github.com/apimgr/qurvynex "$actual"
 
 printf 'Version precedence checks passed.\n'

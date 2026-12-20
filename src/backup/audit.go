@@ -3,7 +3,7 @@ package backup
 import (
 	"errors"
 
-	"github.com/apimgr/shortner/src/applog"
+	"github.com/apimgr/qurvynex/src/applog"
 )
 
 // Auditor is the subset of *applog.AuditLogger this package uses. Taking

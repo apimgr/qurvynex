@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/security"
+	"github.com/apimgr/qurvynex/src/security"
 )
 
 // Well-known app_secrets row names, per AI.md PART 11 "Cryptographic Keys":

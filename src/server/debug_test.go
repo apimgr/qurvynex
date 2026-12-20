@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/cache"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/mode"
+	"github.com/apimgr/qurvynex/src/cache"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/mode"
 )
 
 func TestRedactDebugConfigHidesWebhookAndURLCredentials(t *testing.T) {

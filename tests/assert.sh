@@ -2,7 +2,7 @@
 # @@License      : MIT
 # @@Description  : Assertion and reporting helpers shared by every test script
 #
-# Sourced by tests/common.sh on the host and by tests/suite.sh inside the
+# Sourced by tests/common.sh on the local machine and by tests/suite.sh inside the
 # test container. Deliberately dependency-free (no docker, no git, no
 # project paths) so it can be copied into a bare alpine/debian container.
 

@@ -5,8 +5,8 @@ package svcmgr
 import "testing"
 
 func TestWindowsCommandLineQuotesArguments(t *testing.T) {
-	got := windowsCommandLine([]string{`C:\Program Files\shortner.exe`, `a"b`, `tail\\`})
-	want := `"C:\Program Files\shortner.exe" "a\"b" tail\\`
+	got := windowsCommandLine([]string{`C:\Program Files\qurvynex.exe`, `a"b`, `tail\\`})
+	want := `"C:\Program Files\qurvynex.exe" "a\"b" tail\\`
 	if got != want {
 		t.Fatalf("windowsCommandLine() = %q, want %q", got, want)
 	}

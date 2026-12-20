@@ -7,7 +7,7 @@ import (
 	"os"
 	"syscall"
 
-	"github.com/apimgr/shortner/src/common/pidfile"
+	"github.com/apimgr/qurvynex/src/common/pidfile"
 )
 
 // replaceBinary replaces the running binary (Unix).

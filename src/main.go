@@ -1,4 +1,4 @@
-// Command shortner is the self-hosted URL shortener server. See AI.md for
+// Command qurvynex is the self-hosted URL shortener server. See AI.md for
 // the full specification and IDEA.md for project-specific business logic.
 package main
 
@@ -22,37 +22,37 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/blocklist"
-	"github.com/apimgr/shortner/src/cache"
-	"github.com/apimgr/shortner/src/certmgr"
-	"github.com/apimgr/shortner/src/common/color"
-	"github.com/apimgr/shortner/src/common/netutil"
-	"github.com/apimgr/shortner/src/common/pidfile"
-	"github.com/apimgr/shortner/src/common/terminal"
-	"github.com/apimgr/shortner/src/common/version"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/cve"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/fqdn"
-	"github.com/apimgr/shortner/src/geoip"
-	"github.com/apimgr/shortner/src/health"
-	"github.com/apimgr/shortner/src/i2p"
-	"github.com/apimgr/shortner/src/metrics"
-	"github.com/apimgr/shortner/src/mode"
-	"github.com/apimgr/shortner/src/notify"
-	"github.com/apimgr/shortner/src/paths"
-	"github.com/apimgr/shortner/src/pgp"
-	"github.com/apimgr/shortner/src/remotelog"
-	"github.com/apimgr/shortner/src/scheduler"
-	"github.com/apimgr/shortner/src/security"
-	"github.com/apimgr/shortner/src/server"
-	serverbanner "github.com/apimgr/shortner/src/server/banner"
-	"github.com/apimgr/shortner/src/signal"
-	"github.com/apimgr/shortner/src/ssl"
-	"github.com/apimgr/shortner/src/svcmgr"
-	"github.com/apimgr/shortner/src/tor"
-	"github.com/apimgr/shortner/src/updater"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/blocklist"
+	"github.com/apimgr/qurvynex/src/cache"
+	"github.com/apimgr/qurvynex/src/certmgr"
+	"github.com/apimgr/qurvynex/src/common/color"
+	"github.com/apimgr/qurvynex/src/common/netutil"
+	"github.com/apimgr/qurvynex/src/common/pidfile"
+	"github.com/apimgr/qurvynex/src/common/terminal"
+	"github.com/apimgr/qurvynex/src/common/version"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/cve"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/fqdn"
+	"github.com/apimgr/qurvynex/src/geoip"
+	"github.com/apimgr/qurvynex/src/health"
+	"github.com/apimgr/qurvynex/src/i2p"
+	"github.com/apimgr/qurvynex/src/metrics"
+	"github.com/apimgr/qurvynex/src/mode"
+	"github.com/apimgr/qurvynex/src/notify"
+	"github.com/apimgr/qurvynex/src/paths"
+	"github.com/apimgr/qurvynex/src/pgp"
+	"github.com/apimgr/qurvynex/src/remotelog"
+	"github.com/apimgr/qurvynex/src/scheduler"
+	"github.com/apimgr/qurvynex/src/security"
+	"github.com/apimgr/qurvynex/src/server"
+	serverbanner "github.com/apimgr/qurvynex/src/server/banner"
+	"github.com/apimgr/qurvynex/src/signal"
+	"github.com/apimgr/qurvynex/src/ssl"
+	"github.com/apimgr/qurvynex/src/svcmgr"
+	"github.com/apimgr/qurvynex/src/tor"
+	"github.com/apimgr/qurvynex/src/updater"
 )
 
 func databaseDegradedMessage(errText string) string {
@@ -297,7 +297,7 @@ func logStartupDecryptFailure(logDir, configDir string, err error) {
 
 // internalName is the frozen on-disk project identifier (IDEA.md
 // "internal_name"), used as the dev-TLD project name in fqdn.IsDevTLD.
-const internalName = "shortner"
+const internalName = "qurvynex"
 
 const defaultListenAddress = "[::]"
 
@@ -654,7 +654,7 @@ func run(args []string) int {
 	}
 	var stagedUpdateFailure error
 	if paths.StartedElevated() {
-		stagedPath := filepath.Join(p.Data, "update", "shortner.new")
+		stagedPath := filepath.Join(p.Data, "update", "qurvynex.new")
 		if _, statErr := os.Lstat(stagedPath); statErr == nil {
 			branch := updater.BranchStable
 			if cfg, cfgErr := loadUpdateConfig(p); cfgErr == nil && updater.NormalizeBranch(cfg.Server.Update.Branch) != "" {

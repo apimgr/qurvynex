@@ -11,9 +11,9 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/apimgr/shortner/src/common/pidfile"
-	"github.com/apimgr/shortner/src/paths"
-	"github.com/apimgr/shortner/src/svcmgr"
+	"github.com/apimgr/qurvynex/src/common/pidfile"
+	"github.com/apimgr/qurvynex/src/paths"
+	"github.com/apimgr/qurvynex/src/svcmgr"
 )
 
 // projectOrg is the user-facing organization from IDEA.md "Project
@@ -22,7 +22,7 @@ import (
 const projectOrg = "apimgr"
 
 // appName is the human-readable application name from IDEA.md.
-const serviceAppName = "Shortner"
+const serviceAppName = "Qurvynex"
 
 // detectServiceManager returns the service manager currently supervising
 // this process, used to decide daemonization behavior (see

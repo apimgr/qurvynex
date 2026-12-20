@@ -23,7 +23,7 @@ var httpToolAgents = []string{
 // IsOurCLIClient identifies the interactive companion client, which handles
 // its own presentation and expects JSON.
 func IsOurCLIClient(r *http.Request) bool {
-	return strings.HasPrefix(r.Header.Get("User-Agent"), "shortner-cli/")
+	return strings.HasPrefix(r.Header.Get("User-Agent"), "qurvynex-cli/")
 }
 
 // IsTextBrowser identifies an interactive text browser. These clients use

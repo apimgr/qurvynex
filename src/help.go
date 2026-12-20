@@ -10,7 +10,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/apimgr/shortner/src/common/version"
+	"github.com/apimgr/qurvynex/src/common/version"
 )
 
 // projectDescription is the one-line project description shown in --help,

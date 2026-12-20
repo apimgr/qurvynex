@@ -17,7 +17,7 @@ import (
 func TestExpandFooterVariables(t *testing.T) {
 	vars := footerVariables{
 		currentYear:    "2026",
-		projectName:    "shortner",
+		projectName:    "qurvynex",
 		projectOrg:     "apimgr",
 		projectVersion: "1.2.3",
 		buildDateTime:  "August 20, 2026 at 00:00:00 UTC",
@@ -32,7 +32,7 @@ func TestExpandFooterVariables(t *testing.T) {
 	}{
 		{"empty input", "", ""},
 		{"current year", "<p>{current_year}</p>", "<p>2026</p>"},
-		{"project name", "<p>{project_name}</p>", "<p>shortner</p>"},
+		{"project name", "<p>{project_name}</p>", "<p>qurvynex</p>"},
 		{"project org", "<p>{project_org}</p>", "<p>apimgr</p>"},
 		{"project version", "<p>v{project_version}</p>", "<p>v1.2.3</p>"},
 		{
@@ -56,7 +56,7 @@ func TestExpandFooterVariables(t *testing.T) {
 			"exampleonionaddress.onion exampleonionaddress.onion",
 		},
 		{"unknown token untouched", "<p>{not_a_variable}</p>", "<p>{not_a_variable}</p>"},
-		{"percent is literal", "<p>100% {project_name}</p>", "<p>100% shortner</p>"},
+		{"percent is literal", "<p>100% {project_name}</p>", "<p>100% qurvynex</p>"},
 	}
 
 	for _, tc := range tests {
@@ -93,8 +93,8 @@ func TestFooterBuildDateTimeOverlayIsUTC(t *testing.T) {
 	zone := time.FixedZone("TEST", 5*3600)
 	build := time.Date(2026, time.August, 20, 12, 0, 0, 0, zone).Format(time.RFC3339)
 
-	req, _ := http.NewRequest(http.MethodGet, "http://shortner.example/", nil)
-	req.Host = "shortner.example.onion"
+	req, _ := http.NewRequest(http.MethodGet, "http://qurvynex.example/", nil)
+	req.Host = "qurvynex.example.onion"
 	if got, want := footerBuildDateTime(build, req, "en"), "August 20, 2026 at 07:00:00 UTC"; got != want {
 		t.Fatalf("overlay footer timestamp = %q, want %q", got, want)
 	}

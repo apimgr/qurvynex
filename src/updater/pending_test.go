@@ -21,7 +21,7 @@ func TestUpdateMarkerSanitizesDevelVersionForWindowsPaths(t *testing.T) {
 func TestAttemptMarkerIsOneShotAndBoundToPendingVersion(t *testing.T) {
 	root := t.TempDir()
 	dataDir := filepath.Join(root, "data")
-	binary := filepath.Join(root, "shortner")
+	binary := filepath.Join(root, "qurvynex")
 	if err := os.WriteFile(binary, []byte("previous"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestAttemptMarkerIsOneShotAndBoundToPendingVersion(t *testing.T) {
 func TestEnvironmentAttemptIsAcceptedOnlyForMatchingPendingVersion(t *testing.T) {
 	root := t.TempDir()
 	dataDir := filepath.Join(root, "data")
-	binary := filepath.Join(root, "shortner")
+	binary := filepath.Join(root, "qurvynex")
 	if err := os.WriteFile(binary, []byte("previous"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestEnvironmentAttemptIsAcceptedOnlyForMatchingPendingVersion(t *testing.T)
 func TestUnreadyEnvironmentAttemptRestoresPreviousBinary(t *testing.T) {
 	root := t.TempDir()
 	dataDir := filepath.Join(root, "data")
-	binary := filepath.Join(root, "shortner")
+	binary := filepath.Join(root, "qurvynex")
 	if err := os.WriteFile(binary, []byte("previous"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestUnreadyEnvironmentAttemptRestoresPreviousBinary(t *testing.T) {
 func TestReadyWaitAndFinalizePendingUpdate(t *testing.T) {
 	root := t.TempDir()
 	dataDir := filepath.Join(root, "data")
-	binary := filepath.Join(root, "shortner")
+	binary := filepath.Join(root, "qurvynex")
 	if err := os.WriteFile(binary, []byte("previous"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestReadyWaitAndFinalizePendingUpdate(t *testing.T) {
 
 func TestRestorePendingUpdateRestoresBytesAndMode(t *testing.T) {
 	root := t.TempDir()
-	binary := filepath.Join(root, "shortner")
+	binary := filepath.Join(root, "qurvynex")
 	if err := os.WriteFile(binary, []byte("previous bytes"), 0o751); err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +158,7 @@ func TestWaitUpdateReadyTimesOut(t *testing.T) {
 
 func TestPendingRecordIncludesWindowsAttemptField(t *testing.T) {
 	root := t.TempDir()
-	binary := filepath.Join(root, "shortner")
+	binary := filepath.Join(root, "qurvynex")
 	dataDir := filepath.Join(root, "data")
 	if err := os.WriteFile(binary, []byte("previous"), 0o700); err != nil {
 		t.Fatal(err)

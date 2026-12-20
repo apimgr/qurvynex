@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/remotelog"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/remotelog"
 )
 
 func TestApplyReloadedConfigReconfiguresRemoteLogSink(t *testing.T) {
@@ -27,7 +27,7 @@ func TestApplyReloadedConfigReconfiguresRemoteLogSink(t *testing.T) {
 
 	initial := config.Default("/db")
 	initial.Server.Logs.Remote.Loki.Enabled = false
-	remote, err := remotelog.New(initial.Server.Logs.Remote, t.TempDir(), "shortner", nil, nil, nil)
+	remote, err := remotelog.New(initial.Server.Logs.Remote, t.TempDir(), "qurvynex", nil, nil, nil)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}

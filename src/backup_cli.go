@@ -15,14 +15,14 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/backup"
-	"github.com/apimgr/shortner/src/common/version"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/paths"
-	"github.com/apimgr/shortner/src/scheduler"
-	"github.com/apimgr/shortner/src/svcmgr"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/backup"
+	"github.com/apimgr/qurvynex/src/common/version"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/paths"
+	"github.com/apimgr/qurvynex/src/scheduler"
+	"github.com/apimgr/qurvynex/src/svcmgr"
 )
 
 // backupEnv is the resolved state both backup subcommands need: paths from
@@ -306,7 +306,7 @@ func runBackupTest(binaryName string, p paths.Paths, name string) int {
 	if len(ordered) == 0 {
 		return maintenanceError(binaryName, errors.New("no backup archives selected"))
 	}
-	password := os.Getenv("SHORTNER_BACKUP_PASSWORD")
+	password := os.Getenv("QURVYNEX_BACKUP_PASSWORD")
 	needsPassword := false
 	for _, file := range ordered {
 		if backup.IsEncryptedName(file.Name) {
@@ -399,7 +399,7 @@ func runBackupRestore(binaryName string, p paths.Paths, file string) (exitCode i
 	var password string
 	var newBackupPassword string
 	if backup.IsEncryptedName(path) {
-		password = os.Getenv("SHORTNER_BACKUP_PASSWORD")
+		password = os.Getenv("QURVYNEX_BACKUP_PASSWORD")
 		if password == "" {
 			password, err = promptPassword(cliT("cli.backup.password_prompt"))
 			if err != nil {
@@ -407,7 +407,7 @@ func runBackupRestore(binaryName string, p paths.Paths, file string) (exitCode i
 				return 1
 			}
 		}
-		newBackupPassword = os.Getenv("SHORTNER_BACKUP_PASSWORD_NEW")
+		newBackupPassword = os.Getenv("QURVYNEX_BACKUP_PASSWORD_NEW")
 		if newBackupPassword == "" {
 			newBackupPassword, err = promptPassword(cliT("cli.backup.new_password_prompt"))
 			if err != nil {

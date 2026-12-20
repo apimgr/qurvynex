@@ -16,7 +16,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 // Dirs path helpers should join onto the config/data/log roots exactly as

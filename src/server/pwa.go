@@ -12,7 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/apimgr/shortner/src/apperr"
+	"github.com/apimgr/qurvynex/src/apperr"
 )
 
 func registerPWARoutes(r chi.Router, version, commitID string, extras ...any) {

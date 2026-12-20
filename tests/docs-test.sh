@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # @@License      : MIT
-# @@Description  : Strict MkDocs Material documentation build for shortner
+# @@Description  : Strict MkDocs Material documentation build for qurvynex
 #
 # Run manually from any directory:
 #   bash tests/docs-test.sh
@@ -21,7 +21,7 @@ if ! __have_cmd docker; then
   exit 69
 fi
 
-docs_image="${SHORTNER_MKDOCS_IMAGE:-squidfunk/mkdocs-material:latest}"
+docs_image="${QURVYNEX_MKDOCS_IMAGE:-squidfunk/mkdocs-material:latest}"
 container_name="$project_name-$(__random_suffix)"
 network_name="$project_name-docs-$(__random_suffix)"
 network_created=0

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # @@License      : MIT
-# @@Description  : Shared helpers for the shortner test scripts (AI.md PART 28)
+# @@Description  : Shared helpers for the qurvynex test scripts (AI.md PART 28)
 #
 # Sourced by run_tests.sh, docker.sh, incus.sh, e2e.sh and
 # test_content_negotiation.sh. Never executed directly.
@@ -8,7 +8,7 @@
 # Everything here obeys the two hard rules from AI.md PART 28:
 #   - the project directory holds SOURCE ONLY; all run data lives under
 #     $PROJECT_TMP_DIR/runs/{run-id}/
-#   - nothing is ever built or run on the host; the toolchain is always the
+#   - nothing is ever built or run on the local machine; the toolchain is always the
 #     casjaysdev/go:latest container, mirroring the Makefile's GO_DOCKER
 
 # Absolute project root, resolved from this file's own location so the
@@ -36,18 +36,18 @@ fi
 internal_name="$project_name"
 
 # Toolchain and runtime images (AI.md PART 28 / global execution hierarchy).
-go_image="${SHORTNER_GO_IMAGE:-casjaysdev/go:latest}"
+go_image="${QURVYNEX_GO_IMAGE:-casjaysdev/go:latest}"
 # These shared values are consumed by scripts that source common.sh.
 # shellcheck disable=SC2034
-docker_test_image="${SHORTNER_DOCKER_TEST_IMAGE:-alpine:latest}"
+docker_test_image="${QURVYNEX_DOCKER_TEST_IMAGE:-alpine:latest}"
 # shellcheck disable=SC2034
-incus_test_image="${SHORTNER_INCUS_TEST_IMAGE:-images:debian/trixie}"
+incus_test_image="${QURVYNEX_INCUS_TEST_IMAGE:-images:debian/trixie}"
 
 # One stable root holds the project's persistent Go caches and disposable
 # run directories, matching the Makefile and AI.md PART 28.
-project_tmp_dir="${SHORTNER_PROJECT_TMP_DIR:-${PROJECT_TMP_DIR:-${TMPDIR:-$HOME/.local/tmp}/$project_org/$internal_name}}"
-go_cache="${SHORTNER_GO_CACHE:-$project_tmp_dir/go/mod}"
-go_build_cache="${SHORTNER_GO_BUILD:-$project_tmp_dir/go/build}"
+project_tmp_dir="${QURVYNEX_PROJECT_TMP_DIR:-${PROJECT_TMP_DIR:-${TMPDIR:-$HOME/.local/tmp}/$project_org/$internal_name}}"
+go_cache="${QURVYNEX_GO_CACHE:-$project_tmp_dir/go/mod}"
+go_build_cache="${QURVYNEX_GO_BUILD:-$project_tmp_dir/go/build}"
 
 # Build output uses the stable Go binary directory under the project temp root.
 bin_dir=""
@@ -112,7 +112,7 @@ __build_official_site() {
 # Builds the Linux binaries used by a test run in its unique run directory
 # under the project-scoped OS temp root.
 # Runs inside casjaysdev/go:latest with CGO disabled, mirroring the
-# Makefile's GO_DOCKER recipe. Never builds on the host.
+# Makefile's GO_DOCKER recipe. Never builds on the local machine.
 __build_binaries() {
   local version commit epoch site ldflags
   if [ -z "${TEST_NETWORK:-}" ]; then
@@ -161,7 +161,7 @@ __build_binaries() {
     sh -c "$build_cmd"
 }
 
-# Reports whether a command exists on the host.
+# Reports whether a command exists on the local machine.
 __have_cmd() {
   command -v -- "$1" >/dev/null 2>&1
 }

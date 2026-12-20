@@ -8,9 +8,9 @@ import (
 	"os"
 	"strings"
 
-	clientconfig "github.com/apimgr/shortner/src/client/config"
-	"github.com/apimgr/shortner/src/common/display"
-	"github.com/apimgr/shortner/src/common/i18n"
+	clientconfig "github.com/apimgr/qurvynex/src/client/config"
+	"github.com/apimgr/qurvynex/src/common/display"
+	"github.com/apimgr/qurvynex/src/common/i18n"
 )
 
 // runShorten creates a short link. The destination comes from the first

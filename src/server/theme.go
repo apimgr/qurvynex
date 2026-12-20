@@ -6,7 +6,7 @@ package server
 import (
 	"net/http"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 // themeCookieName is the server-readable per-visitor theme preference, per

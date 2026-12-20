@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/apperr"
-	"github.com/apimgr/shortner/src/applog"
+	"github.com/apimgr/qurvynex/src/apperr"
+	"github.com/apimgr/qurvynex/src/applog"
 )
 
 func TestRecoverMiddlewareWritesFallbackResponse(t *testing.T) {

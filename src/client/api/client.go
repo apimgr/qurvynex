@@ -1,4 +1,4 @@
-// Package api is the client's HTTP transport to the shortner server. Every
+// Package api is the client's HTTP transport to the qurvynex server. Every
 // URL it builds goes through src/common/urlutil so no user input is ever
 // interpolated raw into a request path, per AI.md PART 32.
 package api
@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/common/i18n"
-	"github.com/apimgr/shortner/src/common/urlutil"
+	"github.com/apimgr/qurvynex/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/common/urlutil"
 )
 
 // ErrNotFound is returned when the server answers 404 for a link.
@@ -120,7 +120,7 @@ type apiError struct {
 	Message string `json:"message"`
 }
 
-// Client talks to one shortner server.
+// Client talks to one qurvynex server.
 type Client struct {
 	baseURL    string
 	apiVersion string

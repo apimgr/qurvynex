@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/geoip"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/geoip"
 )
 
 type sequenceDBProbe struct {
@@ -224,8 +224,8 @@ func TestLogRotationTask(t *testing.T) {
 
 func TestRemoveExpiredTempEntries(t *testing.T) {
 	dir := t.TempDir()
-	oldEntry := filepath.Join(dir, "shortner-expired")
-	newEntry := filepath.Join(dir, "shortner-recent")
+	oldEntry := filepath.Join(dir, "qurvynex-expired")
+	newEntry := filepath.Join(dir, "qurvynex-recent")
 	otherProject := filepath.Join(dir, "other-project-expired")
 	if err := os.WriteFile(oldEntry, []byte("old"), 0o600); err != nil {
 		t.Fatal(err)
@@ -243,7 +243,7 @@ func TestRemoveExpiredTempEntries(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := removeExpiredTempEntries(dir, "shortner-", now.Add(-24*time.Hour)); err != nil {
+	if err := removeExpiredTempEntries(dir, "qurvynex-", now.Add(-24*time.Hour)); err != nil {
 		t.Fatalf("removeExpiredTempEntries() error = %v", err)
 	}
 	if _, err := os.Stat(oldEntry); !os.IsNotExist(err) {

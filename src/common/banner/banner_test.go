@@ -8,11 +8,11 @@ import (
 func sampleBanner() Banner {
 	return Banner{
 		Groups: [][]Line{
-			{{Plain: "Shortner · 1.2.3", Fancy: "🚀 Shortner · 📦 1.2.3"}},
+			{{Plain: "Qurvynex · 1.2.3", Fancy: "🚀 Qurvynex · 📦 1.2.3"}},
 			{{Icon: "🔒", Plain: "Running in mode: production"}},
 			{{Icon: "📡", Plain: "Listening on https://short.example"}},
 		},
-		Micro: "Shortner https://short.example",
+		Micro: "Qurvynex https://short.example",
 		After: []string{"Admin token (shown once): adm_value"},
 	}
 }
@@ -25,11 +25,11 @@ func TestRenderLayouts(t *testing.T) {
 		contains   []string
 		notContain []string
 	}{
-		{"plain ignores width and decoration", 120, true, []string{"Shortner · 1.2.3", "Running in mode: production", "Admin token (shown once): adm_value"}, []string{"🚀", "╭", "Micro"}},
-		{"small uses micro", 39, false, []string{"Shortner https://short.example", "Admin token (shown once): adm_value"}, []string{"Running in mode", "🚀"}},
-		{"medium is plain lines", 59, false, []string{"Shortner · 1.2.3", "Running in mode: production"}, []string{"🚀", "╭"}},
-		{"large uses icons", 60, false, []string{"🚀 Shortner", "🔒 Running in mode", "📡 Listening on"}, []string{"╭"}},
-		{"xlarge uses grouped box", 100, false, []string{"╭", "├", "🚀 Shortner", "📡 Listening on", "╰", "Admin token (shown once): adm_value"}, nil},
+		{"plain ignores width and decoration", 120, true, []string{"Qurvynex · 1.2.3", "Running in mode: production", "Admin token (shown once): adm_value"}, []string{"🚀", "╭", "Micro"}},
+		{"small uses micro", 39, false, []string{"Qurvynex https://short.example", "Admin token (shown once): adm_value"}, []string{"Running in mode", "🚀"}},
+		{"medium is plain lines", 59, false, []string{"Qurvynex · 1.2.3", "Running in mode: production"}, []string{"🚀", "╭"}},
+		{"large uses icons", 60, false, []string{"🚀 Qurvynex", "🔒 Running in mode", "📡 Listening on"}, []string{"╭"}},
+		{"xlarge uses grouped box", 100, false, []string{"╭", "├", "🚀 Qurvynex", "📡 Listening on", "╰", "Admin token (shown once): adm_value"}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -65,7 +65,7 @@ func TestRenderBoxUsesDisplayWidth(t *testing.T) {
 
 func TestRenderWithColorStylesLinesAndBoxWithoutChangingLayout(t *testing.T) {
 	boxed := renderWithColor(sampleBanner(), 100, false, true)
-	if !strings.Contains(boxed, "\x1b[38;5;") || !strings.Contains(boxed, "╭") || !strings.Contains(boxed, "🚀 Shortner") {
+	if !strings.Contains(boxed, "\x1b[38;5;") || !strings.Contains(boxed, "╭") || !strings.Contains(boxed, "🚀 Qurvynex") {
 		t.Fatalf("colored box = %q, want ANSI styling and the existing boxed layout", boxed)
 	}
 	plain := renderWithColor(sampleBanner(), 59, true, true)

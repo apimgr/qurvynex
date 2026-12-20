@@ -9,7 +9,7 @@ import (
 )
 
 func TestResolveIsUserScoped(t *testing.T) {
-	p := Resolve("apimgr", "shortner", "")
+	p := Resolve("apimgr", "qurvynex", "")
 	for _, dir := range []string{p.ConfigDir, p.DataDir, p.CacheDir, p.LogDir} {
 		for _, forbidden := range []string{"/etc/", "/var/lib/", "/var/log/", `C:\ProgramData`} {
 			if strings.Contains(dir, forbidden) {
@@ -31,8 +31,8 @@ func TestResolveHonorsXDG(t *testing.T) {
 	}
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
-	p := Resolve("apimgr", "shortner", "")
-	if p.ConfigDir != filepath.Join(dir, "apimgr", "shortner") {
+	p := Resolve("apimgr", "qurvynex", "")
+	if p.ConfigDir != filepath.Join(dir, "apimgr", "qurvynex") {
 		t.Fatalf("got %q", p.ConfigDir)
 	}
 }

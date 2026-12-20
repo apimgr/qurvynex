@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 func TestDetectCandidates(t *testing.T) {

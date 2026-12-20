@@ -1,7 +1,7 @@
 "use strict";
 
-const CACHE_NAME = "shortner-cache-v__BUILD_STAMP__";
-const CACHE_PREFIX = "shortner-cache-v";
+const CACHE_NAME = "qurvynex-cache-v__BUILD_STAMP__";
+const CACHE_PREFIX = "qurvynex-cache-v";
 const GENERATED_CSS = /\/static\/css\/(runtime|swagger-theme|graphql-theme)\.css$/;
 const SCOPE_PATH = new URL(self.registration.scope).pathname;
 const PRECACHE = [
@@ -10,7 +10,7 @@ const PRECACHE = [
   "/static/css/public.css?v=__BUILD_STAMP__",
   "/static/js/app.js?v=__BUILD_STAMP__",
   "/static/favicon.ico?v=__BUILD_STAMP__",
-  "/static/images/shortner-og.png?v=__BUILD_STAMP__",
+  "/static/images/qurvynex-og.png?v=__BUILD_STAMP__",
   "/static/splash/iphone-1179x2556.png?v=__BUILD_STAMP__",
   "/static/splash/iphone-1284x2778.png?v=__BUILD_STAMP__",
   "/static/icons/icon-72.png?v=__BUILD_STAMP__",
@@ -158,7 +158,7 @@ async function cachedResponse(request) {
   return response && response.ok && !response.redirected ? response : null;
 }
 
-const STRINGS_CACHE = "shortner-offline-strings";
+const STRINGS_CACHE = "qurvynex-offline-strings";
 const DEFAULT_STRINGS = {
   lang: "en",
   dir: "ltr",

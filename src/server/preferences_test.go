@@ -11,8 +11,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/apimgr/shortner/src/common/i18n"
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 func TestPreferenceCodeAcceptsQueryURLAndBase64(t *testing.T) {
@@ -186,7 +186,7 @@ func TestCanonicalPreferenceQueryIsSortedAndExcludesBadValues(t *testing.T) {
 	got := canonicalPreferenceQuery(preferenceSnapshot{
 		Theme: "dark", Lang: "en", Prefs: map[string]string{"z": "last", "a": "first", "bad/name": "ignored"},
 	})
-	if got != "lang=en&shortner_pref_a=first&shortner_pref_z=last&theme=dark" {
+	if got != "lang=en&qurvynex_pref_a=first&qurvynex_pref_z=last&theme=dark" {
 		t.Fatalf("canonical query = %q", got)
 	}
 }
@@ -198,7 +198,7 @@ func TestPreferenceValidationAndRedirect(t *testing.T) {
 	}{
 		{"theme", "auto", true}, {"theme", "blue", false},
 		{"lang", "fr-CA", true}, {"lang", "auto", true}, {"lang", "xx", false},
-		{"shortner_pref_sort", "name", true}, {"shortner_pref_sort", "<script>", false},
+		{"qurvynex_pref_sort", "name", true}, {"qurvynex_pref_sort", "<script>", false},
 		{"cookie_consent", "yes", false},
 	} {
 		_, _, ok := validatePreference(test.key, test.value)
@@ -258,9 +258,9 @@ func TestReadPreferencesUsesConfiguredLanguageFallback(t *testing.T) {
 
 func TestApplyPreferencesSetsCookiesAndPreservesUnmentionedValues(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/server/preferences", nil)
-	req.AddCookie(&http.Cookie{Name: "shortner_pref_sort", Value: "name"})
+	req.AddCookie(&http.Cookie{Name: "qurvynex_pref_sort", Value: "name"})
 	addPreferenceConsent(req)
-	values := url.Values{"theme": {"light"}, "lang": {"de"}, "shortner_pref_layout": {"compact"}, "cookie_consent": {"forbidden"}}
+	values := url.Values{"theme": {"light"}, "lang": {"de"}, "qurvynex_pref_layout": {"compact"}, "cookie_consent": {"forbidden"}}
 	rec := httptest.NewRecorder()
 	result := applyPreferences(rec, req, values)
 	if result.State.Theme != "light" || result.State.Lang != "de" || result.State.Prefs["sort"] != "name" || result.State.Prefs["layout"] != "compact" {
@@ -404,8 +404,8 @@ func TestPreferenceCookieSecureUsesResolvedProxyScheme(t *testing.T) {
 func TestResetPreferenceCookiesClearsAllAppCookiesButNotCredentials(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/server/preferences", nil)
 	for _, name := range []string{
-		"theme", "lang", consentCookieName, "ccpa_opt_out", "shortner_build",
-		"dismissed_announcements", "shortner_pref_sort", "owner_token", "csrf_token",
+		"theme", "lang", consentCookieName, "ccpa_opt_out", "qurvynex_build",
+		"dismissed_announcements", "qurvynex_pref_sort", "owner_token", "csrf_token",
 	} {
 		req.AddCookie(&http.Cookie{Name: name, Value: "saved"})
 	}
@@ -419,8 +419,8 @@ func TestResetPreferenceCookiesClearsAllAppCookiesButNotCredentials(t *testing.T
 		}
 	}
 	for _, name := range []string{
-		"theme", "lang", consentCookieName, "ccpa_opt_out", "shortner_build",
-		"dismissed_announcements", "shortner_pref_sort",
+		"theme", "lang", consentCookieName, "ccpa_opt_out", "qurvynex_build",
+		"dismissed_announcements", "qurvynex_pref_sort",
 	} {
 		if !deleted[name] {
 			t.Errorf("reset did not clear %q", name)

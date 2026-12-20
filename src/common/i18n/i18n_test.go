@@ -321,10 +321,10 @@ func TestLoadCatalogFallsBackForCorruptAndMissingLocales(t *testing.T) {
 
 func TestTranslateFormat(t *testing.T) {
 	got := TranslateFormat("en", "cli.running_pid", map[string]string{
-		"project_name": "shortner",
+		"project_name": "qurvynex",
 		"pid":          "1234",
 	})
-	if !strings.Contains(got, "shortner") || !strings.Contains(got, "1234") {
+	if !strings.Contains(got, "qurvynex") || !strings.Contains(got, "1234") {
 		t.Errorf("TranslateFormat() = %q, want both values substituted", got)
 	}
 	if strings.Contains(got, "{") {

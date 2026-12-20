@@ -7,9 +7,9 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/apimgr/shortner/src/apperr"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/security"
+	"github.com/apimgr/qurvynex/src/apperr"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/security"
 )
 
 // stateChangingMethod reports whether the method mutates server state and

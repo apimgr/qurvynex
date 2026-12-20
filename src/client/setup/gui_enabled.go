@@ -5,7 +5,7 @@ package setup
 import (
 	"context"
 
-	"github.com/apimgr/shortner/src/client/gui"
+	"github.com/apimgr/qurvynex/src/client/gui"
 )
 
 func runGUISetup(ctx context.Context, opts Options) (Result, error) {

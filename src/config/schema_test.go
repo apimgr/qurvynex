@@ -14,7 +14,7 @@ func TestCanonicalConfigSectionsMapToRuntimeAndBack(t *testing.T) {
   port: "8080"
 db:
   driver: sqlite
-  url: /tmp/shortner.db
+  url: /tmp/qurvynex.db
 log:
   level: info
   access:
@@ -56,7 +56,7 @@ notify:
   email:
     smtp_host: smtp.example.test
     smtp_password: smtp-secret
-    from_name: Shortner
+    from_name: Qurvynex
     events_startup: true
 `
 	document, err := parseConfigDocument([]byte(input))
@@ -80,7 +80,7 @@ notify:
 	if err := yaml.Unmarshal([]byte(input), cfg); err != nil {
 		t.Fatalf("yaml.Unmarshal() error = %v", err)
 	}
-	if cfg.Server.Port != "8080" || cfg.Server.Database.URL != "/tmp/shortner.db" || cfg.Server.Logs.Level != "info" {
+	if cfg.Server.Port != "8080" || cfg.Server.Database.URL != "/tmp/qurvynex.db" || cfg.Server.Logs.Level != "info" {
 		t.Fatalf("server/db/log config = port %q, db %q, level %q", cfg.Server.Port, cfg.Server.Database.URL, cfg.Server.Logs.Level)
 	}
 	if cfg.Server.Logs.Access.Format != "nginx" || cfg.Server.Logs.Access.Filename != "access.log" {
@@ -107,7 +107,7 @@ notify:
 	if cfg.Server.Contact.Admin.Webhooks["discord"] != "https://discord.example/hook?token=endpoint" || cfg.Server.Contact.Admin.Webhooks["discord_secret"] != "signing-secret" {
 		t.Fatalf("canonical contact webhook config = %+v", cfg.Server.Contact.Admin.Webhooks)
 	}
-	if cfg.Server.Notifications.Email.SMTP.Host != "smtp.example.test" || cfg.Server.Notifications.Email.SMTP.Password != "smtp-secret" || cfg.Server.Notifications.Email.From.Name != "Shortner" || !cfg.Server.Notifications.Email.Events.Startup {
+	if cfg.Server.Notifications.Email.SMTP.Host != "smtp.example.test" || cfg.Server.Notifications.Email.SMTP.Password != "smtp-secret" || cfg.Server.Notifications.Email.From.Name != "Qurvynex" || !cfg.Server.Notifications.Email.Events.Startup {
 		t.Fatalf("canonical notification config = %+v", cfg.Server.Notifications.Email)
 	}
 

@@ -8,9 +8,9 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/apimgr/shortner/src/apperr"
-	"github.com/apimgr/shortner/src/common/i18n"
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/apperr"
+	"github.com/apimgr/qurvynex/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 // languageMiddleware implements AI.md PART 30 "Language Selection via Query

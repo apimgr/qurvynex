@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/notify"
-	"github.com/apimgr/shortner/src/paths"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/notify"
+	"github.com/apimgr/qurvynex/src/paths"
 )
 
 // emailPaths builds a throwaway Paths rooted in a temp dir so the email
@@ -70,7 +70,7 @@ func TestRunEmailDispatch(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			p := emailPaths(t)
 			out, errOut, code := captureOutput(t, func() int {
-				return runEmail("shortner", p, tc.command, tc.arg)
+				return runEmail("qurvynex", p, tc.command, tc.arg)
 			})
 			if code != tc.wantCode {
 				t.Fatalf("code = %d, want %d (out %q err %q)", code, tc.wantCode, out, errOut)
@@ -89,7 +89,7 @@ func TestRunEmailTestWithoutRecipient(t *testing.T) {
 	// With no argument and no reply_to configured there is nobody to send
 	// to, so the command must fail before it ever touches SMTP.
 	p := emailPaths(t)
-	_, errOut, code := captureOutput(t, func() int { return runEmail("shortner", p, "test", "") })
+	_, errOut, code := captureOutput(t, func() int { return runEmail("qurvynex", p, "test", "") })
 	if code != 2 {
 		t.Fatalf("code = %d, want 2", code)
 	}
@@ -101,7 +101,7 @@ func TestRunEmailTestWithoutRecipient(t *testing.T) {
 func TestRunEmailList(t *testing.T) {
 	p := emailPaths(t)
 
-	out, _, code := captureOutput(t, func() int { return runEmail("shortner", p, "list", "") })
+	out, _, code := captureOutput(t, func() int { return runEmail("qurvynex", p, "list", "") })
 	if code != 0 {
 		t.Fatalf("code = %d, want 0", code)
 	}
@@ -118,7 +118,7 @@ func TestRunEmailList(t *testing.T) {
 	if _, err := notify.NewStore(p.Config).Save(notify.EventTest, "Subject: mine\n---\nbody\n"); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
-	out, _, code = captureOutput(t, func() int { return runEmail("shortner", p, "list", "") })
+	out, _, code = captureOutput(t, func() int { return runEmail("qurvynex", p, "list", "") })
 	if code != 0 {
 		t.Fatalf("code = %d, want 0", code)
 	}
@@ -132,7 +132,7 @@ func TestRunEmailPreviewRendersSampleData(t *testing.T) {
 
 	for _, name := range notify.EventNames() {
 		t.Run(name, func(t *testing.T) {
-			out, errOut, code := captureOutput(t, func() int { return runEmail("shortner", p, "preview", name) })
+			out, errOut, code := captureOutput(t, func() int { return runEmail("qurvynex", p, "preview", name) })
 			if code != 0 {
 				t.Fatalf("code = %d (err %q), want 0", code, errOut)
 			}
@@ -150,7 +150,7 @@ func TestRunEmailPreviewRendersSampleData(t *testing.T) {
 
 func TestRunEmailPreviewUnknownTemplate(t *testing.T) {
 	p := emailPaths(t)
-	_, errOut, code := captureOutput(t, func() int { return runEmail("shortner", p, "preview", "not_a_template") })
+	_, errOut, code := captureOutput(t, func() int { return runEmail("qurvynex", p, "preview", "not_a_template") })
 	if code != 1 {
 		t.Fatalf("code = %d, want 1", code)
 	}
@@ -204,7 +204,7 @@ func TestRunEmailValidate(t *testing.T) {
 			if tc.override != "" {
 				writeOverride(t, p, notify.EventTest, tc.override)
 			}
-			out, errOut, code := captureOutput(t, func() int { return runEmail("shortner", p, "validate", tc.arg) })
+			out, errOut, code := captureOutput(t, func() int { return runEmail("qurvynex", p, "validate", tc.arg) })
 			if code != tc.wantCode {
 				t.Fatalf("code = %d, want %d (out %q err %q)", code, tc.wantCode, out, errOut)
 			}
@@ -222,7 +222,7 @@ func TestRunEmailReset(t *testing.T) {
 		t.Fatalf("Save: %v", err)
 	}
 
-	out, errOut, code := captureOutput(t, func() int { return runEmail("shortner", p, "reset", notify.EventTest) })
+	out, errOut, code := captureOutput(t, func() int { return runEmail("qurvynex", p, "reset", notify.EventTest) })
 	if code != 0 {
 		t.Fatalf("code = %d (err %q), want 0", code, errOut)
 	}
@@ -235,14 +235,14 @@ func TestRunEmailReset(t *testing.T) {
 
 	// AI.md PART 17: resetting a template that was never customized is a
 	// no-op, not a failure.
-	if _, _, code := captureOutput(t, func() int { return runEmail("shortner", p, "reset", notify.EventTest) }); code != 0 {
+	if _, _, code := captureOutput(t, func() int { return runEmail("qurvynex", p, "reset", notify.EventTest) }); code != 0 {
 		t.Errorf("second reset code = %d, want 0", code)
 	}
 }
 
 func TestRunEmailResetRejectsUnsafeName(t *testing.T) {
 	p := emailPaths(t)
-	_, errOut, code := captureOutput(t, func() int { return runEmail("shortner", p, "reset", "../escape") })
+	_, errOut, code := captureOutput(t, func() int { return runEmail("qurvynex", p, "reset", "../escape") })
 	if code != 1 {
 		t.Fatalf("code = %d, want 1", code)
 	}
@@ -336,8 +336,8 @@ func TestOperatorRecipients(t *testing.T) {
 
 func TestAppName(t *testing.T) {
 	cfg := config.Default("")
-	if got := appName(cfg); got != "Shortner" {
-		t.Errorf("appName() = %q, want the IDEA.md display name %q", got, "Shortner")
+	if got := appName(cfg); got != "Qurvynex" {
+		t.Errorf("appName() = %q, want the IDEA.md display name %q", got, "Qurvynex")
 	}
 	cfg.Server.Branding.Title = "  My Links  "
 	if got := appName(cfg); got != "My Links" {

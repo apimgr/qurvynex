@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # @@License      : MIT
-# @@Description  : In-container integration suite for shortner (AI.md PART 28)
+# @@Description  : In-container integration suite for qurvynex (AI.md PART 28)
 #
 # This script runs INSIDE the disposable test container (alpine via
-# tests/docker.sh, debian via tests/incus.sh) — never on the host. Both
+# tests/docker.sh, debian via tests/incus.sh) — never on the local machine. Both
 # callers push this file plus tests/assert.sh and the freshly built
 # binaries into the container and then execute it.
 #
 # Environment contract (all optional except SUITE_BIN):
 #   SUITE_BIN      absolute path to the server binary inside the container
 #   SUITE_CLI      absolute path to the client binary, or empty when the
-#                  caller chose not to push shortner-cli into the container
+#                  caller chose not to push qurvynex-cli into the container
 #   SUITE_ROOT     writable working root for config/logs/rename copies
 #   SUITE_PORT     listen port (PART 28 reserves 64000-64999 for tests)
 #   SUITE_HOST     listen address, default 127.0.0.1
 #   SUITE_API      API version prefix segment, default v1
-#   SUITE_NAME     expected binary name, default shortner
+#   SUITE_NAME     expected binary name, default qurvynex
 #   SUITE_CURL_TIMEOUT per-request HTTP timeout in seconds, default 10
 
 set -eo pipefail
@@ -30,13 +30,13 @@ suite_dir="$(cd "${suite_script_path%/*}" && pwd -P)"
 # shellcheck disable=SC1091
 . "$suite_dir/assert.sh"
 
-bin="${SUITE_BIN:-/usr/local/bin/shortner}"
+bin="${SUITE_BIN:-/usr/local/bin/qurvynex}"
 cli="${SUITE_CLI:-}"
-root="${SUITE_ROOT:-/opt/shortner-test}"
+root="${SUITE_ROOT:-/opt/qurvynex-test}"
 port="${SUITE_PORT:-64580}"
 host="${SUITE_HOST:-127.0.0.1}"
 api="${SUITE_API:-v1}"
-name="${SUITE_NAME:-shortner}"
+name="${SUITE_NAME:-qurvynex}"
 
 base_url="http://$host:$port"
 api_url="$base_url/api/$api"
@@ -531,7 +531,7 @@ __test_authorization() {
 __test_cli() {
   __section "Client binary (PART 8/32)"
   if [ -z "$cli" ] || [ ! -x "$cli" ]; then
-    __skip "client binary checks" "shortner-cli was not pushed into the container"
+    __skip "client binary checks" "qurvynex-cli was not pushed into the container"
     return 0
   fi
 
@@ -577,7 +577,7 @@ __test_cli() {
   __assert_eq "client with no command and no tty exits 64" 64 "$status"
 
   # The config can hold an API token, so PART 32 requires 0600 on the file.
-  local cli_config="$cli_home/.config/apimgr/shortner/cli.yml"
+  local cli_config="$cli_home/.config/apimgr/qurvynex/cli.yml"
   if [ -f "$cli_config" ]; then
     __assert_eq "client config file is mode 600" 600 \
       "$(stat -c '%a' "$cli_config" 2>/dev/null || stat -f '%Lp' "$cli_config")"
@@ -611,7 +611,7 @@ __test_rate_limit() {
 # Run
 # ---------------------------------------------------------------------------
 
-printf '%s\n' "shortner beta suite — binary: $bin, base URL: $base_url"
+printf '%s\n' "qurvynex beta suite — binary: $bin, base URL: $base_url"
 
 __test_prerequisites
 __test_binary_info

@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 // sentRecorder captures the messages a test's sends produce instead of
@@ -44,7 +44,7 @@ func readyNotifier(t *testing.T, recipients ...string) *Notifier {
 			SMTP:    config.SMTP{Host: "127.0.0.1", Port: 25},
 			ReplyTo: "ops@example.com",
 		},
-		AppName:    "shortner",
+		AppName:    "qurvynex",
 		AppURL:     "https://example.com",
 		FQDN:       "example.com",
 		Recipients: recipients,
@@ -134,7 +134,7 @@ func TestSendGates(t *testing.T) {
 					SMTP:   config.SMTP{Host: tc.host, Port: 25},
 					Events: tc.events,
 				},
-				AppName:    "shortner",
+				AppName:    "qurvynex",
 				AppURL:     "https://example.com",
 				FQDN:       "example.com",
 				Recipients: tc.recipients,
@@ -191,18 +191,18 @@ func TestSendRawUsesConfiguredSender(t *testing.T) {
 	}{
 		{
 			name:    "falls back to the app name and no-reply@fqdn",
-			appName: "shortner", appURL: "https://example.com", fqdn: "example.com", wantSent: true,
-			wantName: "shortner", wantEmail: "no-reply@example.com",
+			appName: "qurvynex", appURL: "https://example.com", fqdn: "example.com", wantSent: true,
+			wantName: "qurvynex", wantEmail: "no-reply@example.com",
 		},
 		{
 			name:     "configured values win",
 			fromName: "Ops", fromEmail: "ops@example.net",
-			appName: "shortner", appURL: "https://example.com", fqdn: "example.com", wantSent: true,
+			appName: "qurvynex", appURL: "https://example.com", fqdn: "example.com", wantSent: true,
 			wantName: "Ops", wantEmail: "ops@example.net",
 		},
 		{
 			name:    "unresolved origin skips delivery",
-			appName: "shortner",
+			appName: "qurvynex",
 		},
 	}
 
@@ -259,7 +259,7 @@ func TestSendRawPropagatesFailure(t *testing.T) {
 func TestPreviewWorksWithEmailDisabled(t *testing.T) {
 	// Preview never touches SMTP (AI.md PART 17 "Template Preview"), so it
 	// must work on a server with no mail server at all.
-	n := New(Options{AppName: "shortner", FQDN: "example.com"})
+	n := New(Options{AppName: "qurvynex", FQDN: "example.com"})
 
 	for _, event := range EventNames() {
 		t.Run(event, func(t *testing.T) {
@@ -279,7 +279,7 @@ func TestPreviewWorksWithEmailDisabled(t *testing.T) {
 
 func TestVariables(t *testing.T) {
 	n := New(Options{
-		AppName:      "shortner",
+		AppName:      "qurvynex",
 		AppURL:       "https://example.com",
 		FQDN:         "example.com",
 		OnionAddress: "abc.onion",
@@ -291,7 +291,7 @@ func TestVariables(t *testing.T) {
 	got := n.variables(map[string]string{"fqdn": "cert.example.net"})
 
 	tests := []struct{ key, want string }{
-		{"app_name", "shortner"},
+		{"app_name", "qurvynex"},
 		{"app_url", "https://example.com"},
 		// Caller values win over the server's own.
 		{"fqdn", "cert.example.net"},

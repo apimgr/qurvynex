@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 func TestScaleBrandingImagePreservesAspectAndCachesVariant(t *testing.T) {

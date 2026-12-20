@@ -23,26 +23,26 @@ import (
 	chimw "github.com/go-chi/chi/v5/middleware"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
-	"github.com/apimgr/shortner/src/apperr"
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/blocklist"
-	"github.com/apimgr/shortner/src/cache"
-	"github.com/apimgr/shortner/src/common/i18n"
-	"github.com/apimgr/shortner/src/common/netutil"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/fqdn"
-	"github.com/apimgr/shortner/src/geoip"
-	"github.com/apimgr/shortner/src/health"
-	"github.com/apimgr/shortner/src/metrics"
-	"github.com/apimgr/shortner/src/mode"
-	"github.com/apimgr/shortner/src/notify"
-	"github.com/apimgr/shortner/src/paths"
-	"github.com/apimgr/shortner/src/remotelog"
-	"github.com/apimgr/shortner/src/routecontract"
-	"github.com/apimgr/shortner/src/security"
-	"github.com/apimgr/shortner/src/swagger"
-	"github.com/apimgr/shortner/src/tor"
+	"github.com/apimgr/qurvynex/src/apperr"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/blocklist"
+	"github.com/apimgr/qurvynex/src/cache"
+	"github.com/apimgr/qurvynex/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/common/netutil"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/fqdn"
+	"github.com/apimgr/qurvynex/src/geoip"
+	"github.com/apimgr/qurvynex/src/health"
+	"github.com/apimgr/qurvynex/src/metrics"
+	"github.com/apimgr/qurvynex/src/mode"
+	"github.com/apimgr/qurvynex/src/notify"
+	"github.com/apimgr/qurvynex/src/paths"
+	"github.com/apimgr/qurvynex/src/remotelog"
+	"github.com/apimgr/qurvynex/src/routecontract"
+	"github.com/apimgr/qurvynex/src/security"
+	"github.com/apimgr/qurvynex/src/swagger"
+	"github.com/apimgr/qurvynex/src/tor"
 )
 
 // Server wraps the chi router and the underlying *http.Server.
@@ -933,18 +933,13 @@ func (s *Server) SelfHealthCheck(ctx context.Context) error {
 	}
 	endpoint := s.endpoints[0]
 	for _, candidate := range s.endpoints {
-		candidate.mu.Lock()
-		tlsEnabled := candidate.current != nil && candidate.current.TLSConfig != nil
-		candidate.mu.Unlock()
-		if tlsEnabled {
+		if candidate.tlsEnabled {
 			endpoint = candidate
 			break
 		}
 	}
 	listener := endpoint.broker.listener
-	endpoint.mu.Lock()
-	tlsEnabled := endpoint.current != nil && endpoint.current.TLSConfig != nil
-	endpoint.mu.Unlock()
+	tlsEnabled := endpoint.tlsEnabled
 	path := s.healthPath
 	s.lifecycleMu.Unlock()
 	if listener == nil {

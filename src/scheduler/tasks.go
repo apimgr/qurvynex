@@ -13,16 +13,16 @@ import (
 
 	"github.com/shirou/gopsutil/v3/disk"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/backup"
-	"github.com/apimgr/shortner/src/blocklist"
-	"github.com/apimgr/shortner/src/certmgr"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/cve"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/geoip"
-	"github.com/apimgr/shortner/src/notify"
-	"github.com/apimgr/shortner/src/pgp"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/backup"
+	"github.com/apimgr/qurvynex/src/blocklist"
+	"github.com/apimgr/qurvynex/src/certmgr"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/cve"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/geoip"
+	"github.com/apimgr/qurvynex/src/notify"
+	"github.com/apimgr/qurvynex/src/pgp"
 )
 
 // Deps are the runtime dependencies built-in tasks need.

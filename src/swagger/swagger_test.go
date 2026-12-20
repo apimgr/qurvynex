@@ -8,7 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/apimgr/shortner/src/routecontract"
+	"github.com/apimgr/qurvynex/src/routecontract"
 )
 
 func TestEmbeddedDocumentMatchesRouteGenerator(t *testing.T) {
@@ -22,7 +22,7 @@ func TestEmbeddedDocumentMatchesRouteGenerator(t *testing.T) {
 }
 
 func TestHandlerServesEmbeddedDocumentWithRequestServerURL(t *testing.T) {
-	handler := Handler(func(*http.Request) string { return "https://shortner.example/prefix" })
+	handler := Handler(func(*http.Request) string { return "https://qurvynex.example/prefix" })
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/swagger", nil))
 	if recorder.Code != http.StatusOK {
@@ -36,13 +36,13 @@ func TestHandlerServesEmbeddedDocumentWithRequestServerURL(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &document); err != nil {
 		t.Fatal(err)
 	}
-	if len(document.Servers) != 1 || document.Servers[0].URL != "https://shortner.example/prefix" {
+	if len(document.Servers) != 1 || document.Servers[0].URL != "https://qurvynex.example/prefix" {
 		t.Fatalf("servers = %+v, want runtime request URL", document.Servers)
 	}
 }
 
 func TestDocumentIncludesRegisteredAliasesAndContractDetails(t *testing.T) {
-	body, err := Document("https://shortner.example")
+	body, err := Document("https://qurvynex.example")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +280,7 @@ func TestMountConditionIsGeneratedAndFiltersServedDocument(t *testing.T) {
 }
 
 func TestLocalizedDocumentDescriptions(t *testing.T) {
-	body, err := Document("https://shortner.example", "es")
+	body, err := Document("https://qurvynex.example", "es")
 	if err != nil {
 		t.Fatal(err)
 	}

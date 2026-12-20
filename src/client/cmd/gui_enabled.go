@@ -3,8 +3,8 @@
 package cmd
 
 import (
-	"github.com/apimgr/shortner/src/client/gui"
-	"github.com/apimgr/shortner/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/client/gui"
+	"github.com/apimgr/qurvynex/src/common/i18n"
 )
 
 func runGUI(r *runner) (int, bool) {

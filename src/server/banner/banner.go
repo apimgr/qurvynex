@@ -6,8 +6,8 @@ import (
 	"time"
 	_ "time/tzdata"
 
-	common "github.com/apimgr/shortner/src/common/banner"
-	"github.com/apimgr/shortner/src/common/i18n"
+	common "github.com/apimgr/qurvynex/src/common/banner"
+	"github.com/apimgr/qurvynex/src/common/i18n"
 )
 
 const defaultTimezone = "America/New_York"

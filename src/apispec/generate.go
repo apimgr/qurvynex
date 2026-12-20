@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	apiGraphql "github.com/apimgr/shortner/src/graphql"
-	"github.com/apimgr/shortner/src/swagger"
+	apiGraphql "github.com/apimgr/qurvynex/src/graphql"
+	"github.com/apimgr/qurvynex/src/swagger"
 )
 
 // Generate writes API snapshot candidates only to the supplied output directory.

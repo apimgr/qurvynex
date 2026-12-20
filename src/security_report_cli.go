@@ -12,15 +12,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/fqdn"
-	"github.com/apimgr/shortner/src/mode"
-	"github.com/apimgr/shortner/src/notify"
-	"github.com/apimgr/shortner/src/paths"
-	"github.com/apimgr/shortner/src/pgp"
-	"github.com/apimgr/shortner/src/security"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/fqdn"
+	"github.com/apimgr/qurvynex/src/mode"
+	"github.com/apimgr/qurvynex/src/notify"
+	"github.com/apimgr/qurvynex/src/paths"
+	"github.com/apimgr/qurvynex/src/pgp"
+	"github.com/apimgr/qurvynex/src/security"
 )
 
 func runSecurityReportMaintenance(binaryName string, p paths.Paths, args []string) int {

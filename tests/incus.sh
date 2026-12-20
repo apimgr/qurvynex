@@ -96,7 +96,7 @@ bin_dir="$temp_dir/bin"
 mkdir -p "$bin_dir"
 BIN_DIR="$bin_dir"
 
-# Build the host-platform debug binaries directly with the toolchain container; never `make build` (it builds every platform)
+# Build the local-platform debug binaries directly with the toolchain container; never `make build` (it builds every platform)
 __build_binaries
 if [ ! -x "$BIN_DIR/$PROJECT_NAME" ]; then
   printf 'build produced no %s binary\n' "$PROJECT_NAME" >&2

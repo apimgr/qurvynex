@@ -7,9 +7,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/apimgr/shortner/src/common/i18n"
-	"github.com/apimgr/shortner/src/routecontract"
-	"github.com/apimgr/shortner/src/swagger"
+	"github.com/apimgr/qurvynex/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/routecontract"
+	"github.com/apimgr/qurvynex/src/swagger"
 	"github.com/graphql-go/graphql"
 )
 

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/security"
+	"github.com/apimgr/qurvynex/src/security"
 	"github.com/google/uuid"
 )
 

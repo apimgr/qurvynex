@@ -3,7 +3,7 @@ package notify
 import (
 	"sort"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 // The event ids of AI.md PART 17 "Default Templates". Each id is also the

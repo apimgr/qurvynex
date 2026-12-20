@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/db"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/db"
 )
 
 type offlineTestHandle struct{ db.Handle }

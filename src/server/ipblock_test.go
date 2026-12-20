@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/blocklist"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
+	"github.com/apimgr/qurvynex/src/blocklist"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
 )
 
 // TestAllowlistLookupContains covers a matching CIDR, a non-matching IP,

@@ -22,7 +22,7 @@ func TestDetectShell(t *testing.T) {
 func TestRunShellHelp(t *testing.T) {
 	for _, cmd := range []string{"", "help", "--help", "-h"} {
 		t.Run("cmd="+cmd, func(t *testing.T) {
-			out, _, code := captureOutput(t, func() int { return runShell("shortner", cmd, "") })
+			out, _, code := captureOutput(t, func() int { return runShell("qurvynex", cmd, "") })
 			if code != 0 {
 				t.Errorf("runShell(%q) code = %d, want 0", cmd, code)
 			}
@@ -34,7 +34,7 @@ func TestRunShellHelp(t *testing.T) {
 }
 
 func TestRunShellUnknownCommand(t *testing.T) {
-	_, stderr, code := captureOutput(t, func() int { return runShell("shortner", "bogus", "") })
+	_, stderr, code := captureOutput(t, func() int { return runShell("qurvynex", "bogus", "") })
 	if code != 1 {
 		t.Errorf("code = %d, want 1", code)
 	}
@@ -46,7 +46,7 @@ func TestRunShellUnknownCommand(t *testing.T) {
 func TestRunShellHelpUsesSelectedLanguage(t *testing.T) {
 	setCLILanguage("es", "")
 	t.Cleanup(func() { setCLILanguage("en", "") })
-	out, _, code := captureOutput(t, func() int { return runShell("shortner", "help", "") })
+	out, _, code := captureOutput(t, func() int { return runShell("qurvynex", "help", "") })
 	if code != 0 {
 		t.Fatalf("runShell(help) code = %d, want 0", code)
 	}
@@ -58,7 +58,7 @@ func TestRunShellHelpUsesSelectedLanguage(t *testing.T) {
 func TestRunShellUnknownCommandUsesSelectedLanguage(t *testing.T) {
 	setCLILanguage("es", "")
 	t.Cleanup(func() { setCLILanguage("en", "") })
-	_, stderr, code := captureOutput(t, func() int { return runShell("shortner", "unknown", "") })
+	_, stderr, code := captureOutput(t, func() int { return runShell("qurvynex", "unknown", "") })
 	if code != 1 {
 		t.Fatalf("runShell(unknown) code = %d, want 1", code)
 	}
@@ -78,7 +78,7 @@ func TestRunShellCompletionsExplicitShell(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.shell, func(t *testing.T) {
-			out, _, code := captureOutput(t, func() int { return runShell("shortner", "completions", tt.shell) })
+			out, _, code := captureOutput(t, func() int { return runShell("qurvynex", "completions", tt.shell) })
 			if code != 0 {
 				t.Errorf("code = %d, want 0", code)
 			}
@@ -90,8 +90,8 @@ func TestRunShellCompletionsExplicitShell(t *testing.T) {
 }
 
 func TestRunShellInitUsesSameScriptAsCompletions(t *testing.T) {
-	outInit, _, _ := captureOutput(t, func() int { return runShell("shortner", "init", "bash") })
-	outCompletions, _, _ := captureOutput(t, func() int { return runShell("shortner", "completions", "bash") })
+	outInit, _, _ := captureOutput(t, func() int { return runShell("qurvynex", "init", "bash") })
+	outCompletions, _, _ := captureOutput(t, func() int { return runShell("qurvynex", "completions", "bash") })
 	if outInit != outCompletions {
 		t.Errorf("init and completions output differ:\ninit=%q\ncompletions=%q", outInit, outCompletions)
 	}
@@ -99,7 +99,7 @@ func TestRunShellInitUsesSameScriptAsCompletions(t *testing.T) {
 
 func TestRunShellCompletionsDetectsFromEnv(t *testing.T) {
 	t.Setenv("SHELL", "/bin/bash")
-	out, _, code := captureOutput(t, func() int { return runShell("shortner", "completions", "") })
+	out, _, code := captureOutput(t, func() int { return runShell("qurvynex", "completions", "") })
 	if code != 0 {
 		t.Errorf("code = %d, want 0", code)
 	}
@@ -116,7 +116,7 @@ func TestRunShellCompletionsDetectsFromEnv(t *testing.T) {
 // real defensive code worth covering as a unit, since completionScript is
 // exported to the package's other callers too.
 func TestCompletionScriptEmptyShellName(t *testing.T) {
-	_, err := completionScript("shortner", "")
+	_, err := completionScript("qurvynex", "")
 	if err == nil {
 		t.Fatal("completionScript() error = nil, want could-not-detect error")
 	}
@@ -126,7 +126,7 @@ func TestCompletionScriptEmptyShellName(t *testing.T) {
 }
 
 func TestCompletionScriptUnsupportedShell(t *testing.T) {
-	_, err := completionScript("shortner", "powershell")
+	_, err := completionScript("qurvynex", "powershell")
 	if err == nil {
 		t.Fatal("completionScript() error = nil, want unsupported-shell error")
 	}
@@ -136,10 +136,10 @@ func TestCompletionScriptUnsupportedShell(t *testing.T) {
 }
 
 func TestSanitize(t *testing.T) {
-	if got := sanitize("shortner-cli"); got != "shortner_cli" {
-		t.Errorf("sanitize() = %q, want shortner_cli", got)
+	if got := sanitize("qurvynex-cli"); got != "qurvynex_cli" {
+		t.Errorf("sanitize() = %q, want qurvynex_cli", got)
 	}
-	if got := sanitize("shortner"); got != "shortner" {
+	if got := sanitize("qurvynex"); got != "qurvynex" {
 		t.Errorf("sanitize() = %q, want unchanged", got)
 	}
 }
@@ -150,7 +150,7 @@ func TestCompletionScriptsContainAllFlags(t *testing.T) {
 	// doesn't reuse "-h"/"-v" as standalone tokens, so it is checked
 	// with the long-form subset only.
 	for _, shellName := range []string{"bash", "zsh"} {
-		script, err := completionScript("shortner", shellName)
+		script, err := completionScript("qurvynex", shellName)
 		if err != nil {
 			t.Fatalf("completionScript(%q) error = %v", shellName, err)
 		}
@@ -161,7 +161,7 @@ func TestCompletionScriptsContainAllFlags(t *testing.T) {
 		}
 	}
 
-	fishScript, err := completionScript("shortner", "fish")
+	fishScript, err := completionScript("qurvynex", "fish")
 	if err != nil {
 		t.Fatalf("completionScript(fish) error = %v", err)
 	}

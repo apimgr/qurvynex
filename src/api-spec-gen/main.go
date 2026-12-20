@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/apimgr/shortner/src/apispec"
+	"github.com/apimgr/qurvynex/src/apispec"
 )
 
 func main() {

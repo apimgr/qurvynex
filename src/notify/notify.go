@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/common/i18n"
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 // Options builds a Notifier. Everything is resolved once at startup:
@@ -511,7 +511,7 @@ var sampleValues = map[string]string{
 	"new_version":      "1.1.0",
 	"previous_version": "1.0.0",
 	"channel":          "stable",
-	"manual_command":   "shortner --update yes",
+	"manual_command":   "qurvynex --update yes",
 	"version":          "1.0.0",
 	"mode":             "production",
 }

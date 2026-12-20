@@ -15,12 +15,12 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/apimgr/shortner/src/apperr"
-	"github.com/apimgr/shortner/src/common/i18n"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/routecontract"
-	"github.com/apimgr/shortner/src/security"
-	"github.com/apimgr/shortner/src/swagger"
+	"github.com/apimgr/qurvynex/src/apperr"
+	"github.com/apimgr/qurvynex/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/routecontract"
+	"github.com/apimgr/qurvynex/src/security"
+	"github.com/apimgr/qurvynex/src/swagger"
 )
 
 // wellKnownDeps carries what the well-known handlers need. installSecret
@@ -304,7 +304,7 @@ func (wd *wellKnownDeps) llmsTxt(r *http.Request) string {
 	apiBase := wd.resolver.BuildURL(r, "/api/"+cfg.Server.APIVersion)
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "# %s\n", firstNonEmpty(branding.Branding.Title, "shortner"))
+	fmt.Fprintf(&b, "# %s\n", firstNonEmpty(branding.Branding.Title, "qurvynex"))
 	if desc := strings.TrimSpace(branding.Branding.Description); desc != "" {
 		fmt.Fprintf(&b, "> %s\n", desc)
 	}

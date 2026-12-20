@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/apimgr/shortner/src/backup"
-	"github.com/apimgr/shortner/src/notify"
+	"github.com/apimgr/qurvynex/src/backup"
+	"github.com/apimgr/qurvynex/src/notify"
 )
 
 // formatBytes renders a byte count the way an operator reads it in an

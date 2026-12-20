@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 func TestWebhookGenericPayloadIsSignedAndTimestamped(t *testing.T) {
@@ -28,12 +28,12 @@ func TestWebhookGenericPayloadIsSignedAndTimestamped(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	defer server.Close()
-	sender := newWebhookSender(config.Contact{}, "shortner", "Shortner", "1.2.3", "https://shortner.example", nil)
+	sender := newWebhookSender(config.Contact{}, "qurvynex", "Qurvynex", "1.2.3", "https://qurvynex.example", nil)
 	sender.client = server.Client()
 	payload := webhookPayload{
 		Role: "admin", Event: "backup.failed", Subject: "Backup failed", Body: "summary",
 		Severity: "critical", Timestamp: time.Date(2026, 11, 24, 9, 30, 0, 0, time.UTC).Format(time.RFC3339),
-		ProjectName: "shortner", ProjectVersion: "1.2.3", AppURL: "https://shortner.example", TrackingID: "trk_123",
+		ProjectName: "qurvynex", ProjectVersion: "1.2.3", AppURL: "https://qurvynex.example", TrackingID: "trk_123",
 	}
 	message := webhookMessage{payload: payload, secret: "test-signing-secret", id: "019b0000-0000-7000-8000-000000000001"}
 	if err := sender.sendOnce("generic", server.URL, message); err != nil {
@@ -60,13 +60,13 @@ func TestWebhookTransportPayloads(t *testing.T) {
 	tests := []struct {
 		transport, endpoint, wantType, wantBody string
 	}{
-		{"discord", "https://example.test/hook", "application/json", `"username":"Shortner"`},
+		{"discord", "https://example.test/hook", "application/json", `"username":"Qurvynex"`},
 		{"slack", "https://example.test/hook", "application/json", `"text":"subject`},
 		{"mattermost", "https://example.test/hook", "application/json", `"text":"subject`},
 		{"pushover", "https://example.test/1/messages.json?user=u&token=t", "application/x-www-form-urlencoded", "priority=1"},
 		{"gotify", "https://example.test?token=t", "application/json", `"priority":8`},
 	}
-	payload := webhookPayload{Subject: "subject", Body: "body", AppName: "Shortner", ProjectName: "shortner", Severity: "critical"}
+	payload := webhookPayload{Subject: "subject", Body: "body", AppName: "Qurvynex", ProjectName: "qurvynex", Severity: "critical"}
 	for _, tt := range tests {
 		t.Run(tt.transport, func(t *testing.T) {
 			endpoint, err := url.Parse(tt.endpoint)
@@ -93,7 +93,7 @@ func TestWebhookRoleFallback(t *testing.T) {
 		General: config.ContactRecipient{Webhooks: map[string]string{"discord": "https://general.test/hook", "discord_secret": "general-secret"}},
 		Abuse:   config.ContactRecipient{Webhooks: map[string]string{"slack": "https://abuse.test/hook", "slack_secret": "abuse-secret"}},
 	}
-	sender := newWebhookSender(contact, "shortner", "Shortner", "1.0.0", "https://shortner.example", nil)
+	sender := newWebhookSender(contact, "qurvynex", "Qurvynex", "1.0.0", "https://qurvynex.example", nil)
 	urls, secrets := sender.resolve("abuse")
 	if urls["slack"] != "https://abuse.test/hook" || urls["discord"] != "https://general.test/hook" || urls["generic"] != "https://admin.test/generic" {
 		t.Fatalf("fallback URLs = %#v", urls)
@@ -114,7 +114,7 @@ func TestWebhookDeliveryDoesNotFollowRedirects(t *testing.T) {
 		http.Redirect(w, r, destination.URL, http.StatusTemporaryRedirect)
 	}))
 	defer redirect.Close()
-	sender := newWebhookSender(config.Contact{}, "shortner", "Shortner", "1.0.0", "https://shortner.example", nil)
+	sender := newWebhookSender(config.Contact{}, "qurvynex", "Qurvynex", "1.0.0", "https://qurvynex.example", nil)
 	sender.client = redirect.Client()
 	err := sender.sendOnce("generic", redirect.URL, webhookMessage{
 		payload: webhookPayload{Timestamp: time.Now().UTC().Format(time.RFC3339)},
@@ -140,7 +140,7 @@ func TestWebhookFailureLogsAreRateLimitedPerRoleAndTransport(t *testing.T) {
 			t.Errorf("close logger: %v", err)
 		}
 	})
-	sender := newWebhookSender(config.Contact{}, "shortner", "Shortner", "1.0.0", "https://shortner.example", logger)
+	sender := newWebhookSender(config.Contact{}, "qurvynex", "Qurvynex", "1.0.0", "https://qurvynex.example", logger)
 	sender.logFailure("admin", "generic", "backup.failed")
 	sender.logFailure("admin", "generic", "backup.failed")
 	sender.logFailure("security", "generic", "security.report_received")
@@ -169,8 +169,8 @@ func TestNotifierDispatchesAdminWebhookWithoutSMTP(t *testing.T) {
 	}}}
 	notifier := New(Options{
 		Email: config.DefaultNotifications().Email, Contact: contact,
-		AppName: "Shortner", AppURL: "https://shortner.example", FQDN: "shortner.example",
-		ProjectName: "shortner", Version: "1.0.0",
+		AppName: "Qurvynex", AppURL: "https://qurvynex.example", FQDN: "qurvynex.example",
+		ProjectName: "qurvynex", Version: "1.0.0",
 	})
 	notifier.webhooks.client = server.Client()
 	if err := notifier.Send(EventBackupFailed, map[string]string{"filename": "backup.tar.gz", "error": "disk full"}); err != ErrDisabled {

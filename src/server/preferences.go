@@ -11,13 +11,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/apperr"
-	"github.com/apimgr/shortner/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/apperr"
+	"github.com/apimgr/qurvynex/src/common/i18n"
 )
 
 const preferenceCookieMaxAge = 31536000
 
-var preferenceKeyPattern = regexp.MustCompile(`^shortner_pref_[a-z][a-z0-9_]{0,63}$`)
+var preferenceKeyPattern = regexp.MustCompile(`^qurvynex_pref_[a-z][a-z0-9_]{0,63}$`)
 
 type preferenceSnapshot struct {
 	Theme         string            `json:"theme"`
@@ -208,7 +208,7 @@ func readPreferences(r *http.Request, configuredDefault ...string) preferenceSna
 	prefs := map[string]string{}
 	for _, cookie := range r.Cookies() {
 		if consented && preferenceKeyPattern.MatchString(cookie.Name) && validPreferenceValue(cookie.Value) {
-			prefs[strings.TrimPrefix(cookie.Name, "shortner_pref_")] = cookie.Value
+			prefs[strings.TrimPrefix(cookie.Name, "qurvynex_pref_")] = cookie.Value
 		}
 	}
 	return preferenceSnapshot{Theme: theme, Lang: lang, LangAutomatic: automatic, LangName: i18n.MetaFor(lang).NativeName, Prefs: prefs}
@@ -319,7 +319,7 @@ func readPreferencesWithValues(r *http.Request, values url.Values, configuredDef
 	state.LangName = i18n.MetaFor(state.Lang).NativeName
 	for key, value := range values {
 		if preferenceKeyPattern.MatchString(key) && len(value) > 0 && validPreferenceValue(value[0]) {
-			state.Prefs[strings.TrimPrefix(key, "shortner_pref_")] = value[0]
+			state.Prefs[strings.TrimPrefix(key, "qurvynex_pref_")] = value[0]
 		}
 	}
 	return state
@@ -397,8 +397,8 @@ func canonicalPreferenceQuery(state preferenceSnapshot) string {
 	values.Set("theme", state.Theme)
 	values.Set("lang", state.Lang)
 	for key, value := range state.Prefs {
-		if preferenceKeyPattern.MatchString("shortner_pref_"+key) && validPreferenceValue(value) {
-			values.Set("shortner_pref_"+key, value)
+		if preferenceKeyPattern.MatchString("qurvynex_pref_"+key) && validPreferenceValue(value) {
+			values.Set("qurvynex_pref_"+key, value)
 		}
 	}
 	return values.Encode()
@@ -548,11 +548,11 @@ func preferenceRequest(r *http.Request, resolver *ProxyResolver) *http.Request {
 }
 
 func resetPreferenceCookies(w http.ResponseWriter, r *http.Request) {
-	for _, name := range []string{"theme", i18n.CookieName, consentCookieName, "ccpa_opt_out", "shortner_build", "dismissed_announcements"} {
+	for _, name := range []string{"theme", i18n.CookieName, consentCookieName, "ccpa_opt_out", "qurvynex_build", "dismissed_announcements"} {
 		deletePreferenceCookie(w, r, name)
 	}
 	for _, cookie := range r.Cookies() {
-		if preferenceKeyPattern.MatchString(cookie.Name) || cookie.Name == "shortner_build" {
+		if preferenceKeyPattern.MatchString(cookie.Name) || cookie.Name == "qurvynex_build" {
 			deletePreferenceCookie(w, r, cookie.Name)
 		}
 	}

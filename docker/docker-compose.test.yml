@@ -1,4 +1,4 @@
-# shortner - automated testing compose (ephemeral cache, debug enabled)
+# qurvynex - automated testing compose (ephemeral cache, debug enabled)
 # MUST be copied to a temp directory before use - NEVER run from the project directory
 
 name: ${TEST_RUN_NAME:?set by the test script}
@@ -10,11 +10,11 @@ x-logging: &default-logging
   driver: json-file
 
 services:
-  shortner:
-    image: ghcr.io/apimgr/shortner:${IMAGE_TAG:-devel}
+  qurvynex:
+    image: ghcr.io/apimgr/qurvynex:${IMAGE_TAG:-devel}
     pull_policy: always
     container_name: ${TEST_RUN_NAME:?set by the test script}-app
-    hostname: shortner
+    hostname: qurvynex
     restart: 'no'
     logging: *default-logging
     environment:
@@ -22,7 +22,7 @@ services:
       DEBUG: true
       MODE: development
       TZ: ${TZ:-America/New_York}
-      CACHE_URL: valkey://shortner-cache:6379
+      CACHE_URL: valkey://qurvynex-cache:6379
     volumes:
       # CRITICAL: ./volumes/ must resolve to $TEMP_DIR/volumes/, NOT project directory
       # This file MUST be copied to a temp directory before running
@@ -32,18 +32,18 @@ services:
     ports:
       - '172.17.0.1:${TEST_HOST_PORT:?set by the test script}:80'
     healthcheck:
-      test: ['CMD', '/usr/local/bin/shortner', '--status']
+      test: ['CMD', '/usr/local/bin/qurvynex', '--status']
       interval: 10s
       timeout: 5s
       retries: 3
       start_period: 90s
     depends_on:
-      shortner-cache:
+      qurvynex-cache:
         condition: service_healthy
     networks:
-      - shortner
+      - qurvynex
 
-  shortner-cache:
+  qurvynex-cache:
     image: valkey/valkey:alpine
     pull_policy: always
     container_name: ${TEST_RUN_NAME:?set by the test script}-cache
@@ -58,9 +58,9 @@ services:
       retries: 3
       start_period: 30s
     networks:
-      - shortner
+      - qurvynex
 
 networks:
-  shortner:
+  qurvynex:
     name: ${TEST_RUN_NAME:?set by the test script}
     external: false

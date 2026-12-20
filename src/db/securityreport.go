@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/pgp"
+	"github.com/apimgr/qurvynex/src/pgp"
 )
 
 // SecurityReport is one coordinated-disclosure submission, per AI.md

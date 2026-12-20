@@ -16,10 +16,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apimgr/shortner/src/common/pidfile"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/paths"
-	"github.com/apimgr/shortner/src/tor"
+	"github.com/apimgr/qurvynex/src/common/pidfile"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/paths"
+	"github.com/apimgr/qurvynex/src/tor"
 )
 
 // runTor dispatches `tor [COMMAND] [ARGS...]` and returns the process exit

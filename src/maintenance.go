@@ -13,9 +13,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/paths"
-	"github.com/apimgr/shortner/src/svcmgr"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/paths"
+	"github.com/apimgr/qurvynex/src/svcmgr"
 )
 
 // maintenanceOptions carries the resolved runtime state the implemented

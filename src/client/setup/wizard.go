@@ -14,9 +14,9 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/apimgr/shortner/src/client/api"
-	"github.com/apimgr/shortner/src/common/display"
-	"github.com/apimgr/shortner/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/client/api"
+	"github.com/apimgr/qurvynex/src/common/display"
+	"github.com/apimgr/qurvynex/src/common/i18n"
 )
 
 // Mode is the interface the wizard runs in.
@@ -77,7 +77,7 @@ func SelectSetupMode() Mode {
 func Run(ctx context.Context, opts Options) (Result, error) {
 	switch SelectSetupMode() {
 	case ModeError:
-		return Result{}, fmt.Errorf("cannot run setup without a terminal: pass --server URL, or set %s_SERVER_PRIMARY", "SHORTNER")
+		return Result{}, fmt.Errorf("cannot run setup without a terminal: pass --server URL, or set %s_SERVER_PRIMARY", "QURVYNEX")
 	case ModeGUI:
 		return runGUISetup(ctx, opts)
 	default:
@@ -180,7 +180,7 @@ func (m wizardModel) testConnection() tea.Cmd {
 			Timeout:    15 * time.Second,
 		})
 		doc, err := client.Autodiscover(ctx)
-		if err == nil && doc.Name != "shortner" {
+		if err == nil && doc.Name != "qurvynex" {
 			err = errors.New(i18n.Translate(m.opts.Language, "client.not_project_server"))
 		}
 		return testResultMsg{doc: doc, err: err}

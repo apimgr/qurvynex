@@ -17,7 +17,7 @@ import (
 
 	"github.com/ProtonMail/go-crypto/openpgp"
 
-	"github.com/apimgr/shortner/src/pgp"
+	"github.com/apimgr/qurvynex/src/pgp"
 )
 
 // researcherKeyFetchTimeout and researcherKeyMaxBytes bound the fetch of a

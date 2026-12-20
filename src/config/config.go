@@ -18,9 +18,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/apimgr/shortner/src/common/i18n"
-	"github.com/apimgr/shortner/src/paths"
-	"github.com/apimgr/shortner/src/security"
+	"github.com/apimgr/qurvynex/src/common/i18n"
+	"github.com/apimgr/qurvynex/src/paths"
+	"github.com/apimgr/qurvynex/src/security"
 )
 
 // Config is the root of the merged configuration.
@@ -1201,7 +1201,7 @@ func Default(dbPath string) *Config {
 	return &Config{
 		Output: OutputConfig{Color: "auto"},
 		Server: Server{
-			Branding: Branding{Title: "Shortner"},
+			Branding: Branding{Title: "Qurvynex"},
 			Mode:       "production",
 			Listen:     "[::]",
 			Port:       "8090",
@@ -1217,8 +1217,8 @@ func Default(dbPath string) *Config {
 				Driver:   "sqlite",
 				URL:      dbPath,
 				Host:     "localhost",
-				Name:     "shortner",
-				Username: "shortner",
+				Name:     "qurvynex",
+				Username: "qurvynex",
 				Cache:    DatabaseCache{SyncInterval: "30s", MaxAge: "1h"},
 			},
 			Maintenance: Maintenance{
@@ -1273,7 +1273,7 @@ func Default(dbPath string) *Config {
 				PoolSize: 10,
 				MinIdle:  2,
 				Timeout:  "5s",
-				Prefix:   "shortner:",
+				Prefix:   "qurvynex:",
 				TTL:      "1h",
 			},
 			TLS: TLS{

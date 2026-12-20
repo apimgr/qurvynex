@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 // monitorInterval is how often the manager pings Tor's control connection,

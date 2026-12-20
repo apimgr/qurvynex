@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/cache"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/db"
-	"github.com/apimgr/shortner/src/metrics"
-	"github.com/apimgr/shortner/src/security"
+	"github.com/apimgr/qurvynex/src/cache"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/metrics"
+	"github.com/apimgr/qurvynex/src/security"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 )
 
@@ -661,7 +661,7 @@ func TestUnconfiguredLegacyOwnerCookieIsIgnored(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := httptest.NewRequest(http.MethodGet, "/server/preferences/tokens", nil)
-	req.AddCookie(&http.Cookie{Name: "shortner_owner_token_Lu2YwQRQ", Value: legacyRaw})
+	req.AddCookie(&http.Cookie{Name: "qurvynex_owner_token_Lu2YwQRQ", Value: legacyRaw})
 	rec := httptest.NewRecorder()
 	if _, _, ok := fd.webPrimaryOwner(rec, req); ok {
 		t.Fatal("unconfigured legacy cookie was accepted")

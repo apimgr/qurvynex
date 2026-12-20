@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/apimgr/shortner/src/security"
+	"github.com/apimgr/qurvynex/src/security"
 )
 
 // privMagic prefixes every sealed private key so a wrong-format file is

@@ -15,11 +15,11 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	serverconfig "github.com/apimgr/shortner/src/config"
+	serverconfig "github.com/apimgr/qurvynex/src/config"
 )
 
 // EnvPrefix prefixes the client's closed environment override list.
-const EnvPrefix = "SHORTNER"
+const EnvPrefix = "QURVYNEX"
 
 // ServerSection holds connection settings.
 type ServerSection struct {

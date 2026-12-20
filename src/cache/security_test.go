@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/apimgr/shortner/src/blocklist"
-	"github.com/apimgr/shortner/src/config"
-	"github.com/apimgr/shortner/src/geoip"
+	"github.com/apimgr/qurvynex/src/blocklist"
+	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/geoip"
 )
 
 func TestWarmSecuritySummariesStoresOnlyMetadata(t *testing.T) {

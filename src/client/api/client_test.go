@@ -19,7 +19,7 @@ func newTestClient(t *testing.T, server *httptest.Server) *Client {
 	return New(Options{
 		BaseURL:    server.URL,
 		APIVersion: "v1",
-		UserAgent:  "shortner-cli/test",
+		UserAgent:  "qurvynex-cli/test",
 		Token:      "own-example",
 		Language:   "fr",
 		Timeout:    5 * time.Second,
@@ -127,7 +127,7 @@ func TestCreateLinkSendsRequestAndHeaders(t *testing.T) {
 	if gotPath != "/api/v1/links" {
 		t.Errorf("path = %q", gotPath)
 	}
-	if gotUA != "shortner-cli/test" {
+	if gotUA != "qurvynex-cli/test" {
 		t.Errorf("User-Agent = %q", gotUA)
 	}
 	if gotAuth != "Bearer own-example" {
@@ -368,7 +368,7 @@ func TestHealth(t *testing.T) {
 			t.Errorf("path = %q", r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"status":"ok","version":"1.0.0","project":{"name":"shortner"}}`))
+		_, _ = w.Write([]byte(`{"status":"ok","version":"1.0.0","project":{"name":"qurvynex"}}`))
 	}))
 	defer server.Close()
 
@@ -377,7 +377,7 @@ func TestHealth(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Health: %v", err)
 	}
-	if health.Status != "ok" || health.Project.Name != "shortner" {
+	if health.Status != "ok" || health.Project.Name != "qurvynex" {
 		t.Fatalf("unexpected health: %+v", health)
 	}
 }
@@ -429,7 +429,7 @@ func TestDownloadCLIBinary(t *testing.T) {
 		var gotLanguage string
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			gotLanguage = r.Header.Get("Accept-Language")
-			if r.URL.Path != "/api/v1/cli/binaries/shortner-cli-linux-amd64" {
+			if r.URL.Path != "/api/v1/cli/binaries/qurvynex-cli-linux-amd64" {
 				t.Errorf("path = %q, want versioned binary endpoint", r.URL.Path)
 			}
 			_, _ = w.Write(payload)
@@ -438,7 +438,7 @@ func TestDownloadCLIBinary(t *testing.T) {
 
 		c := newTestClient(t, server)
 		var buf bytes.Buffer
-		n, err := c.DownloadCLIBinary(context.Background(), "shortner", "linux-amd64", &buf)
+		n, err := c.DownloadCLIBinary(context.Background(), "qurvynex", "linux-amd64", &buf)
 		if err != nil {
 			t.Fatalf("DownloadCLIBinary: %v", err)
 		}
@@ -458,7 +458,7 @@ func TestDownloadCLIBinary(t *testing.T) {
 
 		c := newTestClient(t, server)
 		var buf bytes.Buffer
-		_, err := c.DownloadCLIBinary(context.Background(), "shortner", "linux-amd64", &buf)
+		_, err := c.DownloadCLIBinary(context.Background(), "qurvynex", "linux-amd64", &buf)
 		if !errors.Is(err, ErrNotFound) {
 			t.Fatalf("err = %v, want ErrNotFound", err)
 		}

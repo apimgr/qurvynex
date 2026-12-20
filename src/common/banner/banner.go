@@ -5,10 +5,10 @@ import (
 	"os"
 	"strings"
 
-	"github.com/apimgr/shortner/src/applog"
-	"github.com/apimgr/shortner/src/common/color"
-	"github.com/apimgr/shortner/src/common/terminal"
-	"github.com/apimgr/shortner/src/common/theme"
+	"github.com/apimgr/qurvynex/src/applog"
+	"github.com/apimgr/qurvynex/src/common/color"
+	"github.com/apimgr/qurvynex/src/common/terminal"
+	"github.com/apimgr/qurvynex/src/common/theme"
 	"github.com/charmbracelet/lipgloss"
 	"golang.org/x/term"
 )

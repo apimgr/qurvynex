@@ -1,6 +1,6 @@
 package config
 
-import "github.com/apimgr/shortner/src/common/i18n"
+import "github.com/apimgr/qurvynex/src/common/i18n"
 
 // I18N holds `server.i18n`, per AI.md PART 30 "Configuration". It selects
 // which of the embedded locales the WebUI offers and which language the

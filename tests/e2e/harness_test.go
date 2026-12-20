@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/chromedp"
@@ -76,7 +76,7 @@ func setup() error {
 	if err := os.MkdirAll(base, 0o755); err != nil {
 		return err
 	}
-	dir, err := os.MkdirTemp(base, envOr("E2E_NAME", "shortner")+"-e2e-")
+	dir, err := os.MkdirTemp(base, envOr("E2E_NAME", "qurvynex")+"-e2e-")
 	if err != nil {
 		return err
 	}

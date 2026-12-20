@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apimgr/shortner/src/config"
+	"github.com/apimgr/qurvynex/src/config"
 )
 
 func TestRuntimeCSSIsAlwaysGeneratedWithRuntimeTokens(t *testing.T) {
-	cfg := config.Default("shortner")
+	cfg := config.Default("qurvynex")
 	fd := &frontendDeps{cfg: cfg, branding: newBrandingStateStore(cfg)}
 	if css, stamp := fd.runtimeCSS(); stamp == "" || !strings.Contains(css, "--toast-duration:3s") || !strings.Contains(css, "--toast-duration-warning:5s") || strings.Contains(css, "--color-primary:") {
 		t.Fatalf("default runtime CSS = (%q, %q), want duration tokens only", css, stamp)
@@ -65,7 +65,7 @@ func TestThemeToggleHasNoJSSafetyAndInPlaceEnhancement(t *testing.T) {
 }
 
 func TestRuntimeCSSHandlerETagAndDefaultConfig(t *testing.T) {
-	cfg := config.Default("shortner")
+	cfg := config.Default("qurvynex")
 	fd := &frontendDeps{cfg: cfg, branding: newBrandingStateStore(cfg)}
 	rec := httptest.NewRecorder()
 	fd.runtimeCSSHandler(rec, httptest.NewRequest("GET", "/static/css/runtime.css", nil))
