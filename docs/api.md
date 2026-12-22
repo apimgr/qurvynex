@@ -98,9 +98,13 @@ specific `data` shape. Report endpoints document both legacy
 including their object and array forms.
 
 The route annotations cover API, CLI binary, report, link, and metrics routes.
-OpenAPI generation excludes internal routes, while GraphQL derives public read
-fields and excludes internal, authenticated, binary, state-changing GET,
-cookie-personalized, stateful, document, and redirect-only routes. Dynamic-key
+The generated OpenAPI superset excludes internal routes and retains API routes
+with operator or service authentication marked `x-listed: false`; the served
+document and Swagger UI remove those operations and routes disabled for this
+run. GraphQL
+derives public read fields and excludes internal, authenticated, binary,
+state-changing GET, cookie-personalized, stateful, document, and redirect-only
+routes. Dynamic-key
 maps are represented as sorted `{ key, value }` entry lists; their values
 follow the OpenAPI value schema, and
 unconstrained JSON values use a recursively typed `JSONValue` object rather
@@ -698,7 +702,7 @@ Server-rendered HTML. Every one of these works with JavaScript disabled.
 | `GET /sw.js` | Build-stamped service worker |
 | `GET /favicon.ico` | Embedded default favicon (the page head may use a configured HTTPS or same-origin branding icon) |
 | `GET /sitemap.xml` | Public-page sitemap or sitemap index |
-| `GET /sitemap-{part}.xml` | A numbered sitemap page when the URL limit is exceeded |
+| `GET /sitemap-{n}.xml` | A numbered sitemap page when the URL limit is exceeded |
 | `GET /feed.xml` | Atom 1.0 feed of recent public links |
 | `GET /rss.xml` | RSS 2.0 feed of the same links |
 | `GET /api/autodiscover` | Server and available CLI update metadata |

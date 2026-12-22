@@ -349,6 +349,7 @@ a directory listing. Only `GET` and `HEAD` are accepted.
 |------|---------|
 | `/.well-known/security.txt` | Always served |
 | `/.well-known/pgp-key.asc` | Always routed; `404` when no key exists |
+| `/.well-known/openpgpkey/hu/{hash}` and `/.well-known/openpgpkey/policy` | Served only when the PGP key exists and the security contact address matches the request host; only that address hash resolves |
 | `/robots.txt` | Always served, generated from `web.robots` |
 | `/llms.txt` and `/.well-known/llms.txt` | Always served; no enable/disable setting |
 | `/.well-known/webfinger` | Disabled |

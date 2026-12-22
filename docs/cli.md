@@ -443,8 +443,16 @@ require a restart are logged and take effect at the next start.
 
 | Code | Meaning |
 |------|---------|
-| `0` | Success, or `--status` found the server healthy or restart-required |
-| `1` | Error, or `--status` found degraded/unhealthy health or could not query the server |
+| `0` | Success, including healthy `--status` |
+| `1` | General error, including degraded or unhealthy `--status` |
+| `2` | Usage error |
+| `65` | Invalid input data |
+| `66` | Requested input or resource not found |
+| `69` | Required service or capability unavailable |
+| `74` | File or output I/O error |
+| `75` | Temporary failure; retry or restart may help |
+| `77` | Permission denied or authentication failed |
+| `78` | Configuration cannot be used |
 
 ## Client (`qurvynex-cli`)
 
@@ -498,6 +506,13 @@ to create directories. A credential-bearing file readable by group/others
 produces one warning. `logging.file` may select an absolute path when its
 parent already exists and is writable; otherwise the CLI warns and uses its
 default log file.
+
+The client retries idempotent requests (`GET`, `HEAD`, `PUT`, and `DELETE`)
+up to `server.retry` times after the first attempt when a network error or
+HTTP `408`, `429`, `502`, `503`, or `504` occurs. It uses exponential backoff
+from `server.retry_delay`, with jitter and a 30-second cap; a valid
+`Retry-After` value takes precedence. Other statuses are final, and
+non-idempotent requests are not retried.
 
 ### Server discovery and owner tokens
 
@@ -617,9 +632,15 @@ downloadable client build for that platform.
 |------|---------|
 | `0` | Success |
 | `1` | General error |
-| `2` | Configuration error |
-| `3` | Connection error |
-| `4` | Authentication error |
-| `5` | Not found |
-| `64` | Usage error |
-| `130` | Interrupted |
+| `2` | Usage error |
+| `65` | Invalid input data, including a server `VALIDATION_FAILED` response |
+| `66` | Requested resource not found |
+| `69` | Server or required capability unavailable |
+| `74` | Output or file I/O error |
+| `75` | Temporary failure; retry or restart may help |
+| `77` | Authentication or permission failure |
+| `78` | Configuration cannot be used |
+
+The top-level `--help` lists these codes. A failed stdout write reports the
+I/O error on stderr and exits `74`; shell completion and init output follow
+the same rule.

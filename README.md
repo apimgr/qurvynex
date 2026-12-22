@@ -37,6 +37,8 @@ server-side click records for operator investigations, not public statistics.
 - Security, abuse, DMCA, and privacy reports through a private report form
   with review and confirmation, origin checks, single-use tokens and CAPTCHA,
   rate limits, content filtering, strike bans, and silent honeypot drops
+- OpenPGP Web Key Directory policy and lookup endpoints for the configured
+  security contact key
 - HTTPS service worker with cached static assets and a synthesized translated
   offline fallback; public pages cache separately by saved theme, language,
   and consent preferences

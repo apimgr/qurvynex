@@ -141,7 +141,10 @@ At startup, the server renames `yaml.d/` to `server.d/` once when the new
 directory does not exist. If both exist, it uses `server.d/` and warns that
 the legacy directory is ignored. Legacy configuration keys are renamed in
 their existing file after a byte-for-byte `.bak` copy. Credentials are the
-exception: they move to `secrets.yml` with a backup of the source file.
+exception: they move to `secrets.yml` with a backup of the source file. The
+legacy `server.security.webhook_secret` key is removed after its source file
+is backed up and the migration is recorded in `audit.log`; Qurvynex defines
+no inbound webhook receivers, so no provider secrets are copied or created.
 
 ## Reference
 
@@ -1406,7 +1409,9 @@ exponential backoff. Permanent client errors are kept for operator review
 instead of being retried indefinitely.
 
 The `/.well-known/` namespace serves only implemented entries. Unsupported
-paths return `404`; entries have no enable/disable settings. See
+paths return `404`; entries have no enable/disable settings. The direct Web
+Key Directory paths are served only when a security PGP key exists and its
+security contact address matches the request host. See
 [Security](security.md#the-well-known-namespace).
 
 ### Invalid-value fallback examples
