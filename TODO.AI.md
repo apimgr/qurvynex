@@ -6,8 +6,9 @@
 
 ## Docker guard alignment
 
-- Update `Makefile` and every Docker test launcher to use `docker-guard`,
-  eight lowercase hexadecimal names, owner/deadline labels, random labeled
-  networks, bounded resource caps, and exact trap cleanup from current AI.md
-  PARTS 25, 27, and 28. Keep this item until the complete container inventory
-  and end-of-task resource checks pass.
+- Update `Makefile` and Docker test launchers to use the exported
+  `DOCKER_GUARD` variable and each script's `docker_guard` function, one
+  `DOCKER_RUN_ID` per run, eight lowercase hexadecimal names, owner/deadline/run
+  labels, random labeled networks, bounded resource caps, and exact trap
+  cleanup from current AI.md PARTS 25, 27, and 28. Keep this item until the
+  complete container inventory and end-of-task resource checks pass.
