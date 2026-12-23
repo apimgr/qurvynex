@@ -57,7 +57,8 @@ server-side click records for operator investigations, not public statistics.
   in containers and opt-in on bare metal and virtual machines
 - Single static server binary; overlay networking uses the bundled Tor and
   i2pd runtime packages in the container image
-- Companion `qurvynex-cli` with command-line, terminal, and optional native GUI interfaces
+- Companion `qurvynex-cli` with command-line, terminal, and optional native GUI
+  interfaces; retries transient failures on idempotent API requests
 
 The server and client include eight complete translations: English, Spanish,
 Chinese, French, Arabic, German, Italian, and Japanese. See the

@@ -672,6 +672,11 @@ The complete provider list and each provider's variable names are maintained
 by [lego](https://go-acme.github.io/lego/dns/). A configured DNS provider is
 validated at startup and before certificate issuance. Failed validation
 reports the variable name and does not fall back to HTTP-01 or TLS-ALPN-01.
+For the RFC 2136 provider (`dnsupdate` or `rfc2136`), `DNSUPDATE_TSIG_ALGORITHM`
+defaults to `hmac-sha256.`; SHA-384 and SHA-512 are also supported. Use
+`hmac-sha224.` only when a peer lacks SHA-256 support, and select
+`hmac-sha1.` or `hmac-md5.sig-alg.reg.int.` only for a legacy peer that supports
+nothing newer. Those legacy algorithms are never the default.
 
 ### Branding, Contact, and Pages
 
