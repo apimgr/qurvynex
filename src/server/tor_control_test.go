@@ -79,6 +79,53 @@ func TestTorControlRoutesRejectMethodMismatchAndUnknownJSON(t *testing.T) {
 	}
 }
 
+func TestTorControlConcealsInvalidOperatorToken(t *testing.T) {
+	dirs := tor.Dirs{Config: t.TempDir(), Data: t.TempDir(), Log: t.TempDir()}
+	manager := tor.NewManager(context.Background(), config.DefaultTor(), dirs, nil, nil)
+	cfg := config.Default("/db")
+	cfg.Server.Token = "adm_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+	router := chi.NewRouter()
+	registerTorControlRoutes(router, manager, newBrandingStateStore(cfg), dirs)
+
+	request := httptest.NewRequest(http.MethodGet, "/server/tor/status", nil)
+	request.RemoteAddr = "127.0.0.1:52300"
+	request.Header.Set("Authorization", "Bearer adm_DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD")
+	result := httptest.NewRecorder()
+	router.ServeHTTP(result, request)
+	if result.Code != http.StatusNotFound {
+		t.Fatalf("wrong operator token status = %d, want concealed 404", result.Code)
+	}
+}
+
+func TestTorControlUnknownVanityAddressIsValidationError(t *testing.T) {
+	dirs := tor.Dirs{Config: t.TempDir(), Data: t.TempDir(), Log: t.TempDir()}
+	manager := tor.NewManager(context.Background(), config.DefaultTor(), dirs, nil, nil)
+	cfg := config.Default("/db")
+	cfg.Server.Token = "adm_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+	router := chi.NewRouter()
+	registerTorControlRoutes(router, manager, newBrandingStateStore(cfg), dirs)
+
+	request := httptest.NewRequest(http.MethodPost, "/server/tor/vanity/apply", strings.NewReader(`{"confirm":true,"address":"missing"}`))
+	request.RemoteAddr = "127.0.0.1:52300"
+	request.Header.Set("Authorization", "Bearer "+cfg.Server.Token)
+	request.Header.Set("Content-Type", "application/json")
+	result := httptest.NewRecorder()
+	router.ServeHTTP(result, request)
+	if result.Code == http.StatusNotFound {
+		t.Fatalf("unknown vanity address returned concealed 404: %s", result.Body.String())
+	}
+	var envelope struct {
+		Error   string         `json:"error"`
+		Details map[string]any `json:"details"`
+	}
+	if err := json.Unmarshal(result.Body.Bytes(), &envelope); err != nil {
+		t.Fatalf("decode unknown vanity address response: %v", err)
+	}
+	if envelope.Error != "VALIDATION_FAILED" || envelope.Details["field"] != "address" {
+		t.Fatalf("unknown vanity address response = %+v, want VALIDATION_FAILED field=address", envelope)
+	}
+}
+
 func TestTorControlValidationIncludesWinningConfigLocation(t *testing.T) {
 	configDir := t.TempDir()
 	configPath := filepath.Join(configDir, "server.yml")

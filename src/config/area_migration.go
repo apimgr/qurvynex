@@ -22,6 +22,7 @@ const serverConfigHeader = "# Base configuration. Files in server.d/ override it
 
 var legacyAreaMigrationWriteFailed atomic.Bool
 var legacyAreaFallbackWarningLogged atomic.Bool
+var legacyWebhookSecretMigrated atomic.Bool
 
 // MigrateAreaFiles upgrades the legacy drop-in directory without moving
 // settings between configuration files.
@@ -29,6 +30,7 @@ func MigrateAreaFiles(path string) error {
 	resetLegacyDNSProviderConflict()
 	legacyAreaMigrationWriteFailed.Store(false)
 	legacyAreaFallbackWarningLogged.Store(false)
+	legacyWebhookSecretMigrated.Store(false)
 	unknownConfigWarnings.Range(func(key, _ any) bool {
 		unknownConfigWarnings.Delete(key)
 		return true
@@ -90,6 +92,7 @@ func migrateLegacyKeysInPlace(path string) error {
 			return err
 		}
 		conflictingDNSAliases := legacyDNSProviderAliasConflict(doc.Content[0])
+		webhookSecretFound := yamlPathValue(doc.Content[0], "server.security.webhook_secret") != nil
 		changed := migrateLegacyConfig(doc.Content[0])
 		if !changed && !conflictingDNSAliases {
 			continue
@@ -107,8 +110,17 @@ func migrateLegacyKeysInPlace(path string) error {
 		if err := writeAtomic(source, updated, 0o600); err != nil {
 			return &legacyMigrationWriteError{err: fmt.Errorf("config: migrate legacy configuration %s: %w", source, err)}
 		}
+		if webhookSecretFound {
+			legacyWebhookSecretMigrated.Store(true)
+		}
 	}
 	return nil
+}
+
+// LegacyWebhookSecretMigrated reports whether this migration pass removed
+// the pre-per-provider inbound webhook credential from a source file.
+func LegacyWebhookSecretMigrated() bool {
+	return legacyWebhookSecretMigrated.Load()
 }
 
 type legacyMigrationWriteError struct{ err error }
@@ -316,6 +328,7 @@ func migrateLegacyConfig(root *yaml.Node) bool {
 		"scheduler.enabled", "i18n.auto_detect", "i18n.rtl_languages", "i18n.show_selector", "i18n.translations_dir",
 		"geoip.enabled", "geoip.dir", "geoip.databases", "geoip.country_mode", "db.sqlite", "db.cache.enabled",
 		"db.cache.offline_mode", "metrics.endpoint", "notify.email_enabled", "notify.webhook_enabled",
+		"server.security.webhook_secret",
 	} {
 		if removeYAMLPathPruningEmptyParents(root, oldPath) {
 			changed = true
@@ -961,8 +974,13 @@ func extractSecretNodesWithDNSKey(mapping *yaml.Node, prefix []string, secrets *
 		for index := 0; index+1 < len(mapping.Content); {
 			key, value := mapping.Content[index], mapping.Content[index+1]
 			path := append(append([]string(nil), prefix...), key.Value)
-			dnsCredentials := isDNSCredentialsPath(path)
-			if (isSecretPath(path) && (!dnsCredentials || hasDNSKey)) || ((joinedPath(path) == "server.database.url" || joinedPath(path) == "server.cache.url") && value.Kind == yaml.ScalarNode && connectionHasCredentials(value.Value)) {
+			dnsCredentialsContainer := isDNSCredentialsPath(path)
+			dnsCredentialLeaf := len(path) > 0 && isDNSCredentialsPath(path[:len(path)-1])
+			moveToSecrets := isSecretPath(path) && !dnsCredentialsContainer
+			if dnsCredentialLeaf {
+				moveToSecrets = hasDNSKey && !IsDNSKeyFileCredential(key.Value)
+			}
+			if moveToSecrets || ((joinedPath(path) == "server.database.url" || joinedPath(path) == "server.cache.url") && value.Kind == yaml.ScalarNode && connectionHasCredentials(value.Value)) {
 				insertYAMLPath(secrets, path, value)
 				mapping.Content = append(mapping.Content[:index], mapping.Content[index+2:]...)
 				changed = true
@@ -990,8 +1008,12 @@ func isDNSCredentialsPath(path []string) bool {
 
 func hasDNSCredentialValues(root *yaml.Node) bool {
 	for _, path := range []string{"ssl.letsencrypt.dns_credentials", "server.ssl.letsencrypt.dns_credentials"} {
-		if credentials := yamlPathValue(root, path); credentials != nil && credentials.Kind == yaml.MappingNode && len(credentials.Content) > 0 {
-			return true
+		if credentials := yamlPathValue(root, path); credentials != nil && credentials.Kind == yaml.MappingNode {
+			for index := 0; index+1 < len(credentials.Content); index += 2 {
+				if !IsDNSKeyFileCredential(credentials.Content[index].Value) {
+					return true
+				}
+			}
 		}
 	}
 	return false
@@ -1046,6 +1068,9 @@ func sealDNSCredentialNodes(root *yaml.Node, key []byte) error {
 		}
 		for index := 0; index+1 < len(credentials.Content); index += 2 {
 			name, value := credentials.Content[index].Value, credentials.Content[index+1]
+			if IsDNSKeyFileCredential(name) {
+				continue
+			}
 			if !dnsCredentialNamePattern.MatchString(name) || value.Kind != yaml.ScalarNode || value.Tag != "!!str" {
 				return fmt.Errorf("config: invalid DNS credential entry %s", name)
 			}

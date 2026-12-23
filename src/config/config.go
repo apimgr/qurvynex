@@ -1201,7 +1201,7 @@ func Default(dbPath string) *Config {
 	return &Config{
 		Output: OutputConfig{Color: "auto"},
 		Server: Server{
-			Branding: Branding{Title: "Qurvynex"},
+			Branding:   Branding{Title: "Qurvynex"},
 			Mode:       "production",
 			Listen:     "[::]",
 			Port:       "8090",
@@ -2207,6 +2207,11 @@ func PeekServerDefaultLanguage(path string) string {
 }
 
 type startupProbe struct {
+	SSL struct {
+		LetsEncrypt struct {
+			DNSCredentials map[string]string `yaml:"dns_credentials"`
+		} `yaml:"letsencrypt"`
+	} `yaml:"ssl"`
 	Data struct {
 		Dir *string `yaml:"dir"`
 	} `yaml:"data"`
@@ -2220,6 +2225,11 @@ type startupProbe struct {
 		Dir *string `yaml:"dir"`
 	} `yaml:"backup"`
 	Server struct {
+		SSL struct {
+			LetsEncrypt struct {
+				DNSCredentials map[string]string `yaml:"dns_credentials"`
+			} `yaml:"letsencrypt"`
+		} `yaml:"ssl"`
 		Address       *string `yaml:"address"`
 		Listen        *string `yaml:"listen"`
 		Port          *string `yaml:"port"`
@@ -2258,6 +2268,26 @@ func peekServerStartupProbe(path string) startupProbe {
 		var overlay startupProbe
 		if yaml.Unmarshal(data, &overlay) != nil {
 			continue
+		}
+		if overlay.Server.SSL.LetsEncrypt.DNSCredentials != nil {
+			if probe.Server.SSL.LetsEncrypt.DNSCredentials == nil {
+				probe.Server.SSL.LetsEncrypt.DNSCredentials = make(map[string]string)
+			}
+			for name, value := range overlay.Server.SSL.LetsEncrypt.DNSCredentials {
+				if strings.TrimSpace(value) != "" {
+					probe.Server.SSL.LetsEncrypt.DNSCredentials[name] = value
+				}
+			}
+		}
+		if overlay.SSL.LetsEncrypt.DNSCredentials != nil {
+			if probe.Server.SSL.LetsEncrypt.DNSCredentials == nil {
+				probe.Server.SSL.LetsEncrypt.DNSCredentials = make(map[string]string)
+			}
+			for name, value := range overlay.SSL.LetsEncrypt.DNSCredentials {
+				if strings.TrimSpace(value) != "" {
+					probe.Server.SSL.LetsEncrypt.DNSCredentials[name] = value
+				}
+			}
 		}
 		if overlay.Server.Address != nil {
 			probe.Server.Address = overlay.Server.Address
@@ -2391,7 +2421,15 @@ func Save(path string, cfg *Config) (resultErr error) {
 	fileConfig.Server.Logs.Remote.Loki.Auth.BearerToken = ""
 	fileConfig.Server.Logs.Remote.Loki.Auth.Username = ""
 	fileConfig.Server.Logs.Remote.Loki.Auth.Password = ""
-	fileConfig.Server.TLS.LetsEncrypt.DNSCredentials = nil
+	fileConfig.Server.TLS.LetsEncrypt.DNSCredentials = map[string]string{}
+	for name, value := range cfg.Server.TLS.LetsEncrypt.DNSCredentials {
+		if IsDNSKeyFileCredential(name) {
+			fileConfig.Server.TLS.LetsEncrypt.DNSCredentials[name] = value
+		}
+	}
+	if len(fileConfig.Server.TLS.LetsEncrypt.DNSCredentials) == 0 {
+		fileConfig.Server.TLS.LetsEncrypt.DNSCredentials = nil
+	}
 	fileConfig.Data.CVE.APIKey = ""
 	fileConfig.Server.Contact.Admin = configFileContactRecipient(fileConfig.Server.Contact.Admin)
 	fileConfig.Server.Contact.General = configFileContactRecipient(fileConfig.Server.Contact.General)
@@ -2643,10 +2681,19 @@ func saveSecretsFile(configPath, targetPath string, cfg *Config) error {
 		if stored == nil {
 			stored = map[string]any{}
 		}
+		delete(stored, dnsUpdateTSIGFile)
+		delete(stored, rfc2136TSIGFile)
 		for name, value := range credentials {
+			if IsDNSKeyFileCredential(name) {
+				continue
+			}
 			stored[name] = value
 		}
-		letsencrypt["dns_credentials"] = stored
+		if len(stored) == 0 {
+			delete(letsencrypt, "dns_credentials")
+		} else {
+			letsencrypt["dns_credentials"] = stored
+		}
 		ssl["letsencrypt"] = letsencrypt
 		server["ssl"] = ssl
 	}
@@ -2852,7 +2899,11 @@ func clearConfigSecrets(cfg *Config) {
 	cfg.Server.Logs.Remote.Loki.Auth.BearerToken = ""
 	cfg.Server.Logs.Remote.Loki.Auth.Username = ""
 	cfg.Server.Logs.Remote.Loki.Auth.Password = ""
+	path := cfg.Server.TLS.LetsEncrypt.DNSCredentials[dnsUpdateTSIGFile]
 	cfg.Server.TLS.LetsEncrypt.DNSCredentials = nil
+	if path != "" {
+		cfg.Server.TLS.LetsEncrypt.DNSCredentials = map[string]string{dnsUpdateTSIGFile: path}
+	}
 	cfg.Data.CVE.APIKey = ""
 	for _, recipient := range []*ContactRecipient{&cfg.Server.Contact.Admin, &cfg.Server.Contact.General, &cfg.Server.Contact.Security, &cfg.Server.Contact.Abuse} {
 		recipient.Webhooks = nil

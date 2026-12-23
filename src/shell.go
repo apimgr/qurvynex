@@ -27,7 +27,10 @@ func detectShell() string {
 func runShell(binaryName, command, shellArg string) int {
 	switch command {
 	case "", "help", "--help", "-h":
-		fmt.Println(cliTF("cli.shell.help", map[string]string{"binary_name": binaryName}))
+		output := cliTF("cli.shell.help", map[string]string{"binary_name": binaryName}) + "\n\nExit Codes (0 success, 1 error, 2 usage; the codes above 2 this command can return):\n74  I/O error (the output could not be written)\n"
+		if _, err := fmt.Fprintln(os.Stdout, output); err != nil {
+			return reportOutputWriteFailure(err)
+		}
 		return 0
 	case "completions", "init":
 		shellName := shellArg
@@ -37,13 +40,15 @@ func runShell(binaryName, command, shellArg string) int {
 		script, err := completionScript(binaryName, shellName)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
-			return 1
+			return 2
 		}
-		fmt.Print(script)
+		if _, err := fmt.Print(script); err != nil {
+			return reportOutputWriteFailure(err)
+		}
 		return 0
 	default:
 		fmt.Fprintln(os.Stderr, cliTF("cli.shell.unknown_command", map[string]string{"binary_name": binaryName, "command": command}))
-		return 1
+		return 2
 	}
 }
 

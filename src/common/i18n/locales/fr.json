@@ -870,6 +870,7 @@
       "import_confirmation": "L’importation des clés d’identité Tor est définitive. Continuer ? [y/N] ",
       "keys_imported": "Clés importées : {address}",
       "no_server": "Erreur : aucun serveur en cours détecté — démarrez le serveur d’abord",
+      "token_rejected": "Erreur : le jeton opérateur a été refusé",
       "binary_success": "✓ Binaire Tor : {binary}"
     },
     "email": {

@@ -92,7 +92,7 @@ func TestTier3LayoutAccessibilityContract(t *testing.T) {
 							}).slice(0, 8).map(element => element.tagName + "." + element.className);
 							const controls = [...document.querySelectorAll("a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=switch], [role=radio], [role=tab]")].filter(element => visible(element) && !element.closest(".skip-link"));
 							const smallControls = viewport < 768 ? controls.filter(element => {
-								const rect = element.getBoundingClientRect(); return rect.width < 43 || rect.height < 43;
+								const rect = element.getBoundingClientRect(); return rect.width < 44 || rect.height < 44;
 							}).slice(0, 8).map(element => element.tagName + "." + element.className) : [];
 							const unlabeled = [...document.querySelectorAll("input:not([type=hidden]), select, textarea")].filter(element => visible(element) &&
 								!element.labels?.length && !element.getAttribute("aria-label") && !element.getAttribute("aria-labelledby")).map(element => element.outerHTML.slice(0, 100));

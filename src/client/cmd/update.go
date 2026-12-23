@@ -51,7 +51,7 @@ func (r *runner) runUpdate(ctx context.Context) int {
 	switch action {
 	case "help", "--help", "-h":
 		if _, err := fmt.Fprintln(r.io.Out, i18n.TranslateFormat(r.lang, "client.update.help", map[string]string{"binary": r.binaryName})); err != nil {
-			return ExitError
+			return outputWriteFailure(r.io.Err, err)
 		}
 		return ExitOK
 	case "check", "yes":

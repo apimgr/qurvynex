@@ -6,6 +6,8 @@ package api
 import (
 	"bytes"
 	"context"
+	cryptorand "crypto/rand"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,6 +30,9 @@ var ErrUnauthorized = errors.New("unauthorized")
 // ErrTokenRevoked is returned when the server reports a revoked token, which
 // maps to the `cli.token_revoked_detected` audit event in AI.md PART 32.
 var ErrTokenRevoked = errors.New("token revoked")
+
+// ErrInvalidInput is returned when the server rejects a request as invalid data.
+var ErrInvalidInput = errors.New("invalid input data")
 
 // Link mirrors the server's LinkResponse.
 type Link struct {
@@ -198,22 +203,28 @@ func (c *Client) do(ctx context.Context, method, url string, body any, out any) 
 		payload = encoded
 	}
 
+	idempotent := method == http.MethodGet || method == http.MethodHead || method == http.MethodPut || method == http.MethodDelete
 	attempts := 1
-	if method == http.MethodGet && c.retry > 0 {
+	if idempotent && c.retry > 0 {
 		attempts += c.retry
 	}
 
 	var lastErr error
-	nextDelay := c.retryDelay
 	for attempt := 0; attempt < attempts; attempt++ {
-		if attempt > 0 && nextDelay > 0 {
+		if attempt > 0 {
+			wait := retryBackoff(c.retryDelay, attempt-1)
+			if statusErr := new(HTTPStatusError); errors.As(lastErr, &statusErr) && statusErr.RetryAfter > 0 {
+				wait = statusErr.RetryAfter
+			}
+			if deadline, ok := ctx.Deadline(); ok && time.Now().Add(wait).After(deadline) {
+				return lastErr
+			}
 			select {
 			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(nextDelay):
+				return lastErr
+			case <-time.After(wait):
 			}
 		}
-		nextDelay = c.retryDelay
 
 		var reader io.Reader
 		if payload != nil {
@@ -236,13 +247,13 @@ func (c *Client) do(ctx context.Context, method, url string, body any, out any) 
 		resp, err := c.httpClient.Do(req)
 		if err != nil {
 			lastErr = fmt.Errorf("connect to %s: %w", c.baseURL, err)
+			if ctx.Err() != nil || !idempotent || attempt+1 == attempts {
+				return lastErr
+			}
 			continue
 		}
-		if method == http.MethodGet && attempt+1 < attempts && (resp.StatusCode == http.StatusRequestTimeout || resp.StatusCode == http.StatusTooManyRequests) {
-			nextDelay = retryAfterDelay(resp.Header.Get("Retry-After"), time.Now())
-			if nextDelay == 0 {
-				nextDelay = c.retryDelay
-			}
+		if idempotent && attempt+1 < attempts && retryableStatus(resp.StatusCode) {
+			lastErr = &HTTPStatusError{Status: resp.StatusCode, RetryAfter: retryAfterDelay(resp.Header.Get("Retry-After"), time.Now())}
 			_, drainErr := io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
 			closeErr := resp.Body.Close()
 			if drainErr != nil {
@@ -256,12 +267,69 @@ func (c *Client) do(ctx context.Context, method, url string, body any, out any) 
 
 		err = decodeResponse(resp, out)
 		if err != nil {
+			if statusErr := new(HTTPStatusError); errors.As(err, &statusErr) {
+				statusErr.RetryAfter = retryAfterDelay(resp.Header.Get("Retry-After"), time.Now())
+				if idempotent && retryableStatus(statusErr.Status) && attempt+1 < attempts {
+					lastErr = statusErr
+					continue
+				}
+			}
 			return err
 		}
 		return nil
 	}
 
 	return lastErr
+}
+
+// HTTPStatusError carries the status and parsed Retry-After value through
+// wrapped client errors so retry policy does not inspect error text.
+type HTTPStatusError struct {
+	Status     int
+	RetryAfter time.Duration
+	Cause      error
+}
+
+func (e *HTTPStatusError) Error() string {
+	if e.Cause != nil {
+		return e.Cause.Error()
+	}
+	return fmt.Sprintf("server returned %d", e.Status)
+}
+
+func (e *HTTPStatusError) Unwrap() error { return e.Cause }
+
+func retryableStatus(status int) bool {
+	switch status {
+	case http.StatusRequestTimeout, http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return true
+	default:
+		return false
+	}
+}
+
+func retryBackoff(base time.Duration, retryIndex int) time.Duration {
+	const maxBackoff = 30 * time.Second
+	if base <= 0 {
+		base = time.Second
+	}
+	wait := base
+	for i := 0; i < retryIndex && wait < maxBackoff; i++ {
+		if wait > maxBackoff/2 {
+			wait = maxBackoff
+		} else {
+			wait *= 2
+		}
+	}
+	if wait > maxBackoff {
+		wait = maxBackoff
+	}
+	span := wait/2 + 1
+	var b [8]byte
+	if _, err := cryptorand.Read(b[:]); err != nil {
+		return wait
+	}
+	return wait/2 + time.Duration(binary.LittleEndian.Uint64(b[:])%uint64(span))
 }
 
 func retryAfterDelay(value string, now time.Time) time.Duration {
@@ -335,6 +403,8 @@ func statusError(status int, body []byte) error {
 	}
 
 	switch {
+	case code == "VALIDATION_FAILED":
+		return fmt.Errorf("%w: %s", ErrInvalidInput, message)
 	case status == http.StatusNotFound:
 		return fmt.Errorf("%w: %s", ErrNotFound, message)
 	case status == http.StatusUnauthorized && code == "TOKEN_REVOKED":
@@ -342,7 +412,7 @@ func statusError(status int, body []byte) error {
 	case status == http.StatusUnauthorized || status == http.StatusForbidden:
 		return fmt.Errorf("%w: %s", ErrUnauthorized, message)
 	default:
-		return fmt.Errorf("server returned %d: %s", status, message)
+		return &HTTPStatusError{Status: status, Cause: fmt.Errorf("server returned %d: %s", status, message)}
 	}
 }
 

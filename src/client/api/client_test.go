@@ -550,6 +550,43 @@ func TestGetRetriesRateLimitAndHonorsRetryAfter(t *testing.T) {
 	}
 }
 
+func TestGetRetriesGatewayFailureButNotInternalServerError(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		status     int
+		wantCalls  int
+	}{
+		{name: "gateway failure retries", status: http.StatusBadGateway, wantCalls: 2},
+		{name: "internal server error is final", status: http.StatusInternalServerError, wantCalls: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				calls++
+				if calls == 1 {
+					w.WriteHeader(tc.status)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"short_code":"abc"}`))
+			}))
+			defer server.Close()
+
+			c := New(Options{BaseURL: server.URL, APIVersion: "v1", Retry: 1, RetryDelay: time.Millisecond})
+			_, err := c.GetLink(context.Background(), "abc")
+			if tc.wantCalls == 2 && err != nil {
+				t.Fatalf("GetLink after retry: %v", err)
+			}
+			if tc.wantCalls == 1 && err == nil {
+				t.Fatal("want final error for HTTP 500")
+			}
+			if calls != tc.wantCalls {
+				t.Fatalf("attempts = %d, want %d", calls, tc.wantCalls)
+			}
+		})
+	}
+}
+
 // TestSetToken covers that SetToken changes the Authorization header used by
 // subsequent requests.
 func TestSetToken(t *testing.T) {

@@ -864,6 +864,7 @@
       "import_confirmation": "Tor ID キーのインポートは取り消せません。続行しますか? [y/N] ",
       "keys_imported": "キーをインポートしました: {address}",
       "no_server": "エラー: 実行中のサーバーがありません。先にサーバーを起動してください",
+      "token_rejected": "エラー: オペレータートークンが拒否されました",
       "binary_success": "✓ Tor バイナリ: {binary}"
     },
     "email": {

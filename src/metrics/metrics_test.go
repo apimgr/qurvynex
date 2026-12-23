@@ -71,6 +71,19 @@ func TestNormalizePath(t *testing.T) {
 	}
 }
 
+func TestNormalizeMethod(t *testing.T) {
+	for _, method := range []string{"GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS", "HEAD"} {
+		if got := NormalizeMethod(method); got != method {
+			t.Errorf("NormalizeMethod(%q) = %q, want unchanged", method, got)
+		}
+	}
+	for _, method := range []string{"TRACE", "CONNECT", "get", "", "INVALID METHOD"} {
+		if got := NormalizeMethod(method); got != "OTHER" {
+			t.Errorf("NormalizeMethod(%q) = %q, want OTHER", method, got)
+		}
+	}
+}
+
 func TestStartUptimeUpdater(t *testing.T) {
 	m := New(testConfig())
 	ctx, cancel := context.WithCancel(context.Background())

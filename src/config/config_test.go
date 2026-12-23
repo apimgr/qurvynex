@@ -54,6 +54,95 @@ func TestMigrateLegacyDNSCredentialsEncryptsAndFlattensValues(t *testing.T) {
 	}
 }
 
+func TestParseDNSKeyFileFormatsAndRejectsMD5(t *testing.T) {
+	secret := base64.StdEncoding.EncodeToString([]byte("tsig-secret"))
+	bind := []byte("key \"example.\" {\n  algorithm hmac-sha512.;\n  secret \"" + secret + "\";\n};\n")
+	values, err := parseDNSKeyFile(bind)
+	if err != nil || values.KeyName != "example." || values.Algorithm != "hmac-sha512." {
+		t.Fatalf("BIND key parse failed: values=%+v err=%v", values, err)
+	}
+	certbot := []byte("dns_rfc2136_server = ns.example.test\ndns_rfc2136_name = example.\ndns_rfc2136_secret = " + secret + "\ndns_rfc2136_algorithm = HMAC-SHA256\n")
+	values, err = parseDNSKeyFile(certbot)
+	if err != nil || values.Nameserver != "ns.example.test:53" || values.Algorithm != "hmac-sha256." {
+		t.Fatalf("certbot key parse failed: values=%+v err=%v", values, err)
+	}
+	md5 := []byte("dns_rfc2136_server = ns.example.test\ndns_rfc2136_name = example.\ndns_rfc2136_secret = " + secret + "\ndns_rfc2136_algorithm = HMAC-MD5\n")
+	if _, err := parseDNSKeyFile(md5); err == nil {
+		t.Fatal("MD5 TSIG algorithm was accepted")
+	}
+	missingAlgorithm := []byte("dns_rfc2136_server = ns.example.test\ndns_rfc2136_name = example.\ndns_rfc2136_secret = " + secret + "\n")
+	if _, err := parseDNSKeyFile(missingAlgorithm); err == nil {
+		t.Fatal("certbot's implicit MD5 algorithm was accepted")
+	}
+}
+
+func TestApplyDNSKeyFileImportPreservesUnchangedEncryptedValues(t *testing.T) {
+	cfg := Default("")
+	cfg.Server.Security.EncryptionKey = base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("k"), 32))
+	cfg.Server.TLS.LetsEncrypt.DNSCredentials = map[string]string{
+		"DNSUPDATE_TSIG_FILE":      "/etc/certbot/dns.conf",
+		"DNSUPDATE_TSIG_KEY":       "example.",
+		"DNSUPDATE_TSIG_SECRET":    "tsig-secret",
+		"DNSUPDATE_TSIG_ALGORITHM": "hmac-sha256.",
+		"DNSUPDATE_NAMESERVER":     "dns.example.test:53",
+	}
+	if _, err := SealDNSCredentials(cfg); err != nil {
+		t.Fatal(err)
+	}
+	sealedSecret := cfg.Server.TLS.LetsEncrypt.DNSCredentials["DNSUPDATE_TSIG_SECRET"]
+	sealedNameserver := cfg.Server.TLS.LetsEncrypt.DNSCredentials["DNSUPDATE_NAMESERVER"]
+	changed := ApplyDNSKeyFileImport(cfg, DNSKeyFileImport{
+		SettingPath: "/etc/certbot/dns.conf", KeyName: "example.",
+		Secret: "tsig-secret", Algorithm: "hmac-sha256.", Nameserver: "other.example.test:53",
+	})
+	if len(changed) != 0 {
+		t.Fatalf("unchanged import reported changed keys: %v", changed)
+	}
+	if cfg.Server.TLS.LetsEncrypt.DNSCredentials["DNSUPDATE_TSIG_SECRET"] != sealedSecret {
+		t.Fatal("unchanged encrypted TSIG secret was replaced")
+	}
+	if cfg.Server.TLS.LetsEncrypt.DNSCredentials["DNSUPDATE_NAMESERVER"] != sealedNameserver {
+		t.Fatal("import overwrote the configured nameserver")
+	}
+}
+
+func TestReadDNSKeyFileIsReadOnlyRejectsSymlinksAndSeesNextStartChange(t *testing.T) {
+	dir := t.TempDir()
+	sslDir := filepath.Join(dir, "ssl")
+	if err := os.Mkdir(sslDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	secret := base64.StdEncoding.EncodeToString([]byte("tsig-secret"))
+	path := filepath.Join(sslDir, "dns.conf")
+	first := []byte("key \"example.\" {\n  algorithm hmac-sha256.;\n  secret \"" + secret + "\";\n};\n")
+	if err := os.WriteFile(path, first, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	imported, err := ReadDNSKeyFile(dir, "dns.conf")
+	if err != nil || imported.Algorithm != "hmac-sha256." || imported.WarnReadable {
+		t.Fatalf("ReadDNSKeyFile() = (%+v, %v)", imported, err)
+	}
+	contents, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(contents, first) {
+		t.Fatalf("DNS key file changed during import: %v", err)
+	}
+	link := filepath.Join(sslDir, "linked.conf")
+	if err := os.Symlink(path, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadDNSKeyFile(dir, "linked.conf"); err == nil || !strings.Contains(err.Error(), "symlink") {
+		t.Fatalf("symlink was not refused: %v", err)
+	}
+	second := bytes.Replace(first, []byte("hmac-sha256"), []byte("hmac-sha512"), 1)
+	if err := os.WriteFile(path, second, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	imported, err = ReadDNSKeyFile(dir, "dns.conf")
+	if err != nil || imported.Algorithm != "hmac-sha512." {
+		t.Fatalf("next read did not pick up changed file: (%+v, %v)", imported, err)
+	}
+}
+
 func TestMigrateLegacyDNSCredentialsFailurePreservesSourceAndBackup(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "server.yml")
@@ -289,6 +378,95 @@ func TestLoadMigratesLegacyServerTLSBlock(t *testing.T) {
 	}
 	if !cfg.Server.TLS.Enabled || cfg.Server.TLS.Cert != "cert.pem" || cfg.Server.TLS.Key != "private.pem" || cfg.Server.TLS.MinVersion != "TLS1.3" || cfg.Server.TLS.LetsEncrypt.DNSProvider != "cloudflare" {
 		t.Fatalf("legacy TLS settings were not preserved: %+v; migrated file %s", cfg.Server.TLS, data)
+	}
+}
+
+func TestMigrateDNSKeyFilePathStaysInServerConfig(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "server.yml")
+	key := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("k"), 32))
+	configText := "server:\n  security:\n    encryption_key: " + key + "\n  ssl:\n    letsencrypt:\n      dns_credentials:\n        DNSUPDATE_TSIG_FILE: /etc/certbot/dns.conf\n        DNSUPDATE_TSIG_SECRET: plain-tsig-secret\n"
+	if err := os.WriteFile(path, []byte(configText), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := MigrateSecretsFiles(path); err != nil {
+		t.Fatalf("MigrateSecretsFiles() error = %v", err)
+	}
+	serverData, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secretsData, err := os.ReadFile(filepath.Join(dir, "secrets.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(serverData), "/etc/certbot/dns.conf") || strings.Contains(string(serverData), "plain-tsig-secret") {
+		t.Fatalf("server.yml must keep only the file path: %s", serverData)
+	}
+	if strings.Contains(string(secretsData), "/etc/certbot/dns.conf") || !strings.Contains(string(secretsData), "enc:v1:") {
+		t.Fatalf("secrets.yml must contain the encrypted key and no path: %s", secretsData)
+	}
+}
+
+func TestPeekDNSKeyFilePathMergesDropIns(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "server.yml")
+	if err := os.WriteFile(path, []byte("ssl:\n  letsencrypt:\n    dns_credentials:\n      DNSUPDATE_TSIG_FILE: old.conf\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dropDir := filepath.Join(dir, "server.d")
+	if err := os.Mkdir(dropDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dropDir, "10-dns.yml"), []byte("server:\n  ssl:\n    letsencrypt:\n      dns_credentials:\n        DNSUPDATE_TSIG_FILE: /etc/certbot/dns.conf\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := PeekDNSKeyFilePath(dir)
+	if err != nil || got != "/etc/certbot/dns.conf" {
+		t.Fatalf("PeekDNSKeyFilePath() = (%q, %v)", got, err)
+	}
+}
+
+func TestPeekDNSKeyFilePathUsesCanonicalPrecedenceAndEmptyFallthrough(t *testing.T) {
+	tests := []struct {
+		name   string
+		base   string
+		dropIn string
+		want   string
+	}{
+		{
+			name:   "empty path falls through and other keys merge",
+			base:   "server:\n  ssl:\n    letsencrypt:\n      dns_credentials:\n        DNSUPDATE_TSIG_FILE: base.conf\n",
+			dropIn: "server:\n  ssl:\n    letsencrypt:\n      dns_credentials:\n        DNSUPDATE_TSIG_FILE: ''\n        DNSUPDATE_TSIG_KEY: other-key\n",
+			want:   "base.conf",
+		},
+		{
+			name: "canonical ssl path wins within a file",
+			base: "server:\n  ssl:\n    letsencrypt:\n      dns_credentials:\n        DNSUPDATE_TSIG_FILE: legacy.conf\nssl:\n  letsencrypt:\n    dns_credentials:\n      DNSUPDATE_TSIG_FILE: canonical.conf\n",
+			want: "canonical.conf",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "server.yml")
+			if err := os.WriteFile(path, []byte(test.base), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if test.dropIn != "" {
+				dropDir := filepath.Join(dir, "server.d")
+				if err := os.Mkdir(dropDir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dropDir, "10-dns.yml"), []byte(test.dropIn), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := PeekDNSKeyFilePath(dir)
+			if err != nil || got != test.want {
+				t.Fatalf("PeekDNSKeyFilePath() = (%q, %v), want %q", got, err, test.want)
+			}
+		})
 	}
 }
 
@@ -2414,5 +2592,34 @@ func TestLoadPrivacyBooleanSettings(t *testing.T) {
 				t.Errorf("setting = %v, want %v", got, test.want)
 			}
 		})
+	}
+}
+
+func TestMigrateLegacyInboundWebhookSecretRemovesAndBacksUpValue(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "server.yml")
+	legacy := "server:\n  security:\n    webhook_secret: legacy-inbound-secret\n"
+	if err := os.WriteFile(path, []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := MigrateAreaFiles(path); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(updated), "webhook_secret") || strings.Contains(string(updated), "legacy-inbound-secret") {
+		t.Fatalf("legacy webhook secret remains in active config: %s", updated)
+	}
+	backup, err := os.ReadFile(path + ".bak")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(backup) != legacy {
+		t.Fatalf("legacy backup = %q, want original config", backup)
+	}
+	if !LegacyWebhookSecretMigrated() {
+		t.Fatal("legacy webhook secret migration was not recorded")
 	}
 }

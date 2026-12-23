@@ -110,7 +110,11 @@ func helpText(binaryName string) string {
 
 	b.WriteString("\n")
 	b.WriteString(cliTF("cli.run_help", map[string]string{"project_name": binaryName}))
-	b.WriteString("\n")
+	b.WriteString("\n\nExit Codes (0 success, 1 error, 2 usage; the codes above 2 this binary can return):\n")
+	b.WriteString("65  invalid input data              66  input not found\n")
+	b.WriteString("69  service unavailable             74  I/O error\n")
+	b.WriteString("75  temporary failure, retry        77  permission denied\n")
+	b.WriteString("78  configuration cannot be used\n")
 	return b.String()
 }
 
@@ -126,23 +130,31 @@ func helpLine(syntax, description string) string {
 }
 
 // printHelp prints the server --help output for binaryName.
-func printHelp(binaryName string) {
-	fmt.Print(helpText(binaryName))
+func printHelp(binaryName string) error {
+	_, err := fmt.Print(helpText(binaryName))
+	return err
 }
 
 // printVersion prints the server --version output for binaryName, in the
 // layout of AI.md PART 8 "--version Output" plus the commit hash PART 11
 // lists as public build metadata.
-func printVersion(binaryName string) {
-	fmt.Println(cliTF("version.name_version", map[string]string{
+func printVersion(binaryName string) error {
+	if _, err := fmt.Println(cliTF("version.name_version", map[string]string{
 		"project_name":    binaryName,
 		"project_version": version.Version,
 		"commit":          version.CommitID,
-	}))
-	fmt.Println(cliTF("version.built", map[string]string{"build_date": version.BuildDate}))
-	fmt.Println(cliTF("version.go", map[string]string{"go_version": runtime.Version()}))
-	fmt.Println(cliTF("version.os_arch", map[string]string{
+	})); err != nil {
+		return err
+	}
+	if _, err := fmt.Println(cliTF("version.built", map[string]string{"build_date": version.BuildDate})); err != nil {
+		return err
+	}
+	if _, err := fmt.Println(cliTF("version.go", map[string]string{"go_version": runtime.Version()})); err != nil {
+		return err
+	}
+	_, err := fmt.Println(cliTF("version.os_arch", map[string]string{
 		"goos":   runtime.GOOS,
 		"goarch": runtime.GOARCH,
 	}))
+	return err
 }

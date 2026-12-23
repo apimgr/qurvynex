@@ -47,7 +47,10 @@ func argAt(args []string, i int) string {
 func runMaintenance(binaryName, command string, opts maintenanceOptions) int {
 	switch command {
 	case "", "help", "--help", "-h":
-		fmt.Println(cliTF("cli.maintenance.help", map[string]string{"binary_name": binaryName}))
+		output := cliTF("cli.maintenance.help", map[string]string{"binary_name": binaryName}) + "\n\nExit Codes (0 success, 1 error, 2 usage; the codes above 2 this command can return):\n65  invalid input data              66  input not found\n69  service unavailable             74  I/O error\n75  temporary failure, retry        77  permission denied\n78  configuration cannot be used\n"
+		if _, err := fmt.Fprint(os.Stdout, output); err != nil {
+			return reportOutputWriteFailure(err)
+		}
 		return 0
 	case "backup":
 		if action := argAt(opts.args, 0); action == "list" {
@@ -125,7 +128,9 @@ func runModeMaintenance(binaryName string, p paths.Paths, value string) int {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 		return 1
 	}
-	fmt.Println(cliTF("cli.maintenance.mode_set", map[string]string{"mode": value}))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.maintenance.mode_set", map[string]string{"mode": value}))); code != ExitOK {
+		return code
+	}
 	return 0
 }
 
@@ -179,10 +184,14 @@ func runSetupMaintenance(binaryName string, p paths.Paths) int {
 			fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 			return 1
 		}
-		fmt.Println(cliT("cli.maintenance.setup_initialized"))
+		if code := writeCommandOutput(fmt.Sprintln(cliT("cli.maintenance.setup_initialized"))); code != ExitOK {
+			return code
+		}
 		return 0
 	}
-	fmt.Println(cliT("cli.maintenance.setup_recovery"))
+	if code := writeCommandOutput(fmt.Sprintln(cliT("cli.maintenance.setup_recovery"))); code != ExitOK {
+		return code
+	}
 	return 0
 }
 

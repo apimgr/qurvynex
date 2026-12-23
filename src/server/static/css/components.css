@@ -1367,15 +1367,15 @@ body:has(.nav-checkbox:checked) {
   margin-inline: var(--space-0);
 }
 
-.footer-link {
-  display: inline-flex;
-  align-items: center;
+.site-footer a {
+  display: inline-block;
   min-inline-size: var(--size-md);
   min-height: var(--size-md);
-  text-decoration: none;
+  line-height: var(--size-md);
+  text-align: center;
 }
 
-.footer-link:hover {
+.site-footer a:hover {
   text-decoration: underline;
 }
 

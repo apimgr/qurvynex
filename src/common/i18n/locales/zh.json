@@ -864,6 +864,7 @@
       "import_confirmation": "导入 Tor 身份密钥不可撤销。继续吗？[y/N] ",
       "keys_imported": "密钥已导入：{address}",
       "no_server": "错误：未检测到正在运行的服务器；请先启动服务器",
+      "token_rejected": "错误：操作员令牌已被拒绝",
       "binary_success": "✓ Tor 二进制文件：{binary}"
     },
     "email": {

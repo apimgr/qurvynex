@@ -35,8 +35,8 @@ func TestRunShellHelp(t *testing.T) {
 
 func TestRunShellUnknownCommand(t *testing.T) {
 	_, stderr, code := captureOutput(t, func() int { return runShell("qurvynex", "bogus", "") })
-	if code != 1 {
-		t.Errorf("code = %d, want 1", code)
+	if code != 2 {
+		t.Errorf("code = %d, want 2", code)
 	}
 	if !strings.Contains(stderr, `unknown --shell command "bogus"`) {
 		t.Errorf("stderr = %q, want unknown-command message", stderr)
@@ -59,8 +59,8 @@ func TestRunShellUnknownCommandUsesSelectedLanguage(t *testing.T) {
 	setCLILanguage("es", "")
 	t.Cleanup(func() { setCLILanguage("en", "") })
 	_, stderr, code := captureOutput(t, func() int { return runShell("qurvynex", "unknown", "") })
-	if code != 1 {
-		t.Fatalf("runShell(unknown) code = %d, want 1", code)
+	if code != 2 {
+		t.Fatalf("runShell(unknown) code = %d, want 2", code)
 	}
 	if !strings.Contains(stderr, "comando --shell desconocido") {
 		t.Fatalf("unknown-command output was not translated: %s", stderr)

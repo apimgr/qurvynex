@@ -7,7 +7,10 @@ import (
 
 func TestPrintHelp(t *testing.T) {
 	out, _, code := captureOutput(t, func() int {
-		printHelp("qurvynex")
+		if err := printHelp("qurvynex"); err != nil {
+			t.Errorf("printHelp() error = %v", err)
+			return 1
+		}
 		return 0
 	})
 	if code != 0 {
@@ -22,7 +25,10 @@ func TestPrintHelp(t *testing.T) {
 
 func TestPrintVersion(t *testing.T) {
 	out, _, code := captureOutput(t, func() int {
-		printVersion("qurvynex")
+		if err := printVersion("qurvynex"); err != nil {
+			t.Errorf("printVersion() error = %v", err)
+			return 1
+		}
 		return 0
 	})
 	if code != 0 {

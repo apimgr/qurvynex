@@ -39,6 +39,20 @@ func RouteAnnotationsForRegistry(registry *routecontract.Registry, languages ...
 	return routes
 }
 
+// SwaggerUIRoutesForRegistry returns the route annotations shown by the
+// server-rendered Swagger UI, excluding internal and protected operations.
+func SwaggerUIRoutesForRegistry(registry *routecontract.Registry, languages ...string) []Route {
+	routes := RouteAnnotationsForRegistry(registry, languages...)
+	visible := make([]Route, 0, len(routes))
+	for _, route := range routes {
+		if route.Internal || isProtectedAPIRoute(route) {
+			continue
+		}
+		visible = append(visible, route)
+	}
+	return visible
+}
+
 // RouteRegistry returns the shared metadata registry for the server's API
 // operations. Runtime handlers are attached by the server during assembly.
 func RouteRegistry() *routecontract.Registry {

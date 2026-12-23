@@ -63,7 +63,9 @@ func runSecretMaintenance(binaryName string, p paths.Paths, args []string) int {
 	if err != nil {
 		return maintenanceError(binaryName, err)
 	}
-	fmt.Println(cliTF("cli.secret.rotated", map[string]string{"name": name}))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.secret.rotated", map[string]string{"name": name}))); code != ExitOK {
+		return code
+	}
 	return 0
 }
 

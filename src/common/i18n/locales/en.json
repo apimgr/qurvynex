@@ -870,6 +870,7 @@
       "import_confirmation": "Importing Tor identity keys is permanent. Continue? [y/N] ",
       "keys_imported": "Keys imported: {address}",
       "no_server": "Error: no running server detected — start the server first",
+      "token_rejected": "Error: the operator token was rejected",
       "binary_success": "✓ tor binary: {binary}"
     },
     "email": {

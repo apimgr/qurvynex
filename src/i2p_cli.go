@@ -24,7 +24,9 @@ func runI2P(binaryName string, p paths.Paths, args []string) int {
 	}
 	switch command {
 	case "", "help", "--help", "-h":
-		fmt.Print(cliTF("cli.i2p.help", map[string]string{"binary_name": binaryName}))
+		if code := writeCommandOutput(fmt.Sprint(cliTF("cli.i2p.help", map[string]string{"binary_name": binaryName}))); code != ExitOK {
+			return code
+		}
 		return 0
 	case "status":
 		return runI2PStatus(p)
@@ -79,13 +81,21 @@ func i2pStatusLine(cfg config.I2P, address string, running bool) string {
 func runI2PStatus(p paths.Paths) int {
 	cfg := i2pCLIConfig(p)
 	address := i2p.ReadEepsiteAddress(p.Data)
-	fmt.Println(i2pStatusLine(cfg, address, serverRunning(p)))
+	if code := writeCommandOutput(fmt.Sprintln(i2pStatusLine(cfg, address, serverRunning(p)))); code != ExitOK {
+		return code
+	}
 	if address != "" {
-		fmt.Println(cliTF("cli.i2p.address", map[string]string{"address": address}))
-		fmt.Println(cliTF("cli.i2p.virtual_port", map[string]string{"port": fmt.Sprint(cfg.Normalized().VirtualPort)}))
+		if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.i2p.address", map[string]string{"address": address}))); code != ExitOK {
+			return code
+		}
+		if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.i2p.virtual_port", map[string]string{"port": fmt.Sprint(cfg.Normalized().VirtualPort)}))); code != ExitOK {
+			return code
+		}
 	}
 	if cfg.Enabled {
-		fmt.Println(cliTF("cli.i2p.destination_key", map[string]string{"path": i2pDirs(p).KeysPath()}))
+		if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.i2p.destination_key", map[string]string{"path": i2pDirs(p).KeysPath()}))); code != ExitOK {
+			return code
+		}
 	}
 	return 0
 }
@@ -100,7 +110,9 @@ func runI2PValidate(p paths.Paths) int {
 	}
 	raw := loaded.Server.I2P
 	if !raw.Enabled {
-		fmt.Println(cliT("cli.i2p.disabled_validation"))
+		if code := writeCommandOutput(fmt.Sprintln(cliT("cli.i2p.disabled_validation"))); code != ExitOK {
+			return code
+		}
 		return 0
 	}
 	cfg := raw.Normalized()
@@ -108,34 +120,50 @@ func runI2PValidate(p paths.Paths) int {
 
 	switch provider, binary := i2p.ResolveProvider(cfg); provider {
 	case i2p.ProviderI2PD:
-		fmt.Println(cliTF("cli.i2p.provider_i2pd", map[string]string{"binary": binary}))
+		if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.i2p.provider_i2pd", map[string]string{"binary": binary}))); code != ExitOK {
+			return code
+		}
 	case i2p.ProviderSAM:
-		fmt.Println(cliTF("cli.i2p.provider_sam", map[string]string{"address": cfg.SAMAddress}))
+		if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.i2p.provider_sam", map[string]string{"address": cfg.SAMAddress}))); code != ExitOK {
+			return code
+		}
 	default:
-		fmt.Println(cliTF("cli.i2p.provider_unavailable", map[string]string{"address": cfg.SAMAddress}))
+		if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.i2p.provider_unavailable", map[string]string{"address": cfg.SAMAddress}))); code != ExitOK {
+			return code
+		}
 		failed = true
 	}
 
 	warnings := config.ValidateI2P(raw)
 	if len(warnings) == 0 {
-		fmt.Println(cliT("cli.i2p.settings_valid"))
+		if code := writeCommandOutput(fmt.Sprintln(cliT("cli.i2p.settings_valid"))); code != ExitOK {
+			return code
+		}
 	}
 	for _, w := range warnings {
 		if location, ok := config.WarningLocation(loaded, w); ok {
-			fmt.Println(cliConfigWarning(internalName, w, location))
+			if code := writeCommandOutput(fmt.Sprintln(cliConfigWarning(internalName, w, location))); code != ExitOK {
+				return code
+			}
 		} else {
-			fmt.Println(cliConfigWarning(internalName, w))
+			if code := writeCommandOutput(fmt.Sprintln(cliConfigWarning(internalName, w))); code != ExitOK {
+				return code
+			}
 		}
 	}
 
 	if err := i2p.EnsureDirs(i2pDirs(p)); err != nil {
-		fmt.Println(cliTF("cli.i2p.directory_error", map[string]string{"error": err.Error()}))
+		if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.i2p.directory_error", map[string]string{"error": err.Error()}))); code != ExitOK {
+			return code
+		}
 		failed = true
 	} else {
-		fmt.Println(cliTF("cli.i2p.directories", map[string]string{
+		if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.i2p.directories", map[string]string{
 			"config": i2pDirs(p).ConfigPath(),
 			"data":   i2pDirs(p).DataPath(),
-		}))
+		}))); code != ExitOK {
+			return code
+		}
 	}
 
 	if failed {
@@ -153,12 +181,18 @@ func runI2PRegenerate(binaryName string, p paths.Paths) int {
 	}
 	current := i2p.ReadEepsiteAddress(p.Data)
 	if current == "" {
-		fmt.Println(cliT("cli.i2p.no_address"))
+		if code := writeCommandOutput(fmt.Sprintln(cliT("cli.i2p.no_address"))); code != ExitOK {
+			return code
+		}
 		return 0
 	}
-	fmt.Println(cliTF("cli.i2p.current_address", map[string]string{"address": current}))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.i2p.current_address", map[string]string{"address": current}))); code != ExitOK {
+		return code
+	}
 	if !confirmOverlay(cliT("cli.i2p.regenerate_confirmation")) {
-		fmt.Println(cliT("cli.i2p.cancelled"))
+		if code := writeCommandOutput(fmt.Sprintln(cliT("cli.i2p.cancelled"))); code != ExitOK {
+			return code
+		}
 		return 1
 	}
 	dirs := i2pDirs(p)
@@ -171,6 +205,8 @@ func runI2PRegenerate(binaryName string, p paths.Paths) int {
 			return 1
 		}
 	}
-	fmt.Println(cliT("cli.i2p.destination_deleted"))
+	if code := writeCommandOutput(fmt.Sprintln(cliT("cli.i2p.destination_deleted"))); code != ExitOK {
+		return code
+	}
 	return 0
 }

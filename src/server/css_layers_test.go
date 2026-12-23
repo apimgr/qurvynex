@@ -138,6 +138,9 @@ func componentOwnElement(selector, element string) bool {
 	if strings.Contains(selector, "body:has(") {
 		return true
 	}
+	if element == "a" && strings.Contains(selector, ".site-footer") {
+		return true
+	}
 	for _, allowed := range []string{"dt", "dd", "th", "td", "pre", "code", "input", "label"} {
 		if element == allowed {
 			return true

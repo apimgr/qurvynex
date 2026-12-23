@@ -64,7 +64,6 @@ func NewDNSChallengeProvider(name string, credentials map[string]string) (challe
 			return nil, fmt.Errorf("certmgr: invalid DNS credential variable name %q", key)
 		}
 	}
-
 	dnsEnvironmentMu.Lock()
 	defer dnsEnvironmentMu.Unlock()
 

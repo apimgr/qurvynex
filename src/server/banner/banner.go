@@ -84,6 +84,6 @@ func serverBanner(info ServerBannerInfo) common.Banner {
 }
 
 // PrintServerStartupBanner delegates output to the shared binary renderer.
-func PrintServerStartupBanner(info ServerBannerInfo) {
-	common.Print(serverBanner(info))
+func PrintServerStartupBanner(info ServerBannerInfo) error {
+	return common.Print(serverBanner(info))
 }

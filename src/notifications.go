@@ -102,7 +102,7 @@ func operatorRecipients(cfg *config.Config) []string {
 // rule, because an operator has to be able to see which mail server was
 // picked. When nothing works, email is simply off: nothing is queued, and
 // no "would have sent" line is ever written.
-func startupNotifications(binaryName string, n *notify.Notifier, cfg *config.Config, _ paths.Paths, fqdnHost string, log *applog.Logger) {
+func startupNotifications(binaryName string, n *notify.Notifier, cfg *config.Config, _ paths.Paths, fqdnHost string, log *applog.Logger) int {
 	if strings.TrimSpace(cfg.Server.Contact.Admin.Email) == "" {
 		line := "server.contact.admin.email is empty; operator email notifications have no fallback recipient"
 		fmt.Fprintln(os.Stderr, cliTF("cli.notifications.admin_recipient_missing", map[string]string{"binary_name": binaryName}))
@@ -113,7 +113,9 @@ func startupNotifications(binaryName string, n *notify.Notifier, cfg *config.Con
 	switch {
 	case res.Detected:
 		line := fmt.Sprintf("email: SMTP detected at %s:%d (%s)", res.Host, res.Port, res.Source)
-		fmt.Println(cliTF("cli.notifications.smtp_detected", map[string]string{"binary_name": binaryName, "host": res.Host, "port": fmt.Sprint(res.Port), "source": res.Source}))
+		if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.notifications.smtp_detected", map[string]string{"binary_name": binaryName, "host": res.Host, "port": fmt.Sprint(res.Port), "source": res.Source}))); code != 0 {
+			return code
+		}
 		writeLine(log, applog.LevelInfo, line)
 	case res.Err != nil:
 		line := fmt.Sprintf("email: SMTP %s:%d is unreachable (%v) — email notifications disabled", res.Host, res.Port, res.Err)
@@ -127,6 +129,7 @@ func startupNotifications(binaryName string, n *notify.Notifier, cfg *config.Con
 	}
 
 	_ = n.Send(notify.EventStartup, nil)
+	return 0
 }
 
 // writeLine appends one formatted line to log, if a log is open.

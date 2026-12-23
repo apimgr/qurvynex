@@ -45,7 +45,9 @@ func Daemonize() error {
 		return fmt.Errorf("daemonize: start background process: %w", err)
 	}
 
-	fmt.Println(cliTF("cli.daemon.started", map[string]string{"pid": fmt.Sprint(cmd.Process.Pid)}))
+	if err := writeCommandOutputError(os.Stdout, fmt.Sprintln(cliTF("cli.daemon.started", map[string]string{"pid": fmt.Sprint(cmd.Process.Pid)}))); err != nil {
+		return err
+	}
 	os.Exit(0)
 	return nil
 }

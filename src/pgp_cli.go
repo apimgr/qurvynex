@@ -120,7 +120,9 @@ func runPGP(binaryName string, p paths.Paths, args []string) int {
 	action := argAt(args, 0)
 	switch action {
 	case "", "help", "--help", "-h":
-		fmt.Println(cliTF("cli.pgp.help", map[string]string{"binary_name": binaryName}))
+		if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.pgp.help", map[string]string{"binary_name": binaryName}))); code != ExitOK {
+			return code
+		}
 		return 0
 	}
 
@@ -164,7 +166,9 @@ func pgpGenerate(binaryName string, env *pgpEnv) int {
 	}
 
 	now := time.Now().UTC()
-	fmt.Println(cliT("cli.pgp.generating"))
+	if code := writeCommandOutput(fmt.Sprintln(cliT("cli.pgp.generating"))); code != ExitOK {
+		return code
+	}
 	key, err := pgp.Generate(appName(env.cfg), email, now)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
@@ -187,15 +191,19 @@ func pgpGenerate(binaryName string, env *pgpEnv) int {
 	}
 
 	pgpAudit(env, "security.pgp_key_generated", applog.SeverityInfo, applog.ResultSuccess, key.Fingerprint, "", nil)
-	fmt.Println(cliTF("cli.pgp.generated", map[string]string{
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.pgp.generated", map[string]string{
 		"identity": pgp.Identity(appName(env.cfg), email), "fingerprint": key.Fingerprint,
 		"expires": key.ExpiresAt.Format(time.RFC3339), "public_key": env.store.PublicKeyPath(),
 		"private_key": env.store.PrivateKeyPath(),
-	}))
+	}))); code != ExitOK {
+		return code
+	}
 
 	// AI.md PART 11: publication is "triggered automatically on
 	// generate/rotate".
-	publishStored(env, key.Fingerprint)
+	if _, code := publishStored(env, key.Fingerprint); code != ExitOK {
+		return code
+	}
 	return 0
 }
 
@@ -265,11 +273,15 @@ func pgpRotate(binaryName string, env *pgpEnv) int {
 
 	pgpAudit(env, "security.pgp_key_rotated", applog.SeverityInfo, applog.ResultSuccess, key.Fingerprint,
 		"", map[string]any{"previous_fingerprint": old.Fingerprint})
-	fmt.Println(cliTF("cli.pgp.rotated", map[string]string{
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.pgp.rotated", map[string]string{
 		"previous": old.Fingerprint, "current": key.Fingerprint, "days": fmt.Sprint(pgp.PreviousKeyGraceDays),
-	}))
+	}))); code != ExitOK {
+		return code
+	}
 
-	publishStored(env, key.Fingerprint)
+	if _, code := publishStored(env, key.Fingerprint); code != ExitOK {
+		return code
+	}
 	return 0
 }
 
@@ -284,7 +296,11 @@ func pgpPublish(binaryName string, env *pgpEnv) int {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 		return 1
 	}
-	if !publishStored(env, key.Fingerprint) {
+	ok, code := publishStored(env, key.Fingerprint)
+	if code != ExitOK {
+		return code
+	}
+	if !ok {
 		return 1
 	}
 	return 0
@@ -293,22 +309,24 @@ func pgpPublish(binaryName string, env *pgpEnv) int {
 // publishStored submits the public key to every configured keyserver and
 // records the outcome in both the on-disk state file and the DB row. It
 // reports whether every submission succeeded.
-func publishStored(env *pgpEnv, fingerprint string) bool {
+func publishStored(env *pgpEnv, fingerprint string) (bool, int) {
 	servers := env.cfg.Web.Security.Keyservers
 	if len(servers) == 0 {
-		fmt.Println(cliT("cli.pgp.no_keyservers"))
-		return true
+		if code := writeCommandOutput(fmt.Sprintln(cliT("cli.pgp.no_keyservers"))); code != ExitOK {
+			return false, code
+		}
+		return true, 0
 	}
 
 	armored, err := env.store.ReadPublicKey()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": "publish", "error": err.Error()}))
-		return false
+		return false, 0
 	}
 	state, err := env.store.LoadKeyserverState()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": "publish", "error": err.Error()}))
-		return false
+		return false, 0
 	}
 	if state.Fingerprint == fingerprint {
 		pending := make([]string, 0, len(servers))
@@ -320,11 +338,15 @@ func publishStored(env *pgpEnv, fingerprint string) bool {
 		servers = pending
 	}
 	if len(servers) == 0 {
-		fmt.Println(cliT("cli.pgp.already_published"))
-		return true
+		if code := writeCommandOutput(fmt.Sprintln(cliT("cli.pgp.already_published"))); code != ExitOK {
+			return false, code
+		}
+		return true, 0
 	}
 
-	fmt.Println(cliTF("cli.pgp.publishing", map[string]string{"fingerprint": fingerprint, "count": fmt.Sprint(len(servers))}))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.pgp.publishing", map[string]string{"fingerprint": fingerprint, "count": fmt.Sprint(len(servers))}))); code != ExitOK {
+		return false, code
+	}
 	results := pgp.Publish(context.Background(), nil, servers, armored, time.Now)
 
 	ok := true
@@ -332,7 +354,9 @@ func publishStored(env *pgpEnv, fingerprint string) bool {
 	for _, res := range results {
 		if res.OK() {
 			published[res.Keyserver] = res.At.UTC()
-			fmt.Println(cliTF("cli.pgp.published", map[string]string{"keyserver": res.Keyserver}))
+			if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.pgp.published", map[string]string{"keyserver": res.Keyserver}))); code != ExitOK {
+				return false, code
+			}
 			continue
 		}
 		ok = false
@@ -365,7 +389,7 @@ func publishStored(env *pgpEnv, fingerprint string) bool {
 	}
 	pgpAudit(env, "security.pgp_key_published", applog.SeverityInfo, result, fingerprint, "",
 		map[string]any{"keyservers": len(servers), "published": len(published)})
-	return ok
+	return ok, 0
 }
 
 // pgpExport implements `--maintenance pgp export {public|private} [PATH]`.
@@ -390,14 +414,18 @@ func pgpExportPublic(binaryName string, env *pgpEnv, path string) int {
 		return 1
 	}
 	if path == "" {
-		fmt.Print(armored)
+		if code := writeCommandOutput(fmt.Sprint(armored)); code != ExitOK {
+			return code
+		}
 		return 0
 	}
 	if err := os.WriteFile(path, []byte(armored), 0o644); err != nil {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 		return 1
 	}
-	fmt.Println(cliTF("cli.pgp.public_written", map[string]string{"path": path}))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.pgp.public_written", map[string]string{"path": path}))); code != ExitOK {
+		return code
+	}
 	return 0
 }
 
@@ -456,7 +484,9 @@ func pgpExportPrivate(binaryName string, env *pgpEnv, path string) int {
 
 	pgpAudit(env, "security.private_key_exported", applog.SeverityCritical, applog.ResultSuccess,
 		key.Fingerprint, reason, map[string]any{"operator": operator, "destination": path})
-	fmt.Println(cliTF("cli.pgp.private_written", map[string]string{"path": path}))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.pgp.private_written", map[string]string{"path": path}))); code != ExitOK {
+		return code
+	}
 	return 0
 }
 
@@ -510,7 +540,9 @@ func pgpImport(binaryName string, env *pgpEnv, file string) int {
 
 	pgpAudit(env, "security.pgp_key_imported", applog.SeverityWarn, applog.ResultSuccess, key.Fingerprint,
 		"", map[string]any{"source": file})
-	fmt.Println(cliTF("cli.pgp.imported", map[string]string{"fingerprint": key.Fingerprint, "expires": key.ExpiresAt.Format(time.RFC3339)}))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.pgp.imported", map[string]string{"fingerprint": key.Fingerprint, "expires": key.ExpiresAt.Format(time.RFC3339)}))); code != ExitOK {
+		return code
+	}
 	return 0
 }
 
@@ -546,7 +578,9 @@ func pgpDelete(binaryName string, env *pgpEnv) int {
 	}
 
 	pgpAudit(env, "security.pgp_key_deleted", applog.SeverityCritical, applog.ResultSuccess, fingerprint, answer, nil)
-	fmt.Println(cliT("cli.pgp.deleted"))
+	if code := writeCommandOutput(fmt.Sprintln(cliT("cli.pgp.deleted"))); code != ExitOK {
+		return code
+	}
 	return 0
 }
 

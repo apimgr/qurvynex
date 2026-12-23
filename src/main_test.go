@@ -911,3 +911,18 @@ func TestLogLevelFromConfigUsesModeDefaultsAndExplicitValues(t *testing.T) {
 		t.Errorf("explicit warn log level = %v, want warn", got)
 	}
 }
+
+type failingOutputWriter struct{}
+
+func (failingOutputWriter) Write([]byte) (int, error) { return 0, errors.New("closed pipe") }
+
+func TestWriteCommandOutputFailureUsesIOExitCode(t *testing.T) {
+	var stderr bytes.Buffer
+	code := writeCommandOutputTo(failingOutputWriter{}, &stderr, "requested output")
+	if code != 74 {
+		t.Fatalf("writeCommandOutputTo() = %d, want 74", code)
+	}
+	if !strings.Contains(stderr.String(), "Error: cannot write to standard output: closed pipe") {
+		t.Fatalf("stderr = %q, want the standard-output failure message", stderr.String())
+	}
+}

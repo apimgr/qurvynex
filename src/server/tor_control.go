@@ -158,7 +158,7 @@ func registerTorControlRoutes(r interface{ Handle(string, http.Handler) }, manag
 				if errors.Is(err, errAmbiguousVanityCandidate) {
 					writeControlErrorDetails(w, apperr.CodeConflict, map[string]any{"candidates": tor.ListVanity(dirs.Data)})
 				} else {
-					writeControlError(w, apperr.CodeNotFound)
+					writeControlErrorDetails(w, apperr.CodeValidationFailed, map[string]any{"field": "address"})
 				}
 				return
 			}

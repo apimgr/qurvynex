@@ -45,12 +45,14 @@ var errNoServerConfigured = errors.New("no server configured")
 const (
 	ExitOK           = 0
 	ExitError        = 1
-	ExitConfig       = 2
-	ExitConnection   = 3
-	ExitAuth         = 4
-	ExitNotFound     = 5
-	ExitUsage        = 64
-	ExitInterrupted  = 130
+	ExitUsage        = 2
+	ExitInvalidData  = 65
+	ExitNotFound     = 66
+	ExitConnection   = 69
+	ExitIOError      = 74
+	ExitTempFailure  = 75
+	ExitAuth         = 77
+	ExitConfig       = 78
 	defaultAPIPrefix = "v1"
 )
 
@@ -86,10 +88,10 @@ func Run(args []string, streams IO, binaryName string) int {
 	flags, err := ParseFlags(args)
 	if err != nil {
 		if _, err := fmt.Fprintln(streams.Err, i18n.TranslateFormat(i18n.CLILanguage("", ""), "cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()})); err != nil {
-			return ExitError
+			return ExitIOError
 		}
 		if _, err := fmt.Fprintln(streams.Err, i18n.TranslateFormat(i18n.CLILanguage("", ""), "cli.run_help", map[string]string{"project_name": binaryName})); err != nil {
-			return ExitError
+			return ExitIOError
 		}
 		return ExitUsage
 	}
@@ -99,18 +101,18 @@ func Run(args []string, streams IO, binaryName string) int {
 	lang := i18n.CLILanguage(flags.Lang, "")
 	if flags.Help {
 		if err := printHelp(streams.Out, binaryName, lang); err != nil {
-			return ExitError
+			return outputWriteFailure(streams.Err, err)
 		}
 		return ExitOK
 	}
 	if flags.Version {
 		if err := printVersion(streams.Out, binaryName, lang); err != nil {
-			return ExitError
+			return outputWriteFailure(streams.Err, err)
 		}
 		serverURLs, configWarning := versionServerURLs(flags)
 		if configWarning != "" {
 			if _, err := fmt.Fprintln(streams.Err, binaryName+": "+i18n.Translate(lang, "client.config_permission_warning")); err != nil {
-				return ExitError
+				return ExitIOError
 			}
 		}
 		for _, serverURL := range serverURLs {
@@ -120,7 +122,7 @@ func Run(args []string, streams IO, binaryName string) int {
 			cancel()
 			if err == nil && server.Name == ProjectName && server.Version != "" {
 				if err := printVersionServer(streams.Out, streams.Err, lang, serverURL, server.Version); err != nil {
-					return ExitError
+				return outputWriteFailure(streams.Err, err)
 				}
 				break
 			}
@@ -140,10 +142,18 @@ func Run(args []string, streams IO, binaryName string) int {
 	if r.logger != nil {
 		_ = r.logger.Close()
 	}
-	if err := r.printer.outputError(); err != nil && code == ExitOK {
-		return r.fail(err)
+	if err := r.printer.outputError(); err != nil {
+		return outputWriteFailure(r.io.Err, err)
+	}
+	if err := r.printer.errorWriteError(); err != nil {
+		return ExitIOError
 	}
 	return code
+}
+
+func outputWriteFailure(errOut io.Writer, err error) int {
+	_, _ = fmt.Fprintf(errOut, "Error: cannot write to standard output: %v\n", err)
+	return ExitIOError
 }
 
 func versionServerURLs(flags Flags) ([]string, string) {
@@ -490,7 +500,7 @@ func (r *runner) dispatch() int {
 		return r.runHealth(ctx)
 	case "help":
 		if err := printHelp(r.io.Out, r.binaryName, r.lang); err != nil {
-			return r.fail(err)
+			return outputWriteFailure(r.io.Err, err)
 		}
 		return ExitOK
 	default:
@@ -594,7 +604,9 @@ func (r *runner) displayMode() string {
 
 // runTUI starts the interactive terminal interface.
 func (r *runner) runTUI(ctx context.Context) int {
-	r.printClientBanner()
+	if code := r.printClientBanner(); code != ExitOK {
+		return code
+	}
 	err := tui.Run(ctx, tui.Options{
 		Client:         r.client,
 		BinaryName:     r.binaryName,
@@ -613,9 +625,12 @@ func (r *runner) runTUI(ctx context.Context) int {
 	return ExitOK
 }
 
-func (r *runner) printClientBanner() {
+func (r *runner) printClientBanner() int {
 	forceColor, _ := color.ParseFlag(r.flags.Color)
-	commonbanner.Print(clientbanner.ClientBanner(r.binaryName, version.Version, r.cfg.Server.Primary, r.lang, forceColor))
+	if err := commonbanner.Write(r.io.Out, clientbanner.ClientBanner(r.binaryName, version.Version, r.cfg.Server.Primary, r.lang, forceColor)); err != nil {
+		return outputWriteFailure(r.io.Err, err)
+	}
+	return ExitOK
 }
 
 // runSetup runs the first-run configuration wizard.
@@ -684,6 +699,8 @@ func (r *runner) fail(err error) int {
 		return ExitNotFound
 	case errors.Is(err, api.ErrTokenRevoked), errors.Is(err, api.ErrUnauthorized):
 		return ExitAuth
+	case errors.Is(err, api.ErrInvalidInput):
+		return ExitInvalidData
 	case errors.Is(err, context.DeadlineExceeded):
 		return ExitConnection
 	case strings.Contains(err.Error(), "connect to "):

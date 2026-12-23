@@ -235,6 +235,9 @@ func SealDNSCredentials(cfg *Config) (bool, error) {
 	}
 	changed := false
 	for name, value := range credentials {
+		if IsDNSKeyFileCredential(name) {
+			continue
+		}
 		if strings.HasPrefix(value, dnsCredentialPrefix) {
 			if _, err := decryptDNSCredential(key, value); err != nil {
 				return false, fmt.Errorf("config: invalid encrypted DNS credential %s", name)
@@ -258,12 +261,25 @@ func DNSCredentialValues(cfg *Config) (map[string]string, error) {
 	if len(credentials) == 0 {
 		return map[string]string{}, nil
 	}
+	hasCredential := false
+	for name := range credentials {
+		if !IsDNSKeyFileCredential(name) {
+			hasCredential = true
+			break
+		}
+	}
+	if !hasCredential {
+		return map[string]string{}, nil
+	}
 	key, err := DecodeEncryptionKey(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("config: DNS credentials require a valid server.security.encryption_key")
 	}
 	values := make(map[string]string, len(credentials))
 	for name, value := range credentials {
+		if IsDNSKeyFileCredential(name) {
+			continue
+		}
 		if strings.HasPrefix(value, dnsCredentialPrefix) {
 			value, err = decryptDNSCredential(key, value)
 			if err != nil {

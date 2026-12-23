@@ -574,7 +574,7 @@ __test_cli() {
   # PART 32: no command and no terminal attached is a usage error, never a hang.
   local status=0
   HOME="$cli_home" "$cli" --server "$base_url" </dev/null >/dev/null 2>&1 || status=$?
-  __assert_eq "client with no command and no tty exits 64" 64 "$status"
+  __assert_eq "client with no command and no tty exits 2" 2 "$status"
 
   # The config can hold an API token, so PART 32 requires 0600 on the file.
   local cli_config="$cli_home/.config/apimgr/qurvynex/cli.yml"

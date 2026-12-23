@@ -59,9 +59,13 @@ func runSecurityReportMaintenance(binaryName string, p paths.Paths, args []strin
 		if err != nil {
 			return securityReportError(binaryName, err)
 		}
-		fmt.Println(cliT("cli.security.security_list_header"))
+		if code := writeCommandOutput(fmt.Sprintln(cliT("cli.security.security_list_header"))); code != ExitOK {
+			return code
+		}
 		for _, rep := range reports {
-			fmt.Printf("%s\t%s\t%s\t%s\t%s\t%s\n", rep.TrackingID, rep.Status, rep.Severity, rep.Component, rep.ReceivedAt.Format(time.RFC3339), rep.UpdatedAt.Format(time.RFC3339))
+			if code := writeCommandOutput(fmt.Sprintf("%s\t%s\t%s\t%s\t%s\t%s\n", rep.TrackingID, rep.Status, rep.Severity, rep.Component, rep.ReceivedAt.Format(time.RFC3339), rep.UpdatedAt.Format(time.RFC3339))); code != ExitOK {
+				return code
+			}
 		}
 		return 0
 	case "show":
@@ -72,7 +76,9 @@ func runSecurityReportMaintenance(binaryName string, p paths.Paths, args []strin
 		if err != nil {
 			return securityReportError(binaryName, err)
 		}
-		fmt.Println(cliTF("cli.security.security_details", map[string]string{"tracking_id": rep.TrackingID, "status": rep.Status, "severity": rep.Severity, "component": rep.Component, "created": rep.ReceivedAt.Format(time.RFC3339), "updated": rep.UpdatedAt.Format(time.RFC3339), "comment": rep.Comments, "disclosure": formatDisclosureDate(rep.DisclosureAt)}))
+		if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.security.security_details", map[string]string{"tracking_id": rep.TrackingID, "status": rep.Status, "severity": rep.Severity, "component": rep.Component, "created": rep.ReceivedAt.Format(time.RFC3339), "updated": rep.UpdatedAt.Format(time.RFC3339), "comment": rep.Comments, "disclosure": formatDisclosureDate(rep.DisclosureAt)}))); code != ExitOK {
+			return code
+		}
 		return 0
 	case "export":
 		if len(args) != 4 || args[2] != "--output" || strings.TrimSpace(args[3]) == "" {
@@ -232,7 +238,9 @@ func runSecurityReportUpdate(binaryName string, p paths.Paths, cfg *config.Confi
 	if err := writeSecurityReportAudit(p.Logs, securityLogKind(cfg), id, oldStatus, rep.Status, cveIDForLog, now); err != nil {
 		return securityReportError(binaryName, err)
 	}
-	fmt.Println(cliTF("cli.security.security_updated", map[string]string{"tracking_id": rep.TrackingID, "status": rep.Status}))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.security.security_updated", map[string]string{"tracking_id": rep.TrackingID, "status": rep.Status}))); code != ExitOK {
+		return code
+	}
 	return 0
 }
 

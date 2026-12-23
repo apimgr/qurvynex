@@ -2,6 +2,7 @@
 package banner
 
 import (
+	"io"
 	"os"
 	"strings"
 
@@ -141,8 +142,22 @@ func renderBox(groups [][]Line, width int) (string, bool) {
 }
 
 // Print writes one complete banner while holding the shared console lock.
-func Print(b Banner) {
+func Print(b Banner) error {
+	return Write(os.Stdout, b)
+}
+
+// Write renders and writes one complete banner while holding the shared
+// console lock, returning any failed or short output write.
+func Write(w io.Writer, b Banner) error {
 	applog.ConsoleMu.Lock()
 	defer applog.ConsoleMu.Unlock()
-	_, _ = os.Stdout.Write([]byte(Render(b)))
+	output := Render(b)
+	written, err := io.WriteString(w, output)
+	if err != nil {
+		return err
+	}
+	if written != len(output) {
+		return io.ErrShortWrite
+	}
+	return nil
 }

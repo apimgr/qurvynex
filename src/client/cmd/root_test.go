@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -117,7 +118,22 @@ func TestRunHelp(t *testing.T) {
 	}
 }
 
-// TestRunUnknownFlagExitsUsage covers the parse-failure path: exit 64
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("closed pipe") }
+
+func TestRunHelpOutputFailureUsesIOExitCode(t *testing.T) {
+	var stderr bytes.Buffer
+	code := Run([]string{"--help"}, IO{In: strings.NewReader(""), Out: failingWriter{}, Err: &stderr}, "qurvynex-cli")
+	if code != ExitIOError {
+		t.Fatalf("code = %d, want ExitIOError (%d)", code, ExitIOError)
+	}
+	if !strings.Contains(stderr.String(), "cannot write to standard output") {
+		t.Fatalf("stderr = %q, want output-write failure explanation", stderr.String())
+	}
+}
+
+// TestRunUnknownFlagExitsUsage covers the parse-failure path: exit 2
 // (ExitUsage) per AI.md PART 32's exit code table, plus a usage hint on
 // stderr.
 func TestRunUnknownFlagExitsUsage(t *testing.T) {
@@ -125,10 +141,10 @@ func TestRunUnknownFlagExitsUsage(t *testing.T) {
 	streams, _, errOut := newTestIO()
 	code := Run([]string{"--not-a-real-flag"}, streams, "qurvynex-cli")
 	if code != ExitUsage {
-		t.Fatalf("code = %d, want ExitUsage (64)", code)
+		t.Fatalf("code = %d, want ExitUsage (2)", code)
 	}
-	if code != 64 {
-		t.Fatalf("ExitUsage = %d, want 64 per AI.md PART 32", code)
+	if code != 2 {
+		t.Fatalf("ExitUsage = %d, want 2 per AI.md PART 32", code)
 	}
 	if errOut.Len() == 0 {
 		t.Fatal("want an error message on stderr")

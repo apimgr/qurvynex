@@ -876,6 +876,7 @@
       "import_confirmation": "L’importazione delle chiavi di identità Tor è permanente. Continuare? [y/N] ",
       "keys_imported": "Chiavi importate: {address}",
       "no_server": "Errore: nessun server in esecuzione rilevato — avviare prima il server",
+      "token_rejected": "Errore: token operatore rifiutato",
       "binary_success": "✓ Binario Tor: {binary}"
     },
     "email": {

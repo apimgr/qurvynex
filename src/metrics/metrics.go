@@ -265,6 +265,17 @@ func NormalizePath(path string) string {
 	return strings.Join(segments, "/")
 }
 
+// NormalizeMethod limits HTTP metric cardinality to the methods defined by
+// AI.md PART 20; unrecognized or malformed tokens share the OTHER series.
+func NormalizeMethod(method string) string {
+	switch method {
+	case "GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS", "HEAD":
+		return method
+	default:
+		return "OTHER"
+	}
+}
+
 func looksLikeID(seg string) bool {
 	if seg == "" {
 		return false

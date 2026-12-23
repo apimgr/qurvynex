@@ -25,7 +25,9 @@ import (
 func runEmail(binaryName string, p paths.Paths, command, arg string) int {
 	switch command {
 	case "", "help", "--help", "-h":
-		fmt.Println(cliTF("cli.email.help", map[string]string{"binary_name": binaryName}))
+		if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.email.help", map[string]string{"binary_name": binaryName}))); code != ExitOK {
+			return code
+		}
 		return 0
 	case "test":
 		return runEmailTest(binaryName, p, arg)
@@ -93,8 +95,12 @@ func runEmailTest(binaryName string, p paths.Paths, arg string) int {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 		return 1
 	}
-	fmt.Println(cliTF("cli.email.sent", map[string]string{"recipient": to, "server": n.SMTPAddress()}))
-	fmt.Println(cliTF("cli.email.subject", map[string]string{"subject": subject}))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.email.sent", map[string]string{"recipient": to, "server": n.SMTPAddress()}))); code != ExitOK {
+		return code
+	}
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.email.subject", map[string]string{"subject": subject}))); code != ExitOK {
+		return code
+	}
 	return 0
 }
 
@@ -136,7 +142,9 @@ func runEmailList(binaryName string, p paths.Paths) int {
 		if store.IsCustom(name) {
 			source = cliTF("cli.email.custom", map[string]string{"path": store.CustomPath(name)})
 		}
-		fmt.Printf("  %-22s %s\n", name, source)
+		if code := writeCommandOutput(fmt.Sprintf("  %-22s %s\n", name, source)); code != ExitOK {
+			return code
+		}
 	}
 	return 0
 }
@@ -158,7 +166,9 @@ func runEmailPreview(binaryName string, p paths.Paths, name string) int {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 		return 1
 	}
-	fmt.Println(cliTF("cli.email.subject_body", map[string]string{"subject": subject, "body": body}))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.email.subject_body", map[string]string{"subject": subject, "body": body}))); code != ExitOK {
+		return code
+	}
 	return 0
 }
 
@@ -189,10 +199,14 @@ func runEmailValidate(binaryName string, p paths.Paths, name string) int {
 			failed = true
 		}
 		for _, msg := range v.Warnings {
-			fmt.Println(cliTF("cli.email.validation_warning", map[string]string{"template": tmpl, "warning": msg}))
+			if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.email.validation_warning", map[string]string{"template": tmpl, "warning": msg}))); code != ExitOK {
+				return code
+			}
 		}
 		if v.OK() && len(v.Warnings) == 0 {
-			fmt.Println(cliTF("cli.email.validation_ok", map[string]string{"template": tmpl}))
+			if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.email.validation_ok", map[string]string{"template": tmpl}))); code != ExitOK {
+				return code
+			}
 		}
 	}
 	if failed {
@@ -233,6 +247,8 @@ func runEmailReset(binaryName string, p paths.Paths, name string) int {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 		return 1
 	}
-	fmt.Println(cliTF("cli.email.reset_done", map[string]string{"template": name}))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.email.reset_done", map[string]string{"template": name}))); code != ExitOK {
+		return code
+	}
 	return 0
 }

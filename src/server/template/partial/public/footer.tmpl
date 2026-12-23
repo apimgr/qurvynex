@@ -5,42 +5,42 @@
 {{end}}
 {{if .Base.TorOnionAddress}}
 <p class="footer-onion site-footer-line">
-<a class="footer-link" href="{{path "/server/help#tor-access"}}" aria-label="{{t .Base.Lang "footer.tor_support"}}" title="{{t .Base.Lang "footer.tor_support"}}">&#129483;</a>
+<a href="{{path "/server/help#tor-access"}}" aria-label="{{t .Base.Lang "footer.tor_support"}}" title="{{t .Base.Lang "footer.tor_support"}}">&#129483;</a>
 <code class="onion-address long-string monospace-data">{{.Base.TorOnionAddress}}</code>
 <button type="button" class="copy-btn" data-js-copy data-copy="{{.Base.TorOnionAddress}}" aria-label="{{t .Base.Lang "footer.copy_onion_address"}}" title="{{t .Base.Lang "footer.copy_onion_address"}}"><span aria-hidden="true">&#128203;</span></button>
 </p>
 {{end}}
 {{if .Base.I2PAddress}}
 <p class="footer-i2p site-footer-line">
-<a class="footer-link" href="{{path "/server/help#i2p-access"}}" aria-label="{{t .Base.Lang "footer.i2p_support"}}" title="{{t .Base.Lang "footer.i2p_support"}}">&#127760;</a>
+<a href="{{path "/server/help#i2p-access"}}" aria-label="{{t .Base.Lang "footer.i2p_support"}}" title="{{t .Base.Lang "footer.i2p_support"}}">&#127760;</a>
 <code class="i2p-address long-string monospace-data">{{.Base.I2PAddress}}</code>
 <button type="button" class="copy-btn" data-js-copy data-copy="{{.Base.I2PAddress}}" aria-label="{{t .Base.Lang "footer.copy_i2p_address"}}" title="{{t .Base.Lang "footer.copy_i2p_address"}}"><span aria-hidden="true">&#128203;</span></button>
 </p>
 {{end}}
 <p class="footer-links site-footer-line">
-<a class="footer-link" href="{{path "/server/about"}}">{{t .Base.Lang "nav.about"}}</a>
+<a href="{{path "/server/about"}}">{{t .Base.Lang "nav.about"}}</a>
 <span aria-hidden="true">&middot;</span>
-<a class="footer-link" href="{{path "/server/privacy"}}">{{t .Base.Lang "nav.privacy"}}</a>
+<a href="{{path "/server/privacy"}}">{{t .Base.Lang "nav.privacy"}}</a>
 <span aria-hidden="true">&middot;</span>
-<a class="footer-link" href="{{path "/server/terms"}}">{{t .Base.Lang "footer.terms"}}</a>
+<a href="{{path "/server/terms"}}">{{t .Base.Lang "footer.terms"}}</a>
 <span aria-hidden="true">&middot;</span>
-<a class="footer-link" href="{{path "/server/help"}}">{{t .Base.Lang "nav.help"}}</a>
+<a href="{{path "/server/help"}}">{{t .Base.Lang "nav.help"}}</a>
 <span aria-hidden="true">&middot;</span>
-<a class="footer-link" href="{{path "/server/docs/swagger"}}">{{t .Base.Lang "footer.api"}}</a>
+<a href="{{path "/server/docs/swagger"}}">{{t .Base.Lang "footer.api"}}</a>
 <span aria-hidden="true">&middot;</span>
-<a class="footer-link" href="{{path "/server/preferences"}}">{{t .Base.Lang "common.preferences"}}</a>
+<a href="{{path "/server/preferences"}}">{{t .Base.Lang "common.preferences"}}</a>
 <span aria-hidden="true">&middot;</span>
-<a class="footer-link" href="{{path "/server/preferences#language"}}" lang="{{.Base.Lang}}">{{.Base.LangName}}</a>
+<a href="{{path "/server/preferences#language"}}" lang="{{.Base.Lang}}">{{.Base.LangName}}</a>
 </p>
 <p class="footer-branding site-footer-line">
 {{tf .Base.Lang "footer.copyright" "year" .Base.CurrentYear "org" .Base.ProjectOrg}}
 <span aria-hidden="true">&middot;</span>
-<a class="footer-link" href="{{.Base.RepoURL}}" target="_blank" rel="noopener">{{t .Base.Lang "common.made_with"}}<span class="visually-hidden"> ({{t .Base.Lang "a11y.external_link"}})</span></a> &#10084;&#65039;
+<a href="{{.Base.RepoURL}}" target="_blank" rel="noopener">{{t .Base.Lang "common.made_with"}}<span class="visually-hidden"> ({{t .Base.Lang "a11y.external_link"}})</span></a> &#10084;&#65039;
 <span aria-hidden="true">&middot;</span>
 <span>{{.Base.SiteName}} v{{.Base.ProjectVersion}}</span>
 </p>
 <p class="site-footer-line">
-<a class="footer-link" href="{{path "/server/healthz"}}">{{tf .Base.Lang "common.last_updated" "datetime" .Base.BuildDateTime}}</a>
+<a href="{{path "/server/healthz"}}">{{tf .Base.Lang "common.last_updated" "datetime" .Base.BuildDateTime}}</a>
 </p>
 </div>
 </footer>

@@ -161,7 +161,7 @@ func runDataExport(binaryName string, p paths.Paths, cfg *config.Config, h db.Ha
 	}
 	if output == "-" {
 		if _, err := fmt.Fprintln(os.Stdout, string(data)); err != nil {
-			return maintenanceError(binaryName, err)
+			return reportOutputWriteFailure(err)
 		}
 		if err := writeMaintenanceAuditDetails(p, "compliance.data_export_completed", auditOwnerID, "success", map[string]any{"request_id": requestID, "file_size": len(data)}); err != nil {
 			return maintenanceError(binaryName, err)
@@ -192,7 +192,9 @@ func runDataExport(binaryName string, p paths.Paths, cfg *config.Config, h db.Ha
 	if err := writeMaintenanceAuditDetails(p, "compliance.data_export_completed", auditOwnerID, "success", map[string]any{"request_id": requestID, "file_size": len(data)}); err != nil {
 		return maintenanceError(binaryName, err)
 	}
-	fmt.Println(cliTF("cli.data.export_written", map[string]string{"path": output}))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.data.export_written", map[string]string{"path": output}))); code != ExitOK {
+		return code
+	}
 	return 0
 }
 func ownerLinks(ctx context.Context, h db.Handle, ownerID string, cfg *config.Config) (out []exportResource, resultErr error) {
@@ -299,7 +301,9 @@ func runDataDelete(binaryName string, p paths.Paths, cfg *config.Config, h db.Ha
 	if err := writeMaintenanceAuditDetails(p, "compliance.data_deletion_completed", auditOwnerID, "success", map[string]any{"request_id": requestID, "deleted_count": deletedCount, "anonymized_count": anonymizedCount}); err != nil {
 		return maintenanceError(binaryName, err)
 	}
-	fmt.Println(cliTF("cli.data.delete_done", map[string]string{"deleted": fmt.Sprint(deletedCount), "anonymized": fmt.Sprint(anonymizedCount)}))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.data.delete_done", map[string]string{"deleted": fmt.Sprint(deletedCount), "anonymized": fmt.Sprint(anonymizedCount)}))); code != ExitOK {
+		return code
+	}
 	return 0
 }
 
@@ -344,14 +348,24 @@ func runComplianceReport(binaryName string, p paths.Paths) (exitCode int) {
 		standards = []string{"none"}
 	}
 	r := cfg.Server.Backup.Retention
-	fmt.Println(cliTF("cli.data.compliance_settings", map[string]string{"standards": strings.Join(standards, ", "), "enabled": fmt.Sprint(len(standards) > 0), "audit_years": fmt.Sprint(cfg.Server.Compliance.AuditRetentionYears()), "privacy_period": cfg.Server.Privacy.Retention.Period.Resolve(cfg.Server.I18N.Language()), "backup_max": fmt.Sprint(r.MaxBackups), "weekly": fmt.Sprint(r.KeepWeekly), "monthly": fmt.Sprint(r.KeepMonthly), "yearly": fmt.Sprint(r.KeepYearly), "max_size": r.MaxTotalSize}))
-	fmt.Println(cliTF("cli.data.compliance_counts", map[string]string{"owners": fmt.Sprint(owners), "resources": fmt.Sprint(resources), "tokens": fmt.Sprint(active), "reports": fmt.Sprint(reports)}))
-	if backup.Valid {
-		fmt.Println(cliTF("cli.data.last_backup", map[string]string{"time": time.Unix(backup.Int64, 0).UTC().Format(time.RFC3339)}))
-	} else {
-		fmt.Println(cliT("cli.data.last_backup_never"))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.data.compliance_settings", map[string]string{"standards": strings.Join(standards, ", "), "enabled": fmt.Sprint(len(standards) > 0), "audit_years": fmt.Sprint(cfg.Server.Compliance.AuditRetentionYears()), "privacy_period": cfg.Server.Privacy.Retention.Period.Resolve(cfg.Server.I18N.Language()), "backup_max": fmt.Sprint(r.MaxBackups), "weekly": fmt.Sprint(r.KeepWeekly), "monthly": fmt.Sprint(r.KeepMonthly), "yearly": fmt.Sprint(r.KeepYearly), "max_size": r.MaxTotalSize}))); code != ExitOK {
+		return code
 	}
-	fmt.Println(cliTF("cli.data.compliance_events", map[string]string{"count": fmt.Sprint(countComplianceEvents(p.Logs, config.AuditLogFilename(p.Config), time.Now().UTC().Add(-30*24*time.Hour)))}))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.data.compliance_counts", map[string]string{"owners": fmt.Sprint(owners), "resources": fmt.Sprint(resources), "tokens": fmt.Sprint(active), "reports": fmt.Sprint(reports)}))); code != ExitOK {
+		return code
+	}
+	if backup.Valid {
+		if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.data.last_backup", map[string]string{"time": time.Unix(backup.Int64, 0).UTC().Format(time.RFC3339)}))); code != ExitOK {
+			return code
+		}
+	} else {
+		if code := writeCommandOutput(fmt.Sprintln(cliT("cli.data.last_backup_never"))); code != ExitOK {
+			return code
+		}
+	}
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.data.compliance_events", map[string]string{"count": fmt.Sprint(countComplianceEvents(p.Logs, config.AuditLogFilename(p.Config), time.Now().UTC().Add(-30*24*time.Hour)))}))); code != ExitOK {
+		return code
+	}
 	return 0
 }
 

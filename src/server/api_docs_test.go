@@ -115,7 +115,6 @@ func TestSwaggerPageListsAnnotatedOperationsWithoutJavaScript(t *testing.T) {
 		"GET /api/{api_version}/links",
 		"POST /api/{api_version}/links",
 		"GET /api/{api_version}/server/preferences/tokens",
-		"GET /metrics",
 		"data-api-version=\"v1\"",
 		"/static/js/pages/swagger.js",
 	} {
@@ -123,7 +122,10 @@ func TestSwaggerPageListsAnnotatedOperationsWithoutJavaScript(t *testing.T) {
 			t.Errorf("Swagger page does not include %q", want)
 		}
 	}
-	for _, route := range swagger.RouteAnnotations() {
+	if strings.Contains(body, "GET /metrics") {
+		t.Error("Swagger page includes an internal metrics operation")
+	}
+	for _, route := range swagger.SwaggerUIRoutesForRegistry(swagger.RouteRegistry()) {
 		want := strings.ToUpper(route.Method) + " " + route.Path
 		if !strings.Contains(body, want) {
 			t.Errorf("Swagger page operation inventory omits %q", want)

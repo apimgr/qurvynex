@@ -122,7 +122,11 @@ func helpText(binaryName, lang string) string {
 	b.WriteString(i18n.Translate(lang, "client.tui_hint"))
 	b.WriteString("\n")
 	b.WriteString(i18n.TranslateFormat(lang, "cli.run_help", map[string]string{"project_name": binaryName}))
-	b.WriteString("\n")
+	b.WriteString("\n\nExit Codes (0 success, 1 error, 2 usage; the codes above 2 this binary can return):\n")
+	b.WriteString("65  invalid input data              66  input not found\n")
+	b.WriteString("69  server unreachable              74  I/O error\n")
+	b.WriteString("75  temporary failure, retry        77  permission denied or invalid token\n")
+	b.WriteString("78  configuration cannot be used\n")
 	return b.String()
 }
 

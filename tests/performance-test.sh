@@ -42,7 +42,7 @@ case "$mode" in
   capacity)
     if [ -z "${QURVYNEX_PERF_CAPACITY_HOLD:-}" ]; then
       printf 'ERROR: set QURVYNEX_PERF_CAPACITY_HOLD to explicitly select the capacity-check duration\n' >&2
-      exit 64
+      exit 2
     fi
     hold_duration="$QURVYNEX_PERF_CAPACITY_HOLD"
     idle_timeout="${QURVYNEX_PERF_IDLE_TIMEOUT:-120s}"
@@ -52,14 +52,14 @@ case "$mode" in
     default_connections=500000
     if [ "$hold_duration" != 3m ]; then
       printf 'ERROR: capacity acceptance requires QURVYNEX_PERF_CAPACITY_HOLD=3m\n' >&2
-      exit 64
+      exit 2
     fi
     ;;
   soak)
     hold_duration="${QURVYNEX_PERF_SOAK_HOLD:-24h}"
     if [ "$hold_duration" != 24h ]; then
       printf 'ERROR: the optional long soak requires QURVYNEX_PERF_SOAK_HOLD=24h\n' >&2
-      exit 64
+      exit 2
     fi
     idle_timeout="${QURVYNEX_PERF_IDLE_TIMEOUT:-26h}"
     test_name="TestPerformanceTwentyFourHourSoak"
@@ -70,17 +70,17 @@ case "$mode" in
   *)
     printf 'Usage: bash tests/performance-test.sh acceptance\n'
     printf '       bash tests/performance-test.sh soak\n'
-    exit 64
+    exit 2
     ;;
 esac
 
 if [ "$run_mode" != "$mode" ] && { [ "$mode" != capacity ] || [ "$run_mode" != acceptance ]; }; then
   printf 'ERROR: unsupported performance mode %s for command %s\n' "$run_mode" "$mode" >&2
-  exit 64
+  exit 2
 fi
 if [ "$run_mode" = acceptance ] && [ "${QURVYNEX_PERF_SOAK_HOLD:-2m}" != 2m ]; then
   printf 'ERROR: acceptance soak requires QURVYNEX_PERF_SOAK_HOLD=2m\n' >&2
-  exit 64
+  exit 2
 fi
 
 connection_count="${QURVYNEX_PERF_CONNECTIONS:-$default_connections}"
@@ -89,12 +89,12 @@ soak_connections="${QURVYNEX_PERF_SOAK_CONNECTIONS:-$connection_count}"
 case "$connection_count" in
   '' | *[!0-9]* | 0)
     printf 'ERROR: QURVYNEX_PERF_CONNECTIONS must be a positive integer\n' >&2
-    exit 64
+    exit 2
     ;;
 esac
 if [ "$mode" = capacity ] && [ "$connection_count" -ne 500000 ]; then
   printf 'ERROR: capacity acceptance requires exactly 500000 connections\n' >&2
-  exit 64
+  exit 2
 fi
 allow_small="${QURVYNEX_PERF_ALLOW_SMALL:-}"
 if [ "$mode" = soak ] && [ "$connection_count" -lt 500000 ] && [ -z "$allow_small" ]; then
@@ -216,7 +216,7 @@ case "$server_gogc" in
   off | *[!0-9]* | '')
     if [ "$server_gogc" != off ]; then
       printf 'ERROR: QURVYNEX_PERF_GOGC must be a non-negative integer or off\n' >&2
-      exit 64
+      exit 2
     fi
     ;;
 esac

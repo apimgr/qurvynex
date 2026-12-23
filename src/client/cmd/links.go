@@ -160,7 +160,7 @@ func (r *runner) runDelete(ctx context.Context, args []string) int {
 		}
 		prompt := i18n.TranslateFormat(r.lang, "client.confirm_delete", map[string]string{"slug": slug})
 		if _, err := fmt.Fprint(r.io.Out, prompt); err != nil {
-			return r.fail(err)
+			return outputWriteFailure(r.io.Err, err)
 		}
 		if !confirmed(r.io.In) {
 			r.printer.Message("%s", i18n.Translate(r.lang, "client.aborted"))

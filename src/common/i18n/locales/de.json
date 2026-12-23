@@ -870,6 +870,7 @@
       "import_confirmation": "Der Import von Tor-Identitätsschlüsseln ist dauerhaft. Fortfahren? [y/N] ",
       "keys_imported": "Schlüssel importiert: {address}",
       "no_server": "Fehler: kein laufender Server erkannt — starten Sie zuerst den Server",
+      "token_rejected": "Fehler: das Betreiber-Token wurde abgelehnt",
       "binary_success": "✓ Tor-Binary: {binary}"
     },
     "email": {

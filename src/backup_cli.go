@@ -179,7 +179,9 @@ func runBackupCreate(binaryName string, p paths.Paths, name string, includeSSL, 
 		InfoLog:      func(message string) { fmt.Fprintln(os.Stderr, "INFO", message) },
 	}
 
-	fmt.Println(cliT("cli.backup.creating"))
+	if code := writeCommandOutput(fmt.Sprintln(cliT("cli.backup.creating"))); code != 0 {
+		return code
+	}
 	res, err := backup.Create(opts)
 	if err != nil {
 		backup.AuditFailure(env.audit, name, err)
@@ -187,13 +189,19 @@ func runBackupCreate(binaryName string, p paths.Paths, name string, includeSSL, 
 		return 1
 	}
 	backup.AuditCreated(env.audit, res)
-	fmt.Println(cliT("cli.backup.verify_ok"))
-	fmt.Println(cliTF("cli.backup.created", map[string]string{"path": res.Path, "size": fmt.Sprint(res.Size), "encrypted": fmt.Sprint(res.Encrypted)}))
+	if code := writeCommandOutput(fmt.Sprintln(cliT("cli.backup.verify_ok"))); code != 0 {
+		return code
+	}
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.backup.created", map[string]string{"path": res.Path, "size": fmt.Sprint(res.Size), "encrypted": fmt.Sprint(res.Encrypted)}))); code != 0 {
+		return code
+	}
 
 	// AI.md PART 21 "Backup Cleanup Logic" — retention runs after every
 	// successful, verified backup, never before.
 	if deleted := applyRetention(env, p); len(deleted) > 0 {
-		fmt.Println(cliTF("cli.backup.retention", map[string]string{"count": fmt.Sprint(len(deleted))}))
+		if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.backup.retention", map[string]string{"count": fmt.Sprint(len(deleted))}))); code != 0 {
+			return code
+		}
 	}
 	return 0
 }
@@ -203,9 +211,13 @@ func runBackupList(binaryName string, p paths.Paths) int {
 	if err != nil {
 		return maintenanceError(binaryName, err)
 	}
-	fmt.Println(cliT("cli.backup.list_header"))
+	if code := writeCommandOutput(fmt.Sprintln(cliT("cli.backup.list_header"))); code != 0 {
+		return code
+	}
 	for _, file := range files {
-		fmt.Printf("%s\t%s\t%d\t%s\n", file.Name, file.Date.UTC().Format("2006-01-02 15:04:05Z"), file.Size, file.Kind)
+		if code := writeCommandOutput(fmt.Sprintf("%s\t%s\t%d\t%s\n", file.Name, file.Date.UTC().Format("2006-01-02 15:04:05Z"), file.Size, file.Kind)); code != 0 {
+			return code
+		}
 	}
 	return 0
 }
@@ -246,7 +258,9 @@ func runBackupDelete(binaryName string, p paths.Paths, name string) int {
 		return maintenanceError(binaryName, err)
 	}
 	backup.AuditDeleted(env.audit, *target, "operator-requested deletion")
-	fmt.Println(cliTF("cli.backup.deleted", map[string]string{"name": name}))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.backup.deleted", map[string]string{"name": name}))); code != 0 {
+		return code
+	}
 	return 0
 }
 
@@ -332,7 +346,9 @@ func runBackupTest(binaryName string, p paths.Paths, name string) int {
 			}
 			continue
 		}
-		fmt.Printf("PASS %s\n", file.Name)
+		if code := writeCommandOutput(fmt.Sprintf("PASS %s\n", file.Name)); code != 0 {
+			return code
+		}
 	}
 	if failed {
 		return 1
@@ -446,14 +462,20 @@ func runBackupRestore(binaryName string, p paths.Paths, file string) (exitCode i
 	maxArchive, _ := config.ParseSize(env.cfg.Server.Restore.MaxArchiveSize, 1<<30)
 	maxExpanded, _ := config.ParseSize(env.cfg.Server.Restore.MaxExpandedSize, 4<<30)
 	options.Limits = backup.ArchiveLimits{MaxArchiveSize: maxArchive, MaxExpandedSize: maxExpanded, MaxFiles: env.cfg.Server.Restore.MaxFiles, MaxPathLength: env.cfg.Server.Restore.MaxPathLength}
-	fmt.Print(cliT("cli.backup.verifying"))
+	if code := writeCommandOutput(fmt.Sprint(cliT("cli.backup.verifying"))); code != 0 {
+		return code
+	}
 	if _, _, err := backup.VerifyForRestoreWithLimits(options.Path, options.Password, options.AppVersion, options.Limits); err != nil {
-		fmt.Println(cliT("cli.backup.failed"))
+		if code := writeCommandOutput(fmt.Sprintln(cliT("cli.backup.failed"))); code != 0 {
+			return code
+		}
 		backup.AuditFailure(env.audit, filepath.Base(path), err)
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 		return 1
 	}
-	fmt.Println(cliT("cli.backup.ok"))
+	if code := writeCommandOutput(fmt.Sprintln(cliT("cli.backup.ok"))); code != 0 {
+		return code
+	}
 
 	manager, managerErr := svcmgr.New(serviceParams(p))
 	if managerErr != nil && !errors.Is(managerErr, svcmgr.ErrUnsupported) {
@@ -477,7 +499,9 @@ func runBackupRestore(binaryName string, p paths.Paths, file string) (exitCode i
 		fmt.Fprintln(os.Stderr, cliTF("cli.backup.restore_warning", map[string]string{"binary_name": binaryName, "warning": w}))
 	}
 	backup.AuditRestored(env.audit, filepath.Base(path), res)
-	fmt.Println(cliTF("cli.backup.restored", map[string]string{"count": fmt.Sprint(len(res.Restored)), "name": filepath.Base(path)}))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.backup.restored", map[string]string{"count": fmt.Sprint(len(res.Restored)), "name": filepath.Base(path)}))); code != 0 {
+		return code
+	}
 	restoredConfig, err := config.Load(p.ConfigFile, env.dbPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, cliTF("cli.backup.invalid_config", map[string]string{"binary_name": binaryName, "error": err.Error()}))
@@ -500,8 +524,7 @@ func runBackupRestore(binaryName string, p paths.Paths, file string) (exitCode i
 		newToken = restoredConfig.Server.Token
 	}
 	if err := printRestoreCompletion(os.Stdout, binaryName, newToken, installed); err != nil {
-		fmt.Fprintln(os.Stderr, cliTF("cli.backup.completion_failed", map[string]string{"binary_name": binaryName, "error": err.Error()}))
-		return 1
+		return reportOutputWriteFailure(err)
 	}
 	return 0
 }

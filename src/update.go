@@ -45,8 +45,7 @@ var (
 func runUpdate(binaryName string, p paths.Paths, command, arg string) int {
 	switch command {
 	case "help", "--help", "-h":
-		printUpdateHelp(binaryName, p)
-		return 0
+		return printUpdateHelp(binaryName, p)
 	case "check":
 		return runUpdateCheck(binaryName, p)
 	case "", "yes":
@@ -71,19 +70,26 @@ func loadUpdateConfig(p paths.Paths) (*config.Config, error) {
 // "Latest" line is filled from the cached update state written by
 // `--update check` and the update_check task — help output never makes a
 // network call of its own, so it still works offline.
-func printUpdateHelp(binaryName string, p paths.Paths) {
-	fmt.Println(cliTF("cli.update.help", map[string]string{"binary_name": binaryName}))
+func printUpdateHelp(binaryName string, p paths.Paths) int {
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.update.help", map[string]string{"binary_name": binaryName}))); code != ExitOK {
+		return code
+	}
 
 	branch := updater.BranchStable
 	if cfg, err := loadUpdateConfig(p); err == nil && cfg.Server.Update.Branch != "" {
 		branch = cfg.Server.Update.Branch
 	}
-	fmt.Println(cliTF("cli.update.current", map[string]string{"version": version.String(), "branch": branch}))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.update.current", map[string]string{"version": version.String(), "branch": branch}))); code != ExitOK {
+		return code
+	}
 
 	state := updater.LoadState(updater.StatePath(p.Data))
 	if state.AvailableVersion != "" && state.AvailableVersion != version.String() {
-		fmt.Println(cliTF("cli.update.latest", map[string]string{"version": state.AvailableVersion}))
+		if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.update.latest", map[string]string{"version": state.AvailableVersion}))); code != ExitOK {
+			return code
+		}
 	}
+	return 0
 }
 
 // checkForUpdate runs the channel check an operator asked for. The defer
@@ -157,13 +163,21 @@ func runUpdateCheck(binaryName string, p paths.Paths) int {
 		return 1
 	}
 
-	fmt.Println(cliTF("cli.update.check_current", map[string]string{"version": version.String(), "branch": branch}))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.update.check_current", map[string]string{"version": version.String(), "branch": branch}))); code != ExitOK {
+		return code
+	}
 	if release == nil {
-		fmt.Println(cliT("cli.update.none"))
+		if code := writeCommandOutput(fmt.Sprintln(cliT("cli.update.none"))); code != ExitOK {
+			return code
+		}
 		return 0
 	}
-	fmt.Println(cliTF("cli.update.available", map[string]string{"version": release.Version()}))
-	fmt.Println(cliTF("cli.update.install_hint", map[string]string{"binary_name": binaryName}))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.update.available", map[string]string{"version": release.Version()}))); code != ExitOK {
+		return code
+	}
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.update.install_hint", map[string]string{"binary_name": binaryName}))); code != ExitOK {
+		return code
+	}
 	return 0
 }
 
@@ -190,11 +204,15 @@ func runUpdateInstall(binaryName string, p paths.Paths) int {
 	}
 
 	if release == nil {
-		fmt.Println(cliTF("cli.update.already_current", map[string]string{"binary_name": binaryName, "version": version.String(), "branch": branch}))
+		if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.update.already_current", map[string]string{"binary_name": binaryName, "version": version.String(), "branch": branch}))); code != ExitOK {
+			return code
+		}
 		return 0
 	}
 
-	fmt.Println(cliTF("cli.update.downloading", map[string]string{"version": release.Version(), "binary": updater.BinaryName()}))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.update.downloading", map[string]string{"version": release.Version(), "binary": updater.BinaryName()}))); code != ExitOK {
+		return code
+	}
 	windowsService := updater.WindowsServiceInstall()
 	ctx, cancel := context.WithTimeout(context.Background(), updateCheckTimeout)
 	defer cancel()
@@ -207,10 +225,14 @@ func runUpdateInstall(binaryName string, p paths.Paths) int {
 	// here would just re-run `--update`.
 	running, _, err := pidfile.CheckPIDFile(p.PIDFile)
 	if !windowsService && (err != nil || !running) {
-		fmt.Println(cliT("cli.update.start_server"))
+		if code := writeCommandOutput(fmt.Sprintln(cliT("cli.update.start_server"))); code != ExitOK {
+			return code
+		}
 		return 0
 	}
-	fmt.Println(cliT("cli.update.restarting"))
+	if code := writeCommandOutput(fmt.Sprintln(cliT("cli.update.restarting"))); code != ExitOK {
+		return code
+	}
 	restartErr := error(nil)
 	if windowsService {
 		restartErr = updater.StartUpdateService()
@@ -219,7 +241,9 @@ func runUpdateInstall(binaryName string, p paths.Paths) int {
 	}
 	if err := restartErr; err != nil {
 		if errors.Is(err, updater.ErrNoSupervisor) {
-			fmt.Println(cliT("cli.update.start_server"))
+			if code := writeCommandOutput(fmt.Sprintln(cliT("cli.update.start_server"))); code != ExitOK {
+				return code
+			}
 			return 0
 		}
 		fmt.Fprintln(os.Stderr, cliTF("cli.update.restart_failed", map[string]string{"binary_name": binaryName, "error": err.Error()}))
@@ -274,8 +298,12 @@ func runUpdateInstall(binaryName string, p paths.Paths) int {
 			return 1
 		}
 	}
-	fmt.Println(cliTF("cli.update.installed", map[string]string{"version": release.Version()}))
-	fmt.Println(cliT("cli.update.restarted"))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.update.installed", map[string]string{"version": release.Version()}))); code != ExitOK {
+		return code
+	}
+	if code := writeCommandOutput(fmt.Sprintln(cliT("cli.update.restarted"))); code != ExitOK {
+		return code
+	}
 	return 0
 }
 
@@ -301,7 +329,9 @@ func recoverInterruptedWindowsUpdate(binaryName string, p paths.Paths) int {
 			fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 			return 1
 		}
-		fmt.Println(cliTF("cli.update.installed", map[string]string{"version": pending.AttemptedVersion}))
+		if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.update.installed", map[string]string{"version": pending.AttemptedVersion}))); code != ExitOK {
+			return code
+		}
 		return 0
 	}
 	details["failure_stage"] = "readiness"
@@ -373,7 +403,9 @@ func runUpdateBranch(binaryName string, p paths.Paths, name string) int {
 		return 1
 	}
 	if cfg.Server.Update.Branch == name {
-		fmt.Println(cliTF("cli.update.branch_current", map[string]string{"branch": name}))
+		if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.update.branch_current", map[string]string{"branch": name}))); code != ExitOK {
+			return code
+		}
 		return 0
 	}
 
@@ -382,6 +414,8 @@ func runUpdateBranch(binaryName string, p paths.Paths, name string) int {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 		return 1
 	}
-	fmt.Println(cliTF("cli.update.branch_set", map[string]string{"branch": name, "path": p.ConfigFile}))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.update.branch_set", map[string]string{"branch": name, "path": p.ConfigFile}))); code != ExitOK {
+		return code
+	}
 	return 0
 }

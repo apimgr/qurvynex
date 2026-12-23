@@ -19,7 +19,9 @@ import (
 func runSchedulerCLI(binaryName string, sched *scheduler.Scheduler, cfg *config.Config, configPath, command, arg string) int {
 	switch command {
 	case "", "help", "--help", "-h":
-		fmt.Println(cliTF("cli.scheduler.help", map[string]string{"binary_name": binaryName}))
+		if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.scheduler.help", map[string]string{"binary_name": binaryName}))); code != ExitOK {
+			return code
+		}
 		return 0
 	}
 
@@ -72,11 +74,15 @@ func schedulerList(ctx context.Context, binaryName string, sched *scheduler.Sche
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 		return 1
 	}
-	fmt.Printf("%-20s %-16s %-20s %-20s %s\n", cliT("cli.scheduler.task"), cliT("cli.scheduler.schedule"), cliT("cli.scheduler.last_run"), cliT("cli.scheduler.next_run"), cliT("cli.scheduler.status"))
+	if code := writeCommandOutput(fmt.Sprintf("%-20s %-16s %-20s %-20s %s\n", cliT("cli.scheduler.task"), cliT("cli.scheduler.schedule"), cliT("cli.scheduler.last_run"), cliT("cli.scheduler.next_run"), cliT("cli.scheduler.status"))); code != ExitOK {
+		return code
+	}
 	for _, t := range tasks {
-		fmt.Printf("%-20s %-16s %-20s %-20s %s %s\n",
+		if code := writeCommandOutput(fmt.Sprintf("%-20s %-16s %-20s %-20s %s %s\n",
 			t.Name, t.Schedule, formatTime(t.LastRun), formatTime(t.NextRun),
-			statusIcon(t.LastStatus), enabledLabel(t.Enabled))
+			statusIcon(t.LastStatus), enabledLabel(t.Enabled))); code != ExitOK {
+			return code
+		}
 	}
 	return 0
 }
@@ -102,14 +108,28 @@ func schedulerShow(ctx context.Context, binaryName string, sched *scheduler.Sche
 		fmt.Fprintln(os.Stderr, cliTF("cli.scheduler.unknown_task", map[string]string{"binary_name": binaryName, "task_id": id}))
 		return 1
 	}
-	fmt.Println(cliTF("cli.scheduler.task_detail", map[string]string{"name": t.Name, "id": t.ID}))
-	fmt.Println(cliTF("cli.scheduler.status_detail", map[string]string{"status": statusIcon(t.LastStatus), "enabled": enabledLabel(t.Enabled)}))
-	fmt.Println(cliTF("cli.scheduler.schedule_detail", map[string]string{"schedule": t.Schedule}))
-	fmt.Println(cliTF("cli.scheduler.last_run_detail", map[string]string{"time": formatTime(t.LastRun)}))
-	fmt.Println(cliTF("cli.scheduler.next_run_detail", map[string]string{"time": formatTime(t.NextRun)}))
-	fmt.Println(cliTF("cli.scheduler.run_count", map[string]string{"success": fmt.Sprint(t.RunCount), "failed": fmt.Sprint(t.FailCount)}))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.scheduler.task_detail", map[string]string{"name": t.Name, "id": t.ID}))); code != ExitOK {
+		return code
+	}
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.scheduler.status_detail", map[string]string{"status": statusIcon(t.LastStatus), "enabled": enabledLabel(t.Enabled)}))); code != ExitOK {
+		return code
+	}
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.scheduler.schedule_detail", map[string]string{"schedule": t.Schedule}))); code != ExitOK {
+		return code
+	}
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.scheduler.last_run_detail", map[string]string{"time": formatTime(t.LastRun)}))); code != ExitOK {
+		return code
+	}
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.scheduler.next_run_detail", map[string]string{"time": formatTime(t.NextRun)}))); code != ExitOK {
+		return code
+	}
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.scheduler.run_count", map[string]string{"success": fmt.Sprint(t.RunCount), "failed": fmt.Sprint(t.FailCount)}))); code != ExitOK {
+		return code
+	}
 	if t.LastError != "" {
-		fmt.Println(cliTF("cli.scheduler.last_error", map[string]string{"error": t.LastError}))
+		if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.scheduler.last_error", map[string]string{"error": t.LastError}))); code != ExitOK {
+			return code
+		}
 	}
 
 	history, err := sched.History(ctx, id, 5)
@@ -118,9 +138,13 @@ func schedulerShow(ctx context.Context, binaryName string, sched *scheduler.Sche
 		return 1
 	}
 	if len(history) > 0 {
-		fmt.Println("\n" + cliT("cli.scheduler.recent_history") + ":")
+		if code := writeCommandOutput(fmt.Sprintln("\n" + cliT("cli.scheduler.recent_history") + ":")); code != ExitOK {
+			return code
+		}
 		for _, h := range history {
-			fmt.Printf("  %s  %s  %s\n", formatTime(&h.StartedAt), statusIcon(h.Status), h.Error)
+			if code := writeCommandOutput(fmt.Sprintf("  %s  %s  %s\n", formatTime(&h.StartedAt), statusIcon(h.Status), h.Error)); code != ExitOK {
+				return code
+			}
 		}
 	}
 	return 0
@@ -135,7 +159,9 @@ func schedulerRun(ctx context.Context, binaryName string, sched *scheduler.Sched
 		fmt.Fprintln(os.Stderr, cliTF("cli.scheduler.run_failed", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 		return 1
 	}
-	fmt.Println(cliTF("cli.scheduler.run_done", map[string]string{"binary_name": binaryName, "task_id": id}))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.scheduler.run_done", map[string]string{"binary_name": binaryName, "task_id": id}))); code != ExitOK {
+		return code
+	}
 	return 0
 }
 
@@ -173,7 +199,9 @@ func schedulerSetEnabled(ctx context.Context, binaryName string, sched *schedule
 	if !enabled {
 		key = "cli.scheduler.disabled_task"
 	}
-	fmt.Println(cliTF(key, map[string]string{"binary_name": binaryName, "task_id": id}))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF(key, map[string]string{"binary_name": binaryName, "task_id": id}))); code != ExitOK {
+		return code
+	}
 	return 0
 }
 
@@ -188,16 +216,22 @@ func schedulerHistory(ctx context.Context, binaryName string, sched *scheduler.S
 		return 1
 	}
 	if len(history) == 0 {
-		fmt.Println(cliTF("cli.scheduler.no_history", map[string]string{"binary_name": binaryName, "task_id": id}))
+		if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.scheduler.no_history", map[string]string{"binary_name": binaryName, "task_id": id}))); code != ExitOK {
+			return code
+		}
 		return 0
 	}
-	fmt.Printf("%-20s %-10s %-12s %s\n", cliT("cli.scheduler.started"), cliT("cli.scheduler.status"), cliT("cli.scheduler.duration"), cliT("cli.scheduler.error"))
+	if code := writeCommandOutput(fmt.Sprintf("%-20s %-10s %-12s %s\n", cliT("cli.scheduler.started"), cliT("cli.scheduler.status"), cliT("cli.scheduler.duration"), cliT("cli.scheduler.error"))); code != ExitOK {
+		return code
+	}
 	for _, h := range history {
 		duration := "-"
 		if h.FinishedAt != nil {
 			duration = h.FinishedAt.Sub(h.StartedAt).String()
 		}
-		fmt.Printf("%-20s %-10s %-12s %s\n", formatTime(&h.StartedAt), h.Status, duration, h.Error)
+		if code := writeCommandOutput(fmt.Sprintf("%-20s %-10s %-12s %s\n", formatTime(&h.StartedAt), h.Status, duration, h.Error)); code != ExitOK {
+			return code
+		}
 	}
 	return 0
 }

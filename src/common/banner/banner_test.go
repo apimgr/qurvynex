@@ -1,6 +1,8 @@
 package banner
 
 import (
+	"errors"
+	"io"
 	"strings"
 	"testing"
 )
@@ -16,6 +18,23 @@ func sampleBanner() Banner {
 		After: []string{"Admin token (shown once): adm_value"},
 	}
 }
+
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("closed output") }
+
+func TestWriteReturnsOutputFailure(t *testing.T) {
+	if err := Write(failingWriter{}, sampleBanner()); err == nil || err.Error() != "closed output" {
+		t.Fatalf("Write() error = %v, want closed output", err)
+	}
+	if err := Write(shortWriter{}, sampleBanner()); !errors.Is(err, io.ErrShortWrite) {
+		t.Fatalf("Write() error = %v, want io.ErrShortWrite", err)
+	}
+}
+
+type shortWriter struct{}
+
+func (shortWriter) Write(value []byte) (int, error) { return len(value) - 1, nil }
 
 func TestRenderLayouts(t *testing.T) {
 	tests := []struct {

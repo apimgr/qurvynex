@@ -25,6 +25,7 @@ type Printer struct {
 	quiet    bool
 	lang     string
 	writeErr error
+	errWriteErr error
 }
 
 // SetLanguage selects the locale used for human-readable output.
@@ -77,6 +78,10 @@ func (p *Printer) outputError() error {
 	return p.writeErr
 }
 
+func (p *Printer) errorWriteError() error {
+	return p.errWriteErr
+}
+
 // Warn prints a warning to stderr. Warnings are never suppressed by the
 // output format, only by --quiet.
 func (p *Printer) Warn(format string, args ...any) {
@@ -85,14 +90,14 @@ func (p *Printer) Warn(format string, args ...any) {
 	}
 	pal := p.palette()
 	_, err := fmt.Fprintln(p.errOut, p.colorize(pal.Warning, p.translate("common.warning")+": ")+fmt.Sprintf(format, args...))
-	p.recordWrite(err)
+	p.errWriteErr = errors.Join(p.errWriteErr, err)
 }
 
 // Error prints an error to stderr.
 func (p *Printer) Error(format string, args ...any) {
 	pal := p.palette()
 	_, err := fmt.Fprintln(p.errOut, p.colorize(pal.Error, p.translate("common.error")+": ")+fmt.Sprintf(format, args...))
-	p.recordWrite(err)
+	p.errWriteErr = errors.Join(p.errWriteErr, err)
 }
 
 // structured renders a value as JSON or YAML, returning false when the

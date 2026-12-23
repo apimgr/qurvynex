@@ -33,7 +33,7 @@ func (fd *frontendDeps) swaggerPage(w http.ResponseWriter, r *http.Request) {
 		Base:       fd.newPageData(r, "", "API documentation", "Explore the Qurvynex REST API."),
 		Endpoint:   fd.resolver.BuildURL(r, "/api/"+fd.cfg.Server.APIVersion+"/server/swagger"),
 		APIVersion: fd.cfg.Server.APIVersion,
-		Operations: swagger.RouteAnnotationsForRegistry(fd.routes, langFromContext(r)),
+		Operations: swagger.SwaggerUIRoutesForRegistry(fd.routes, langFromContext(r)),
 	}
 	data.Base.SwaggerThemeStamp = generatedThemeStamp(swagger.ThemeCSS())
 	for i := range data.Operations {

@@ -279,6 +279,73 @@ func TestMountConditionIsGeneratedAndFiltersServedDocument(t *testing.T) {
 	}
 }
 
+func TestProtectedAPIOperationsStayInGeneratedSupersetAndLeaveServedDocs(t *testing.T) {
+	registry := routecontract.New()
+	for _, route := range []routecontract.Route{
+		{Method: http.MethodGet, Path: "/api/v1/operator", OperationID: "getOperator", Summary: "Operator route", Auth: routecontract.AuthOperator},
+		{Method: http.MethodGet, Path: "/api/v1/service", OperationID: "getService", Summary: "Service route", Auth: routecontract.AuthService},
+		{Method: http.MethodGet, Path: "/api/v1/internal", OperationID: "getInternal", Summary: "Internal route", Auth: routecontract.AuthOperator, Internal: true},
+		{Method: http.MethodGet, Path: "/api/v1/public-hidden", OperationID: "getPublicHidden", Summary: "Unlisted public route"},
+	} {
+		if err := registry.Add(route); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	generated, err := DocumentWithRegistry(registry, "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document map[string]any
+	if err := json.Unmarshal(generated, &document); err != nil {
+		t.Fatal(err)
+	}
+	paths := document["paths"].(map[string]any)
+	for _, path := range []string{"/api/v1/operator", "/api/v1/service"} {
+		operations, ok := paths[path].(map[string]any)
+		if !ok {
+			t.Errorf("generated superset missing protected route %s", path)
+			continue
+		}
+		operation := operations["get"].(map[string]any)
+		if listed, exists := operation["x-listed"].(bool); !exists || listed {
+			t.Errorf("generated %s operation x-listed = %v, want false", path, operation["x-listed"])
+		}
+	}
+	for _, path := range []string{"/api/v1/internal", "/api/v1/public-hidden"} {
+		if _, exists := paths[path]; exists {
+			t.Errorf("generated superset unexpectedly contains %s", path)
+		}
+	}
+
+	filterUnmountedOperations(document, registry, func(string) bool { return true })
+	paths = document["paths"].(map[string]any)
+	for _, path := range []string{"/api/v1/operator", "/api/v1/service"} {
+		if _, exists := paths[path]; exists {
+			t.Errorf("served document unexpectedly contains protected route %s", path)
+		}
+	}
+}
+
+func TestSwaggerUIAnnotationsOmitProtectedAndInternalRoutes(t *testing.T) {
+	registry := routecontract.New()
+	for _, route := range []routecontract.Route{
+		{Method: http.MethodGet, Path: "/api/v1/operator", OperationID: "getOperator", Summary: "Operator route", Auth: routecontract.AuthOperator},
+		{Method: http.MethodGet, Path: "/api/v1/service", OperationID: "getService", Summary: "Service route", Auth: routecontract.AuthService},
+		{Method: http.MethodGet, Path: "/api/v1/internal", OperationID: "getInternal", Summary: "Internal route", Internal: true},
+		{Method: http.MethodGet, Path: "/api/v1/public", OperationID: "getPublic", Summary: "Public route", Listed: true},
+	} {
+		if err := registry.Add(route); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	routes := SwaggerUIRoutesForRegistry(registry)
+	if len(routes) != 1 || routes[0].Path != "/api/v1/public" {
+		t.Fatalf("Swagger UI routes = %+v, want only the public route", routes)
+	}
+}
+
 func TestLocalizedDocumentDescriptions(t *testing.T) {
 	body, err := Document("https://qurvynex.example", "es")
 	if err != nil {

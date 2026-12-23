@@ -1,14 +1,17 @@
 package server
 
 import (
+	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/pgp"
 )
 
 // testWellKnownDeps builds a wellKnownDeps with an isolated config directory.
@@ -305,5 +308,70 @@ func TestLlmsHandlerMethodNotAllowed(t *testing.T) {
 
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Errorf("status = %d, want 405", rec.Code)
+	}
+}
+
+func TestWellKnownWKDServesOnlyTheMatchingClearnetContact(t *testing.T) {
+	wd := testWellKnownDeps(t)
+	key, err := pgp.Generate("Qurvynex", "ALICE+tag@example.com", time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	armored, err := key.ArmorPublic()
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyPath := wd.pgpPublicKeyPath()
+	if err := os.MkdirAll(filepath.Dir(keyPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyPath, []byte(armored), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wd.cfg.Server.Contact.Security.Email = "ALICE+tag@example.com"
+
+	clearnet := httptest.NewRequest(http.MethodGet, "/.well-known/openpgpkey/hu/9ekj9x9d919itb5zf8ctegz9s6efz4xx?l=ignored", nil)
+	clearnet.Host = "example.com"
+	if !wd.wkdEnabled(clearnet) || !wd.wkdAddressMatches(clearnet, "9ekj9x9d919itb5zf8ctegz9s6efz4xx") {
+		t.Fatal("matching clearnet contact should enable its WKD hash")
+	}
+	rec := httptest.NewRecorder()
+	wd.wellKnownHandler(rec, clearnet)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("WKD key status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Content-Type"); got != "application/octet-stream" {
+		t.Errorf("WKD Content-Type = %q, want application/octet-stream", got)
+	}
+	var expected bytes.Buffer
+	if err := key.Entity.Serialize(&expected); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(rec.Body.Bytes(), expected.Bytes()) {
+		t.Error("WKD response did not contain the stored public key in binary form")
+	}
+
+	policy := httptest.NewRequest(http.MethodGet, "/.well-known/openpgpkey/policy", nil)
+	policy.Host = "example.com"
+	policyRec := httptest.NewRecorder()
+	wd.wellKnownHandler(policyRec, policy)
+	if policyRec.Code != http.StatusOK || policyRec.Body.Len() != 0 {
+		t.Errorf("WKD policy response = %d with %d body bytes, want 200 and empty", policyRec.Code, policyRec.Body.Len())
+	}
+
+	wrongHash := httptest.NewRequest(http.MethodGet, "/.well-known/openpgpkey/hu/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil)
+	wrongHash.Host = "example.com"
+	wrongHashRec := httptest.NewRecorder()
+	wd.wellKnownHandler(wrongHashRec, wrongHash)
+	if wrongHashRec.Code != http.StatusNotFound {
+		t.Errorf("unmatched WKD hash status = %d, want 404", wrongHashRec.Code)
+	}
+
+	wrongHost := httptest.NewRequest(http.MethodGet, "/.well-known/openpgpkey/policy", nil)
+	wrongHost.Host = "other.example.com"
+	wrongHostRec := httptest.NewRecorder()
+	wd.wellKnownHandler(wrongHostRec, wrongHost)
+	if wrongHostRec.Code != http.StatusNotFound {
+		t.Errorf("WKD policy on a different host status = %d, want 404", wrongHostRec.Code)
 	}
 }

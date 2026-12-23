@@ -109,15 +109,24 @@ func serviceParams(p paths.Paths) svcmgr.Params {
 
 // printServiceHelp writes the PART 23 help block followed by the real
 // detected status.
-func printServiceHelp(p paths.Paths) {
-	fmt.Println(cliT("cli.service.help"))
+func printServiceHelp(p paths.Paths) int {
+	var output strings.Builder
+	fmt.Fprintln(&output, cliT("cli.service.help"))
+	status := cliTF("cli.service.not_installed", map[string]string{"state": cliT("cli.service.stopped"), "auto_start": cliT("cli.service.disabled")})
 
 	params := serviceParams(p)
 	mgr, err := svcmgr.New(params)
 	if err != nil {
-		fmt.Println(cliTF("cli.service.not_installed", map[string]string{"state": cliT("cli.service.stopped"), "auto_start": cliT("cli.service.disabled")}))
-		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": paths.ProjectName, "error": err.Error()}))
-		return
+		fmt.Fprintln(&output, status)
+		fmt.Fprintln(&output, "\nExit Codes (0 success, 1 error, 2 usage; the codes above 2 this command can return):")
+		fmt.Fprintln(&output, "69  service manager unavailable     77  permission denied")
+		if _, writeErr := fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": paths.ProjectName, "error": err.Error()})); writeErr != nil {
+			return 74
+		}
+		if _, writeErr := fmt.Fprint(os.Stdout, output.String()); writeErr != nil {
+			return reportOutputWriteFailure(writeErr)
+		}
+		return 0
 	}
 
 	st := mgr.Status()
@@ -129,17 +138,23 @@ func printServiceHelp(p paths.Paths) {
 	if st.AutoStart {
 		autoStart = cliT("cli.service.enabled")
 	}
-	fmt.Println(cliTF("cli.service.service_line", map[string]string{"value": installed}))
+	fmt.Fprintln(&output, cliTF("cli.service.service_line", map[string]string{"value": installed}))
 	state := st.State
 	if state == "running" || state == "stopped" || state == "disabled" {
 		state = cliT("cli.service." + state)
 	}
-	fmt.Println(cliTF("cli.service.state_line", map[string]string{"value": state}))
-	fmt.Println(cliTF("cli.service.auto_start_line", map[string]string{"value": autoStart}))
+	fmt.Fprintln(&output, cliTF("cli.service.state_line", map[string]string{"value": state}))
+	fmt.Fprintln(&output, cliTF("cli.service.auto_start_line", map[string]string{"value": autoStart}))
 	if st.PID > 0 {
-		fmt.Println(cliTF("cli.service.pid_line", map[string]string{"pid": fmt.Sprint(st.PID)}))
+		fmt.Fprintln(&output, cliTF("cli.service.pid_line", map[string]string{"pid": fmt.Sprint(st.PID)}))
 	}
-	fmt.Println("\n" + cliTF("cli.service.manager_line", map[string]string{"manager": mgr.Name()}))
+	fmt.Fprintln(&output, "\n"+cliTF("cli.service.manager_line", map[string]string{"manager": mgr.Name()}))
+	fmt.Fprintln(&output, "\nExit Codes (0 success, 1 error, 2 usage; the codes above 2 this command can return):")
+	fmt.Fprintln(&output, "69  service manager unavailable     77  permission denied")
+	if _, err := fmt.Fprint(os.Stdout, output.String()); err != nil {
+		return reportOutputWriteFailure(err)
+	}
+	return 0
 }
 
 // serviceNeedsPrivilege reports whether the string is a real --service
@@ -187,7 +202,9 @@ func ensureServicePrivilege(binaryName string, userLevel bool) (bool, int) {
 		return false, 0
 	}
 
-	fmt.Println(cliTF("cli.prompt.admin_required", map[string]string{"action": action}))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.prompt.admin_required", map[string]string{"action": action}))); code != ExitOK {
+		return false, code
+	}
 	answer, err := promptLine(cliT("cli.prompt.elevate"))
 	if err != nil && answer == "" {
 		fmt.Fprintln(os.Stderr, cliT("cli.service.escalation_declined"))
@@ -210,8 +227,7 @@ func ensureServicePrivilege(binaryName string, userLevel bool) (bool, int) {
 func runService(binaryName string, p paths.Paths, command string) int {
 	switch command {
 	case "", "help", "--help", "-h", "status":
-		printServiceHelp(p)
-		return 0
+		return printServiceHelp(p)
 	}
 
 	// Reject an unknown verb before touching the host, so a typo never
@@ -222,8 +238,7 @@ func runService(binaryName string, p paths.Paths, command string) int {
 	}
 	if command == "--install" && !svcmgr.IsElevated() && !svcmgr.UserServiceSupported(svcmgr.Detect()) {
 		if _, err := fmt.Fprintln(os.Stdout, cliTF("cli.no_user_service", map[string]string{"command": binaryName + " --daemon"})); err != nil {
-			fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
-			return 1
+			return reportOutputWriteFailure(err)
 		}
 		return 0
 	}
@@ -275,7 +290,9 @@ func serviceAction(binaryName, pastTense string, action func() error) int {
 		return 1
 	}
 	key := map[string]string{"started": "cli.service.started", "stopped": "cli.service.stopped_action", "restarted": "cli.service.restarted", "reloaded": "cli.service.reloaded"}[pastTense]
-	fmt.Println(cliT(key))
+	if code := writeCommandOutput(fmt.Sprintln(cliT(key))); code != ExitOK {
+		return code
+	}
 	return 0
 }
 
@@ -334,11 +351,17 @@ func runServiceInstall(binaryName string, mgr svcmgr.Manager, params svcmgr.Para
 	if params.UserLevel {
 		scope = "user"
 	}
-	fmt.Println(cliTF("cli.service.installed", map[string]string{"scope": cliTF("cli.service.scope."+scope, nil), "manager": mgr.Name(), "name": params.InternalName}))
-	for _, file := range mgr.Files() {
-		fmt.Println("  " + file)
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.service.installed", map[string]string{"scope": cliTF("cli.service.scope."+scope, nil), "manager": mgr.Name(), "name": params.InternalName}))); code != ExitOK {
+		return code
 	}
-	fmt.Println(cliT("cli.service.enabled_started"))
+	for _, file := range mgr.Files() {
+		if code := writeCommandOutput(fmt.Sprintln("  " + file)); code != ExitOK {
+			return code
+		}
+	}
+	if code := writeCommandOutput(fmt.Sprintln(cliT("cli.service.enabled_started"))); code != ExitOK {
+		return code
+	}
 	return 0
 }
 
@@ -349,8 +372,12 @@ func runServiceDisable(binaryName string, mgr svcmgr.Manager) int {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 		return 1
 	}
-	fmt.Println(cliT("cli.service.disabled_kept"))
-	fmt.Println(cliT("cli.prompt.reenable_service"))
+	if code := writeCommandOutput(fmt.Sprintln(cliT("cli.service.disabled_kept"))); code != ExitOK {
+		return code
+	}
+	if code := writeCommandOutput(fmt.Sprintln(cliT("cli.prompt.reenable_service"))); code != ExitOK {
+		return code
+	}
 	return 0
 }
 
@@ -371,16 +398,22 @@ func confirmUninstall(binaryName string) bool {
 func runServiceUninstall(binaryName string, mgr svcmgr.Manager, params svcmgr.Params) int {
 	result, err := svcmgr.Uninstall(mgr, params)
 	for _, path := range result.RemovedPaths {
-		fmt.Println(cliTF("cli.service.removed_path", map[string]string{"path": path}))
+		if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.service.removed_path", map[string]string{"path": path}))); code != ExitOK {
+			return code
+		}
 	}
 	if result.RemovedUser {
-		fmt.Println(cliTF("cli.service.removed_user", map[string]string{"name": result.UserName}))
+		if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.service.removed_user", map[string]string{"name": result.UserName}))); code != ExitOK {
+			return code
+		}
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 		return 1
 	}
 
-	fmt.Println(cliTF("cli.service.uninstalled", map[string]string{"path": params.BinaryPath}))
+	if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.service.uninstalled", map[string]string{"path": params.BinaryPath}))); code != ExitOK {
+		return code
+	}
 	return 0
 }

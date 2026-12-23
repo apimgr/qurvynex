@@ -9,6 +9,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/user"
@@ -299,6 +300,8 @@ func logStartupDecryptFailure(logDir, configDir string, err error) {
 // "internal_name"), used as the dev-TLD project name in fqdn.IsDevTLD.
 const internalName = "qurvynex"
 
+const ExitOK = 0
+
 const defaultListenAddress = "[::]"
 
 func main() {
@@ -499,11 +502,15 @@ func run(args []string) int {
 	setCLILanguage(*langFlag, "")
 
 	if *showHelp {
-		printHelp(binaryName)
+		if err := printHelp(binaryName); err != nil {
+			return reportOutputWriteFailure(err)
+		}
 		return 0
 	}
 	if *showVersion {
-		printVersion(binaryName)
+		if err := printVersion(binaryName); err != nil {
+			return reportOutputWriteFailure(err)
+		}
 		return 0
 	}
 
@@ -716,7 +723,20 @@ func run(args []string) int {
 	auditLogMode := os.FileMode(0o600)
 	auditReaderGID := -1
 	auditLogFilename := "audit.log"
+	var dnsKeyImport *config.DNSKeyFileImport
 	if paths.IsPrivileged() {
+		settingPath, pathErr := config.PeekDNSKeyFilePath(p.Config)
+		if pathErr == nil && settingPath != "" {
+			imported, importErr := config.ReadDNSKeyFile(p.Config, settingPath)
+			if importErr != nil {
+				fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": "DNSUPDATE_TSIG_FILE " + settingPath + " " + importErr.Error()}))
+			} else {
+				dnsKeyImport = &imported
+				if imported.WarnReadable {
+					fmt.Fprintln(os.Stderr, cliWarning(binaryName, "DNSUPDATE_TSIG_FILE "+settingPath+" is readable by group or others"))
+				}
+			}
+		}
 		groupName, filename, peekErr := config.PeekAuditLogSettings(p.Config)
 		if peekErr != nil {
 			fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": peekErr.Error()}))
@@ -788,7 +808,9 @@ func run(args []string) int {
 	if !paths.IsPrivileged() {
 		if err := validateUnprivilegedPortSetting(portSetting); err != nil {
 			if term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd())) && svcmgr.CanEscalate() {
-				fmt.Println(cliTF("cli.prompt.admin_required", map[string]string{"action": "Binding a privileged port"}))
+				if code := writeCommandOutput(fmt.Sprintln(cliTF("cli.prompt.admin_required", map[string]string{"action": "Binding a privileged port"}))); code != 0 {
+					return code
+				}
 				answer, promptErr := promptLine(cliT("cli.prompt.elevate"))
 				if promptErr == nil && isAffirmative(answer) {
 					if elevateErr := svcmgr.ExecElevated(os.Args[1:]); elevateErr != nil {
@@ -804,6 +826,10 @@ func run(args []string) int {
 	}
 	if shouldDaemonizeForManager(detectServiceManager(), false, *daemonFlag, configDaemonize) && !inContainer && !maintenanceScheduler {
 		if err := Daemonize(); err != nil {
+			var outputErr stdoutWriteError
+			if errors.As(err, &outputErr) {
+				return reportOutputWriteFailure(errors.Unwrap(outputErr))
+			}
 			fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 			return 1
 		}
@@ -874,6 +900,22 @@ func run(args []string) int {
 	}
 	if err := config.MigrateLegacyDNSCredentials(p.ConfigFile, cfg); err != nil {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
+	}
+	if dnsKeyImport == nil && !paths.IsPrivileged() {
+		if settingPath := cfg.Server.TLS.LetsEncrypt.DNSCredentials["DNSUPDATE_TSIG_FILE"]; settingPath != "" {
+			if imported, importErr := config.ReadDNSKeyFile(p.Config, settingPath); importErr != nil {
+				fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": "DNSUPDATE_TSIG_FILE " + settingPath + " " + importErr.Error()}))
+			} else {
+				dnsKeyImport = &imported
+				if imported.WarnReadable {
+					fmt.Fprintln(os.Stderr, cliWarning(binaryName, "DNSUPDATE_TSIG_FILE "+settingPath+" is readable by group or others"))
+				}
+			}
+		}
+	}
+	var dnsImportedKeys []string
+	if dnsKeyImport != nil {
+		dnsImportedKeys = config.ApplyDNSKeyFileImport(cfg, *dnsKeyImport)
 	}
 	if !cfg.Server.I2P.EnabledExplicit {
 		cfg.Server.I2P.Enabled = inContainer
@@ -1004,7 +1046,7 @@ func run(args []string) int {
 	if !paths.IsPrivileged() && cfg.Server.Logs.Audit.Group != "" {
 		fmt.Fprintln(os.Stderr, cliWarning(binaryName, "audit log reader groups are ignored outside system mode"))
 	}
-	if !cfg.SecretsUnreadable() && (cfg.FirstRun() || generated || keyGenerated || keyVersionWasMissing || metricsTokensGenerated || len(webhookSecretsGenerated) > 0 || portWasGenerated || dnsCredentialsChanged || config.HasSeededConnection(cfg)) {
+	if !cfg.SecretsUnreadable() && (cfg.FirstRun() || generated || keyGenerated || keyVersionWasMissing || metricsTokensGenerated || len(webhookSecretsGenerated) > 0 || portWasGenerated || dnsCredentialsChanged || len(dnsImportedKeys) > 0 || config.HasSeededConnection(cfg)) {
 		if err := config.Save(p.ConfigFile, cfg); err != nil {
 			fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 			return 1
@@ -1269,6 +1311,9 @@ func run(args []string) int {
 		return db.InsertAuditMirror(ctx, sqlDB, mirror)
 	})
 	remoteLogs.AttachAudit(auditLog)
+	if len(dnsImportedKeys) > 0 {
+		_ = auditLog.Write(applog.Entry{Event: "config.updated", Category: "config", Severity: applog.SeverityInfo, Actor: applog.Actor{Type: "system"}, Source: "config_file", Details: map[string]any{"changed_keys": dnsImportedKeys}, Result: applog.ResultSuccess})
+	}
 	for key, wasGenerated := range map[string]bool{
 		"server.token":                          generated,
 		"server.security.encryption_key":        keyGenerated,
@@ -1281,6 +1326,9 @@ func run(args []string) int {
 	}
 	for _, key := range webhookSecretsGenerated {
 		_ = auditLog.Write(applog.Entry{Event: "config.secret_generated", Category: "config", Severity: applog.SeverityInfo, Details: map[string]any{"key": key}, Result: applog.ResultSuccess})
+	}
+	if config.LegacyWebhookSecretMigrated() {
+		_ = auditLog.Write(applog.Entry{Event: "config.secret_migrated", Category: "config", Severity: applog.SeverityInfo, Details: map[string]any{"key": "server.security.webhook_secret"}, Result: applog.ResultSuccess})
 	}
 
 	// installation_secret (AI.md PART 11 "Cryptographic Keys") backs the
@@ -1444,7 +1492,9 @@ func run(args []string) int {
 	// Email notifications (AI.md PART 17). Built before the scheduler and
 	// the HTTP server because both raise events through it.
 	notifier := newNotifier(cfg, p, fqdnHost)
-	startupNotifications(binaryName, notifier, cfg, p, fqdnHost, accessLog)
+	if code := startupNotifications(binaryName, notifier, cfg, p, fqdnHost, accessLog); code != 0 {
+		return code
+	}
 	rollbackNotice, noticeErr := updater.ConsumeRollbackNotice(p.Data)
 	if noticeErr != nil {
 		_ = accessLog.WriteLine(applog.LevelError, "update: could not read rollback notice: "+noticeErr.Error()+"\n")
@@ -1901,7 +1951,7 @@ func run(args []string) int {
 	if appName == "" {
 		appName = binaryName
 	}
-	serverbanner.PrintServerStartupBanner(serverbanner.ServerBannerInfo{
+	if err := serverbanner.PrintServerStartupBanner(serverbanner.ServerBannerInfo{
 		AppName:         appName,
 		Version:         version.Version,
 		AppMode:         mode.GetAppModeString(),
@@ -1910,7 +1960,9 @@ func run(args []string) int {
 		AdminToken:      firstRunAdminToken(cfg.FirstRun(), generated, cfg.Server.Token),
 		Lang:            cliLang,
 		ForceColor:      forceColor,
-	})
+	}); err != nil {
+		return reportOutputWriteFailure(err)
+	}
 	// Start overlays after the single banner write so their asynchronous
 	// startup messages cannot split the banner.
 	if _, resolved := srv.BuildStartupURL(""); !resolved {
@@ -1922,6 +1974,35 @@ func run(args []string) int {
 	if err := startHTTPServer(srv); err != nil {
 		fmt.Fprintln(os.Stderr, cliTF("cli.error_detail", map[string]string{"binary_name": binaryName, "error": err.Error()}))
 		return 1
+	}
+	return 0
+}
+
+func reportOutputWriteFailure(err error) int {
+	_, _ = fmt.Fprintf(os.Stderr, "Error: cannot write to standard output: %v\n", err)
+	return 74
+}
+
+func writeCommandOutput(output string) int {
+	return writeCommandOutputTo(os.Stdout, os.Stderr, output)
+}
+
+type stdoutWriteError struct{ cause error }
+
+func (e stdoutWriteError) Error() string { return e.cause.Error() }
+func (e stdoutWriteError) Unwrap() error { return e.cause }
+
+func writeCommandOutputError(out io.Writer, output string) error {
+	if _, err := fmt.Fprint(out, output); err != nil {
+		return stdoutWriteError{cause: err}
+	}
+	return nil
+}
+
+func writeCommandOutputTo(out, errOut io.Writer, output string) int {
+	if err := writeCommandOutputError(out, output); err != nil {
+		_, _ = fmt.Fprintf(errOut, "Error: cannot write to standard output: %v\n", err)
+		return 74
 	}
 	return 0
 }

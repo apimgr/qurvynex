@@ -1267,10 +1267,11 @@ func (d *deps) loggingMiddleware(next http.Handler) http.Handler {
 		defer end()
 
 		if d.metrics != nil {
+			method := metrics.NormalizeMethod(r.Method)
 			d.metrics.HTTPActiveRequests.Inc()
 			defer d.metrics.HTTPActiveRequests.Dec()
 			if r.ContentLength > 0 {
-				d.metrics.HTTPRequestSizeBytes.WithLabelValues(r.Method, metrics.NormalizePath(r.URL.Path)).Observe(float64(r.ContentLength))
+				d.metrics.HTTPRequestSizeBytes.WithLabelValues(method, metrics.NormalizePath(r.URL.Path)).Observe(float64(r.ContentLength))
 			}
 		}
 
@@ -1285,11 +1286,12 @@ func (d *deps) loggingMiddleware(next http.Handler) http.Handler {
 		}
 
 		if d.metrics != nil {
+			method := metrics.NormalizeMethod(r.Method)
 			path := metrics.NormalizePath(r.URL.Path)
 			status := strconv.Itoa(rec.status)
-			d.metrics.HTTPRequestsTotal.WithLabelValues(r.Method, path, status).Inc()
-			d.metrics.HTTPRequestDuration.WithLabelValues(r.Method, path).Observe(time.Since(start).Seconds())
-			d.metrics.HTTPResponseSizeBytes.WithLabelValues(r.Method, path).Observe(float64(rec.size))
+			d.metrics.HTTPRequestsTotal.WithLabelValues(method, path, status).Inc()
+			d.metrics.HTTPRequestDuration.WithLabelValues(method, path).Observe(time.Since(start).Seconds())
+			d.metrics.HTTPResponseSizeBytes.WithLabelValues(method, path).Observe(float64(rec.size))
 			if d.resolver != nil && d.resolver.OverlayOf(r) == OverlayTor {
 				d.metrics.RecordTorRequest()
 			}

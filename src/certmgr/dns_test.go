@@ -128,6 +128,49 @@ func TestDNSUpdateCredentialsDefaultToSHA256TSIG(t *testing.T) {
 	}
 }
 
+func TestDNSUpdateProviderAcceptsLegacySHA1TSIG(t *testing.T) {
+	const secret = "dGVzdC1zaGFyZWQta2V5"
+	address, updates, _ := startDNSUpdateTestServer(t, secret)
+	provider, err := NewDNSChallengeProvider("dnsupdate", map[string]string{
+		"DNSUPDATE_NAMESERVER":     address,
+		"DNSUPDATE_ZONES":          "example.test",
+		"DNSUPDATE_TSIG_KEY":       "test-key",
+		"DNSUPDATE_TSIG_SECRET":    secret,
+		"DNSUPDATE_TSIG_ALGORITHM": "hmac-sha1.",
+		"DNSUPDATE_DNS_TIMEOUT":    "2",
+	})
+	if err != nil {
+		t.Fatalf("construct provider with hmac-sha1.: %v", err)
+	}
+	challenge, ok := provider.(interface {
+		Present(context.Context, string, string, string) error
+	})
+	if !ok {
+		t.Fatalf("provider %T does not support Present", provider)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := challenge.Present(ctx, "example.test", "token", "key-authorization"); err != nil {
+		t.Fatalf("Present() with hmac-sha1.: %v", err)
+	}
+	update := awaitDNSUpdate(t, updates)
+	if tsig := update.IsTsig(); tsig == nil || tsig.Algorithm != "hmac-sha1." {
+		t.Fatalf("TSIG = %#v, want algorithm hmac-sha1.", tsig)
+	}
+}
+
+func TestDNSUpdateProviderRejectsMD5TSIG(t *testing.T) {
+	_, err := NewDNSChallengeProvider("dnsupdate", map[string]string{
+		"DNSUPDATE_NAMESERVER":     "127.0.0.1:53",
+		"DNSUPDATE_TSIG_KEY":       "test-key",
+		"DNSUPDATE_TSIG_SECRET":    "dGVzdC1zaGFyZWQta2V5",
+		"DNSUPDATE_TSIG_ALGORITHM": "hmac-md5.sig-alg.reg.int.",
+	})
+	if err == nil {
+		t.Fatal("provider accepted unsupported hmac-md5.sig-alg.reg.int. TSIG")
+	}
+}
+
 func TestDNSUpdateProviderRejectsWrongTSIGKey(t *testing.T) {
 	address, _, badSignatures := startDNSUpdateTestServer(t, "dHJ1ZS1rZXk")
 	provider, err := NewDNSChallengeProvider("dnsupdate", map[string]string{

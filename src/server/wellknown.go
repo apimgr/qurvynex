@@ -3,7 +3,10 @@
 package server
 
 import (
+	"crypto/sha1"
+	"encoding/base32"
 	"fmt"
+	"net/mail"
 	"log"
 	"net/http"
 	"os"
@@ -18,6 +21,7 @@ import (
 	"github.com/apimgr/qurvynex/src/apperr"
 	"github.com/apimgr/qurvynex/src/common/i18n"
 	"github.com/apimgr/qurvynex/src/config"
+	"github.com/apimgr/qurvynex/src/pgp"
 	"github.com/apimgr/qurvynex/src/routecontract"
 	"github.com/apimgr/qurvynex/src/security"
 	"github.com/apimgr/qurvynex/src/swagger"
@@ -47,6 +51,8 @@ var wellKnownAllowlist = []string{
 	"security.txt",
 	"llms.txt",
 	"pgp-key.asc",
+	"openpgpkey/hu/{hash}",
+	"openpgpkey/policy",
 }
 
 // registerWellKnownRoutes mounts /robots.txt, /llms.txt, and the whole
@@ -75,6 +81,24 @@ func (wd *wellKnownDeps) wellKnownHandler(w http.ResponseWriter, r *http.Request
 	}
 
 	entry := strings.TrimPrefix(r.URL.Path, "/.well-known/")
+	if entry == "openpgpkey/policy" {
+		if !wd.wkdEnabled(r) {
+			sendError(w, r, apperr.New(apperr.CodeNotFound))
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	if strings.HasPrefix(entry, "openpgpkey/hu/") {
+		if !wd.wkdEnabled(r) || !wd.wkdAddressMatches(r, strings.TrimPrefix(entry, "openpgpkey/hu/")) {
+			sendError(w, r, apperr.New(apperr.CodeNotFound))
+			return
+		}
+		wd.wkdKeyHandler(w, r)
+		return
+	}
 	// The bare directory must not list an index, and a nested path under
 	// a flat entry is not a different resource — both are 404.
 	if entry == "" || strings.Contains(entry, "/") {
@@ -99,6 +123,75 @@ func (wd *wellKnownDeps) wellKnownHandler(w http.ResponseWriter, r *http.Request
 		wd.pgpKeyHandler(w, r)
 	default:
 		sendError(w, r, apperr.New(apperr.CodeNotFound))
+	}
+}
+
+// wkdEnabled reports whether the security key can be published through the
+// direct Web Key Directory for the clearnet host that served this request.
+func (wd *wellKnownDeps) wkdEnabled(r *http.Request) bool {
+	if !wd.hasPGPKey() {
+		return false
+	}
+	contact := wd.securityContact(r)
+	address, err := mail.ParseAddress(contact)
+	if err != nil || address.Address == "" {
+		return false
+	}
+	_, host, _ := wd.resolver.GetURLVars(r)
+	separator := strings.LastIndexByte(address.Address, '@')
+	if separator <= 0 || separator == len(address.Address)-1 {
+		return false
+	}
+	return strings.EqualFold(strings.TrimSpace(address.Address[separator+1:]), host)
+}
+
+// wkdAddressMatches accepts only the hash of the configured security
+// contact's local part, as required by the Web Key Directory protocol.
+func (wd *wellKnownDeps) wkdAddressMatches(r *http.Request, supplied string) bool {
+	if strings.Contains(supplied, "/") || len(supplied) != 32 {
+		return false
+	}
+	address, err := mail.ParseAddress(wd.securityContact(r))
+	if err != nil {
+		return false
+	}
+	separator := strings.LastIndexByte(address.Address, '@')
+	if separator <= 0 || separator == len(address.Address)-1 {
+		return false
+	}
+	localBytes := []byte(address.Address[:separator])
+	for i, b := range localBytes {
+		if b >= 'A' && b <= 'Z' {
+			localBytes[i] = b + ('a' - 'A')
+		}
+	}
+	digest := sha1.Sum(localBytes)
+	hash := base32.NewEncoding("ybndrfg8ejkmcpqxot1uwisza345h769").WithPadding(base32.NoPadding).EncodeToString(digest[:])
+	return supplied == hash
+}
+
+// wkdKeyHandler serves the stored public key in binary OpenPGP form.
+func (wd *wellKnownDeps) wkdKeyHandler(w http.ResponseWriter, r *http.Request) {
+	armored, err := os.ReadFile(wd.pgpPublicKeyPath())
+	if err != nil {
+		sendError(w, r, apperr.New(apperr.CodeNotFound))
+		return
+	}
+	entities, err := pgp.ParsePublic(string(armored))
+	if err != nil || len(entities) == 0 {
+		sendError(w, r, apperr.New(apperr.CodeNotFound))
+		return
+	}
+	var body strings.Builder
+	if err := entities[0].Serialize(&body); err != nil {
+		sendError(w, r, apperr.New(apperr.CodeNotFound))
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write([]byte(body.String()))
 	}
 }
 

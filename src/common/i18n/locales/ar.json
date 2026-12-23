@@ -888,6 +888,7 @@
       "import_confirmation": "استيراد مفاتيح هوية Tor إجراء دائم. هل تريد المتابعة؟ [y/N] ",
       "keys_imported": "تم استيراد المفاتيح: {address}",
       "no_server": "خطأ: لم يُعثر على خادم قيد التشغيل — ابدأ الخادم أولًا",
+      "token_rejected": "خطأ: تم رفض رمز المشغّل",
       "binary_success": "✓ ملف Tor التنفيذي: {binary}"
     },
     "email": {

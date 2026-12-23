@@ -126,8 +126,7 @@ func runTokenMaintenance(binaryName string, resolved paths.Paths, args []string)
 			}
 		}
 		if _, err := fmt.Fprintln(os.Stdout, cliTF("cli.token.revoked", map[string]string{"prefix": argAt(args, 1)})); err != nil {
-			fmt.Fprintln(os.Stderr, cliTF("cli.token.write_failed", map[string]string{"binary_name": binaryName, "error": err.Error()}))
-			return 1
+			return reportOutputWriteFailure(err)
 		}
 		return 0
 	}
@@ -137,8 +136,7 @@ func runTokenMaintenance(binaryName string, resolved paths.Paths, args []string)
 		return 1
 	}
 	if _, err := fmt.Fprintln(os.Stdout, cliT("cli.token.list_header")); err != nil {
-		fmt.Fprintln(os.Stderr, cliTF("cli.token.write_list_failed", map[string]string{"binary_name": binaryName, "error": err.Error()}))
-		return 1
+		return reportOutputWriteFailure(err)
 	}
 	for _, token := range tokens {
 		name := token.Name
@@ -146,8 +144,7 @@ func runTokenMaintenance(binaryName string, resolved paths.Paths, args []string)
 			name = "-"
 		}
 		if _, err := fmt.Fprintf(os.Stdout, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", token.TokenPrefix, token.Kind, token.OwnerID, name, token.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"), tokenLastUsed(token.LastUsedAt), token.Status()); err != nil {
-			fmt.Fprintln(os.Stderr, cliTF("cli.token.write_list_failed", map[string]string{"binary_name": binaryName, "error": err.Error()}))
-			return 1
+			return reportOutputWriteFailure(err)
 		}
 	}
 	return 0

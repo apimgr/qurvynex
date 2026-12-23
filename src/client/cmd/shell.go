@@ -42,37 +42,37 @@ func runShell(out, errOut io.Writer, binaryName, command, shellArg string, langu
 	}
 	switch command {
 	case "", "help", "--help", "-h":
-		if _, err := fmt.Fprintln(out, i18n.TranslateFormat(lang, "client.shell_help", map[string]string{"binary": binaryName, "shells": strings.Join(supportedShells, ", ")})); err != nil {
-			return ExitError
+		if _, err := fmt.Fprintf(out, "%s\n\nExit Codes (0 success, 1 error, 2 usage; the codes above 2 this command can return):\n74  I/O error (the output could not be written)\n", i18n.TranslateFormat(lang, "client.shell_help", map[string]string{"binary": binaryName, "shells": strings.Join(supportedShells, ", ")})); err != nil {
+			return outputWriteFailure(errOut, err)
 		}
 		return ExitOK
 	case "completions":
 		shellName, err := resolveShell(shellArg)
 		if err != nil {
 			if _, writeErr := fmt.Fprintln(errOut, shellErrorMessage(lang, binaryName, err)); writeErr != nil {
-				return ExitError
+				return ExitIOError
 			}
 			return ExitUsage
 		}
 		if _, err := fmt.Fprint(out, completionScript(binaryName, shellName)); err != nil {
-			return ExitError
+			return outputWriteFailure(errOut, err)
 		}
 		return ExitOK
 	case "init":
 		shellName, err := resolveShell(shellArg)
 		if err != nil {
 			if _, writeErr := fmt.Fprintln(errOut, shellErrorMessage(lang, binaryName, err)); writeErr != nil {
-				return ExitError
+				return ExitIOError
 			}
 			return ExitUsage
 		}
 		if _, err := fmt.Fprint(out, initSnippet(binaryName, shellName)); err != nil {
-			return ExitError
+			return outputWriteFailure(errOut, err)
 		}
 		return ExitOK
 	default:
 		if _, err := fmt.Fprintln(errOut, i18n.TranslateFormat(lang, "client.shell_unknown", map[string]string{"binary": binaryName, "command": command})); err != nil {
-			return ExitError
+			return ExitIOError
 		}
 		return ExitUsage
 	}

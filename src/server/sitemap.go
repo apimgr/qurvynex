@@ -52,8 +52,8 @@ func (sd *sitemapDeps) registerSitemapRoutes(r chi.Router) {
 	sd.registerFeedRoutes(r)
 	r.Get("/sitemap.xml", sd.sitemapHandler)
 	r.Head("/sitemap.xml", sd.sitemapHandler)
-	r.Get("/sitemap-{part:[0-9]+}.xml", sd.sitemapPartHandler)
-	r.Head("/sitemap-{part:[0-9]+}.xml", sd.sitemapPartHandler)
+	r.Get("/sitemap-{n:[0-9]+}.xml", sd.sitemapPartHandler)
+	r.Head("/sitemap-{n:[0-9]+}.xml", sd.sitemapPartHandler)
 }
 
 func (sd *sitemapDeps) brandingAssetHandler(kind string) http.HandlerFunc {
@@ -282,7 +282,7 @@ func (sd *sitemapDeps) sitemapHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func (sd *sitemapDeps) sitemapPartHandler(w http.ResponseWriter, r *http.Request) {
-	part, err := strconv.Atoi(chi.URLParam(r, "part"))
+	part, err := strconv.Atoi(chi.URLParam(r, "n"))
 	if err != nil || part < 1 {
 		sendError(w, r, apperr.New(apperr.CodeNotFound))
 		return

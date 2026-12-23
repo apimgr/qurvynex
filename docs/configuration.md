@@ -665,9 +665,16 @@ up under `ssl-external/` and rewritten into `config_dir/ssl/` on restore.
 For DNS-01, set `ssl.letsencrypt.dns_provider` to the lego provider
 name and put a flat map of that provider's environment variable names under
 `ssl.letsencrypt.dns_credentials`. Credential values are encrypted at
-rest in `secrets.yml`. For example, Cloudflare accepts
-`CF_DNS_API_TOKEN`; credentials are stored in `secrets.yml` and never
-exposed by an API or view.
+rest in `secrets.yml`. `DNSUPDATE_TSIG_FILE` may point to a BIND
+`tsig-keygen` file or certbot `dns-rfc2136` credentials file. Relative paths
+are resolved under `config_dir/ssl/`; absolute paths are used as given. The
+file is read at startup and never modified. Its TSIG key, secret, and
+algorithm are imported into encrypted credentials; its path stays in
+`server.yml`. Certbot's server and optional port populate
+`DNSUPDATE_NAMESERVER` only when that setting is empty. The file must be a
+regular file, and group or other read permission produces a warning.
+For example, Cloudflare accepts `CF_DNS_API_TOKEN`; credentials are stored in
+`secrets.yml` and never exposed by an API or view.
 The complete provider list and each provider's variable names are maintained
 by [lego](https://go-acme.github.io/lego/dns/). A configured DNS provider is
 validated at startup and before certificate issuance. Failed validation

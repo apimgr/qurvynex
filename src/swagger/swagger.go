@@ -19,6 +19,7 @@ type operation struct {
 	Description    string                `json:"description"`
 	XDescription   string                `json:"x-description"`
 	OperationID    string                `json:"operationId"`
+	XListed        *bool                 `json:"x-listed,omitempty"`
 	MountCondition string                `json:"x-mounted-when,omitempty"`
 	Tags           []string              `json:"tags,omitempty"`
 	Parameters     []any                 `json:"parameters,omitempty"`
@@ -42,7 +43,8 @@ func DocumentWithRegistry(registry *routecontract.Registry, serverURL string, la
 	errorResponse := map[string]any{"description": "Request failed", "content": map[string]any{"application/json": map[string]any{"schema": map[string]any{"$ref": "#/components/schemas/APIError"}}}}
 	paths := map[string]map[string]operation{}
 	for _, route := range RouteAnnotationsForRegistry(registry, lang) {
-		if route.Internal || !route.Listed {
+		protectedAPI := isProtectedAPIRoute(route)
+		if route.Internal || (!route.Listed && !protectedAPI) {
 			continue
 		}
 		responseModel, _ := route.Response.(routecontract.ModelRef)
@@ -68,6 +70,10 @@ func DocumentWithRegistry(registry *routecontract.Registry, serverURL string, la
 		}
 		description := i18n.Translate(lang, "swagger.description.operation")
 		op := operation{Summary: route.Summary, Description: description, XDescription: description, OperationID: route.OperationID, MountCondition: route.MountCondition, Tags: []string{operationTag(route.Path)}, Responses: responses}
+		if protectedAPI {
+			listed := false
+			op.XListed = &listed
+		}
 		for _, part := range strings.Split(route.Path, "/") {
 			if strings.HasPrefix(part, "{") && strings.HasSuffix(part, "}") {
 				name := strings.TrimSuffix(strings.TrimPrefix(part, "{"), "}")
@@ -329,6 +335,13 @@ func operationTag(path string) string {
 	return "Server"
 }
 
+func isProtectedAPIRoute(route Route) bool {
+	if route.Auth != routecontract.AuthOperator && route.Auth != routecontract.AuthService {
+		return false
+	}
+	return strings.HasPrefix(route.Path, "/api/") || strings.HasPrefix(route.Path, "/cli/") || route.Path == "/mcp"
+}
+
 // Handler serves the generated JSON specification directly.
 func Handler(serverURL func(*http.Request) string, title ...func(*http.Request) string) http.Handler {
 	return HandlerWithRegistry(RouteRegistry(), serverURL, title...)
@@ -375,11 +388,29 @@ func HandlerWithRegistryAndMount(registry *routecontract.Registry, serverURL fun
 }
 
 func filterUnmountedOperations(document map[string]any, registry *routecontract.Registry, conditionEnabled func(string) bool) {
-	if registry == nil || conditionEnabled == nil {
-		return
-	}
 	paths, ok := document["paths"].(map[string]any)
 	if !ok {
+		return
+	}
+	for path, rawOperations := range paths {
+		operations, ok := rawOperations.(map[string]any)
+		if !ok {
+			continue
+		}
+		for method, rawOperation := range operations {
+			operation, ok := rawOperation.(map[string]any)
+			if !ok {
+				continue
+		}
+			if listed, exists := operation["x-listed"].(bool); exists && !listed {
+				delete(operations, method)
+			}
+		}
+		if len(operations) == 0 {
+			delete(paths, path)
+		}
+	}
+	if registry == nil || conditionEnabled == nil {
 		return
 	}
 	for _, route := range registry.Snapshot() {
