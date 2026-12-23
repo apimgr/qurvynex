@@ -23,8 +23,8 @@ case "$negotiation_script_path" in
   *) negotiation_script_path="$PWD/$negotiation_script_path" ;;
 esac
 tests_dir="$(cd "${negotiation_script_path%/*}" && pwd -P)"
-# shellcheck source=tests/assert.sh
-. "$tests_dir/assert.sh"
+# shellcheck source=tests/common.sh
+. "$tests_dir/common.sh"
 
 base_url="${1:-${BASE_URL:-http://127.0.0.1:8090}}"
 api_version="${API_VERSION:-v1}"

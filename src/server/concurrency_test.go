@@ -12,7 +12,7 @@ import (
 func TestConcurrencyLimitBoundsActiveRequestsAndShedsExcess(t *testing.T) {
 	started := make(chan struct{}, 1)
 	release := make(chan struct{})
-	d := &deps{cors: config.CORS{AllowedOrigins: []string{"https://client.example"}}}
+	d := &deps{cors: config.CORS{Policy: "https://client.example", HasPolicy: true, AllowedOrigins: []string{"https://client.example"}}}
 	handler := d.corsMiddleware(concurrencyLimitMiddleware(1)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		started <- struct{}{}
 		<-release

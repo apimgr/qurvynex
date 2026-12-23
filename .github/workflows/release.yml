@@ -198,7 +198,8 @@ jobs:
       # SBOM tooling lives in the build image — never install it on the runner
       - name: Generate SBOM (CycloneDX)
         run: |
-          timeout -k 30 3600 docker run --rm --no-healthcheck --name "${{ env.PROJECT_NAME }}-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)" -v "$PWD":/app -w /app -e CGO_ENABLED=0 -e GOFLAGS=-buildvcs=false casjaysdev/go:latest \
+          RUN_ID="$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)"
+          timeout -k 30 3600 docker run --rm --no-healthcheck --memory=8g --cpus=2 --cpu-shares=256 --name "${{ env.PROJECT_NAME }}-${RUN_ID}" -v "$PWD":/app -w /app -e CGO_ENABLED=0 -e GOFLAGS=-buildvcs=false casjaysdev/go:latest \
             cyclonedx-gomod mod -json -output "binaries/${{ env.PROJECT_NAME }}-${{ env.VERSION }}-sbom.cdx.json"
 
       - name: Generate checksums

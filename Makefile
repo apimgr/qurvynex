@@ -9,6 +9,8 @@ PROJECT_ORG := $(shell remote=$$(git remote get-url origin 2>/dev/null || true);
 endif
 
 # INTERNAL_NAME: the frozen identity from IDEA.md (internal_name), PROJECT_NAME on first run (PART 0)
+export PROJECT_NAME
+
 INTERNAL_NAME := $(shell sed -n 's/^internal_name:[[:space:]]*//p' IDEA.md 2>/dev/null | head -n1 | tr -d '[:space:]')
 ifeq ($(INTERNAL_NAME),)
 INTERNAL_NAME := $(PROJECT_NAME)
@@ -75,7 +77,7 @@ DOCKER_CPU_SHARES ?= 256
 
 # Hard ceiling in seconds for ONE container run, so a hung step can never hold a container for hours (raise it for a very long cross-compile)
 DOCKER_TIMEOUT ?= 3600
-TEST_NETWORK ?= $(PROJECT_NAME)-test-net
+TEST_NETWORK := $(PROJECT_NAME)-$(shell head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)
 export TEST_NETWORK
 
 # GO_DOCKER_RUN: shared docker run prefix (no image) so targets can add mounts before the image
@@ -216,15 +218,11 @@ docker:
 test:
 	@mkdir -p $(PROJECT_TMP_DIR)/runs $(GO_CACHE) $(GO_BUILD)
 	@set -eu; \
-		network_created=0; \
-		if ! docker network inspect "$(TEST_NETWORK)" >/dev/null 2>&1; then \
-			docker network create --driver bridge "$(TEST_NETWORK)" >/dev/null; \
-			network_created=1; \
-		fi; \
-		cleanup_test_network() { if [ "$$network_created" -eq 1 ]; then docker network rm "$(TEST_NETWORK)" >/dev/null; fi; }; \
+		cleanup_test_network() { docker network rm "$(TEST_NETWORK)" >/dev/null 2>&1 || true; }; \
 		trap cleanup_test_network EXIT; \
 		trap 'exit 130' INT; \
 		trap 'exit 143' TERM; \
+		timeout -k 30 $(DOCKER_TIMEOUT) docker network create --driver bridge "$(TEST_NETWORK)" >/dev/null; \
 		echo "Running tests with coverage..."; \
 		$(GO_DOCKER_RUN) --network "$(TEST_NETWORK)" casjaysdev/go:latest sh -c ' \
 			set -eu; \

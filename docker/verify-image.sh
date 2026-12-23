@@ -10,24 +10,28 @@ if [ -z "$image" ]; then
   exit 2
 fi
 
-project_name="${PROJECT_NAME:-qurvynex}"
+project_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 timeout_seconds="${DOCKER_TIMEOUT:-3600}"
+export DOCKER_TIMEOUT="$timeout_seconds"
+# shellcheck source=tests/common.sh
+. "$project_dir/tests/common.sh"
 require_overlay="${REQUIRE_OVERLAY:-0}"
-container_name="$project_name-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)"
-
-__docker() {
-  timeout -k 30 "$timeout_seconds" docker "$@"
-}
+run_id="$(__random_suffix)"
+container_name="$project_name-runtime-$run_id"
+network_name="$project_name-$run_id"
 
 __cleanup() {
-  __docker rm -fv "$container_name" >/dev/null 2>&1 || true
+  __docker stop --time 10 "$container_name" >/dev/null 2>&1 || true
+  __docker rm -v "$container_name" >/dev/null 2>&1 || true
+  __docker network rm "$network_name" >/dev/null 2>&1 || true
 }
 trap __cleanup EXIT INT TERM
+__docker network create --driver bridge "$network_name" >/dev/null
 
 printf 'Checking required runtime commands in %s...\n' "$image"
 # The single-quoted program must expand variables inside the image's shell.
 # shellcheck disable=SC2016
-__docker run --rm --no-healthcheck --name "$project_name-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)" --entrypoint sh "$image" \
+__docker run --rm --no-healthcheck --name "$container_name" --network "$network_name" --memory="${DOCKER_MEM:-8g}" --cpus="${DOCKER_CPUS:-2}" --cpu-shares="${DOCKER_CPU_SHARES:-256}" --entrypoint sh "$image" \
   -c '
     for command in git bash curl tor i2pd tini; do
       command -v "$command" >/dev/null || exit 1
@@ -35,7 +39,7 @@ __docker run --rm --no-healthcheck --name "$project_name-$(head -c6 /dev/urandom
     test -s /usr/share/zoneinfo/UTC && test -s /etc/ssl/certs/ca-certificates.crt
   '
 
-__docker run --detach --rm --name "$container_name" -p 127.0.0.1::80 "$image" >/dev/null
+__docker run --detach --rm --name "$container_name" --network "$network_name" --memory="${DOCKER_MEM:-8g}" --cpus="${DOCKER_CPUS:-2}" --cpu-shares="${DOCKER_CPU_SHARES:-256}" -p 127.0.0.1::80 "$image" >/dev/null
 host_port="$(__docker port "$container_name" 80/tcp | sed 's/.*://')"
 if [ -z "$host_port" ]; then
   printf 'could not resolve the published application port for %s\n' "$container_name" >&2

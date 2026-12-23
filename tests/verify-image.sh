@@ -10,4 +10,6 @@ case "$test_script_path" in
   *) test_script_path="$PWD/$test_script_path" ;;
 esac
 test_script_dir="$(cd "${test_script_path%/*}" && pwd -P)"
+# shellcheck source=tests/common.sh
+. "$test_script_dir/common.sh"
 exec bash "$test_script_dir/../docker/verify-image.sh" "$@"

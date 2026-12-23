@@ -41,6 +41,7 @@ import (
 	"github.com/apimgr/qurvynex/src/cache"
 	"github.com/apimgr/qurvynex/src/config"
 	"github.com/apimgr/qurvynex/src/db"
+	"github.com/apimgr/qurvynex/src/fqdn"
 	"github.com/apimgr/qurvynex/src/geoip"
 	"github.com/apimgr/qurvynex/src/metrics"
 	"github.com/apimgr/qurvynex/src/notify"
@@ -677,22 +678,19 @@ func (d *deps) corsMiddleware(next http.Handler) http.Handler {
 func corsOriginAllowed(cors config.CORS, resolver *ProxyResolver, r *http.Request, origin string) (allowed, explicit bool) {
 	policy := strings.TrimSpace(cors.Policy)
 	if policy == "*" || (policy == "" && !cors.HasPolicy) {
-		if len(cors.AllowedOrigins) == 0 {
-			return true, false
-		}
-		return originAllowed(cors, origin)
+		return true, false
 	}
 	if policy == "" {
 		return false, false
 	}
 	var explicitOrigins []string
-	allowFQDN, allowRemote := false, false
+	allowFQDN := false
 	for _, item := range strings.Split(policy, ",") {
 		switch item = strings.TrimSpace(item); item {
 		case "fqdn":
 			allowFQDN = true
 		case "remote":
-			allowRemote = true
+			continue
 		case "*":
 			return true, false
 		case "":
@@ -704,18 +702,18 @@ func corsOriginAllowed(cors config.CORS, resolver *ProxyResolver, r *http.Reques
 	if allowed, _ := originAllowed(config.CORS{AllowedOrigins: explicitOrigins}, origin); allowed {
 		return true, true
 	}
+	for _, domain := range fqdn.GetAllDomains() {
+		if strings.EqualFold("https://"+domain, origin) {
+			return true, true
+		}
+	}
 	if resolver != nil {
-		if allowRemote && resolver.IsLearnedCORSOrigin(origin) {
+		if resolver.IsLearnedCORSOrigin(origin) {
 			return true, true
 		}
 		if allowFQDN {
 			_, err := url.Parse(origin)
 			if err == nil {
-				for _, domain := range resolver.ConfiguredDomains() {
-					if strings.EqualFold("https://"+domain, origin) {
-						return true, true
-					}
-				}
 				proto, resolvedHost, port := resolver.GetURLVars(r)
 				if port != "" && port != "80" && port != "443" {
 					resolvedHost += ":" + port

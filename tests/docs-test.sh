@@ -23,7 +23,7 @@ fi
 
 docs_image="${QURVYNEX_MKDOCS_IMAGE:-squidfunk/mkdocs-material:latest}"
 container_name="$project_name-$(__random_suffix)"
-network_name="$project_name-docs-$(__random_suffix)"
+network_name="$project_name-$(__random_suffix)"
 network_created=0
 test_dir=""
 

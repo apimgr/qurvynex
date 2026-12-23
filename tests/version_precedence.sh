@@ -9,6 +9,8 @@ case "$version_script_path" in
 esac
 version_script_dir="$(cd "${version_script_path%/*}" && pwd -P)"
 project_dir="$(cd "$version_script_dir/.." && pwd -P)"
+# shellcheck source=tests/common.sh
+. "$project_dir/tests/common.sh"
 project_tmp_dir="${PROJECT_TMP_DIR:-${TMPDIR:-$HOME/.local/tmp}/apimgr/qurvynex}"
 temp_base="$project_tmp_dir/runs"
 mkdir -p "$temp_base"

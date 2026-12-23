@@ -107,10 +107,8 @@ case "$perf_nofile_limit" in
     exit 69
     ;;
 esac
-# shellcheck disable=SC2154
-container_name="$project_name-$(__random_suffix)-perf-$mode"
-server_container_name="$container_name-server"
-network_name="$container_name-net"
+server_container_name="$project_name-server-$(__random_suffix)"
+network_name="$project_name-$(__random_suffix)"
 network_created=0
 test_dir=""
 report_file=""
@@ -292,13 +290,14 @@ IFS=$'\t' read -r _ server_static_ip network_prefix <"$test_dir/address-plan"
 } >"$report_file"
 
 server_test_timeout="$test_timeout"
-timeout -k 30 "$docker_timeout" docker run --detach --no-healthcheck \
+__docker run --detach --no-healthcheck \
   --name "$server_container_name" \
   --network "$network_name" \
   --ip "$server_static_ip" \
   --network-alias "$project_name-perf-server" \
   --memory="$server_memory" \
   --cpus="$server_cpus" \
+  --cpu-shares="${DOCKER_CPU_SHARES:-256}" \
   --ulimit "nofile=$perf_nofile_limit:$perf_nofile_limit" \
   -v "$project_dir:/app" \
   -v "$go_cache:/usr/local/share/go/pkg/mod" \
@@ -353,7 +352,7 @@ for shard_index in $(seq 0 $((generator_count - 1))); do
   if [ "$shard_index" -lt "$remainder" ]; then
     shard_connections=$((shard_connections + 1))
   fi
-  generator_name="$container_name-gen-$shard_index"
+  generator_name="$project_name-generator-$(__random_suffix)"
   IFS=$'\t' read -r _ planned_index generator_primary source_addresses < <(sed -n "$((shard_index + 2))p" "$test_dir/address-plan")
   if [ "$planned_index" -ne "$shard_index" ]; then
     printf 'ERROR: invalid source-address plan for generator %s\n' "$shard_index" >&2
@@ -365,13 +364,14 @@ for shard_index in $(seq 0 $((generator_count - 1))); do
   generator_command='printf "%s\n" "$QURVYNEX_PERF_SOURCE_ADDRESSES" | tr "," "\n" | sed "1d" | \
     while IFS= read -r source_address; do ip addr add "$source_address/$QURVYNEX_PERF_NETWORK_PREFIX" dev eth0; done; \
     exec go test -v ./src/server -run "^${QURVYNEX_PERF_TEST_NAME}$" -count=1 -timeout "$QURVYNEX_PERF_TEST_TIMEOUT"'
-  timeout -k 30 "$docker_timeout" docker run --rm --no-healthcheck \
+  __docker run --rm --no-healthcheck \
     --name "$generator_name" \
     --network "$network_name" \
     --ip "$generator_primary" \
     --cap-add NET_ADMIN \
     --memory="$generator_memory" \
     --cpus="$generator_cpus" \
+    --cpu-shares="${DOCKER_CPU_SHARES:-256}" \
     --ulimit "nofile=$perf_nofile_limit:$perf_nofile_limit" \
     -v "$project_dir:/app" \
     -v "$go_cache:/usr/local/share/go/pkg/mod" \

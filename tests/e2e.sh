@@ -33,11 +33,11 @@ e2e_script_dir="$(cd "${e2e_script_path%/*}" && pwd -P)"
 
 browser_image="${E2E_BROWSER_IMAGE:-chromedp/headless-shell:latest}"
 run_id="$(__random_suffix)"
-network_name="$project_name-e2e-$run_id"
+network_name="$project_name-$run_id"
 TEST_NETWORK="$network_name"
 export TEST_NETWORK
 network_created=0
-browser_name="$project_name-$run_id"
+browser_name="$project_name-browser-$run_id"
 runner_name="$project_name-$(__random_suffix)"
 runner_host="$runner_name.example.com"
 e2e_port="${E2E_PORT:-64123}"
@@ -48,8 +48,10 @@ keep_artifacts=0
 # shellcheck disable=SC2329
 __cleanup() {
   trap - EXIT INT TERM
-  __docker rm -fv "$runner_name" >/dev/null 2>&1 || true
-  __docker rm -fv "$browser_name" >/dev/null 2>&1 || true
+  __docker stop --time 10 "$runner_name" >/dev/null 2>&1 || true
+  __docker rm -v "$runner_name" >/dev/null 2>&1 || true
+  __docker stop --time 10 "$browser_name" >/dev/null 2>&1 || true
+  __docker rm -v "$browser_name" >/dev/null 2>&1 || true
   if [ "$network_created" -eq 1 ]; then __docker network rm "$network_name" >/dev/null 2>&1 || true; fi
   if [ -n "$temp_dir" ] && [ -d "$temp_dir" ]; then
     if [ "$keep_artifacts" = "1" ]; then
@@ -93,7 +95,7 @@ __section "Browser: $browser_image"
 # The server drops to its dedicated uid, so it must traverse the bind mount
 # root to reach its private per-run directory beneath it.
 chmod 0711 "$temp_dir"
-__docker run -d --rm \
+__docker run -d --rm --no-healthcheck \
   --name "$browser_name" \
   --network "$network_name" \
   --memory="${E2E_BROWSER_MEMORY:-2g}" --cpus="${E2E_BROWSER_CPUS:-2}" --cpu-shares="${DOCKER_CPU_SHARES:-256}" \

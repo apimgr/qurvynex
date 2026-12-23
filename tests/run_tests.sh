@@ -18,6 +18,8 @@ case "$run_script_path" in
   *) run_script_path="$PWD/$run_script_path" ;;
 esac
 script_dir="$(cd "${run_script_path%/*}" && pwd -P)"
+# shellcheck source=tests/common.sh
+. "$script_dir/common.sh"
 if ! command -v docker >/dev/null 2>&1; then
   printf 'ERROR: docker not found: the basic test suite requires Docker\n' >&2
   printf 'Install Docker: https://docker.com/\n' >&2

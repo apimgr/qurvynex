@@ -26,13 +26,14 @@ docker_script_dir="$(cd "${docker_script_path%/*}" && pwd -P)"
 . "$docker_script_dir/common.sh"
 
 container_name="$project_name-$(__random_suffix)"
-test_network="${TEST_NETWORK:-$project_name-test-net}"
+test_network="${TEST_NETWORK:-$project_name-$(__random_suffix)}"
 network_created=0
 temp_dir=""
 
 __cleanup() {
   trap - EXIT INT TERM
-  __docker rm -fv "$container_name" >/dev/null 2>&1 || true
+  __docker stop --time 10 "$container_name" >/dev/null 2>&1 || true
+  __docker rm -v "$container_name" >/dev/null 2>&1 || true
   if [ "$network_created" -eq 1 ]; then __docker network rm "$test_network" >/dev/null; fi
   if [ -n "$temp_dir" ] && [ -d "$temp_dir" ]; then
     if [ -d "$temp_dir" ]; then rm -r -- "$temp_dir"; fi

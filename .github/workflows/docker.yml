@@ -40,7 +40,8 @@ jobs:
           TMP_ROOT="${TMPDIR:-$HOME/.local/tmp}"
           PROJECT_TMP_DIR="$TMP_ROOT/apimgr/qurvynex"
           mkdir -p "$PROJECT_TMP_DIR/go/mod" "$PROJECT_TMP_DIR/go/build"
-          timeout -k 30 3600 docker run --rm --no-healthcheck --name "qurvynex-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)" \
+          RUN_ID="$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)"
+          timeout -k 30 3600 docker run --rm --no-healthcheck --memory=8g --cpus=2 --cpu-shares=256 --name "qurvynex-${RUN_ID}" \
             -v "$PWD:/app" \
             -v "$PROJECT_TMP_DIR:$PROJECT_TMP_DIR" \
             -v "$PROJECT_TMP_DIR/go/mod:/usr/local/share/go/pkg/mod" \

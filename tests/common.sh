@@ -166,7 +166,9 @@ __have_cmd() {
   command -v -- "$1" >/dev/null 2>&1
 }
 
-# Bounds Docker operations and forwards termination to the container.
+# Runs a bounded Docker command with the project's default timeout.
 __docker() {
-  timeout -k 30 "${DOCKER_TIMEOUT:-3600}" docker "$@"
+  local command="${1:-}"
+  shift || true
+  timeout -k 30 "${DOCKER_TIMEOUT:-3600}" docker "$command" "$@"
 }

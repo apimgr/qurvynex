@@ -219,6 +219,13 @@ config files win over built-in defaults.
 | `QURVYNEX_OUTPUT_COLOR` | per-process terminal color preference |
 | `QURVYNEX_OUTPUT_EMOJI` | per-process emoji preference (`true`/`false`); `TERM=dumb` always disables emojis |
 
+`web.cors` defaults to `*`, allowing every origin without credentials;
+`DOMAIN` and trusted-proxy learned origins do not narrow it. An empty value
+disables CORS. Any other value selects an additive list of comma-separated
+origins or the `fqdn` and `remote` keywords, every `DOMAIN` host as an HTTPS
+origin, and trusted-proxy learned origins. Credentials are allowed only for a
+matching list origin. See the [full configuration reference](docs/configuration.md#cors-and-csrf).
+
 If the kernel cannot create IPv6 sockets, the default `[::]` listener falls
 back to `0.0.0.0` with one warning. Explicitly choosing `0.0.0.0` remains
 IPv4-only.

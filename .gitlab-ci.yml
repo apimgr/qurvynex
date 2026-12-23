@@ -140,10 +140,11 @@ image-build:
   script:
     - timeout -k 30 3600 docker build -t local/scan-target:ci -f docker/Dockerfile .
     - timeout -k 30 3600 bash docker/verify-image.sh local/scan-target:ci
-    - timeout -k 30 60 docker save local/scan-target:ci -o image.tar
+    - mkdir -p binaries
+    - timeout -k 30 60 docker save local/scan-target:ci -o binaries/image.tar
   artifacts:
     paths:
-      - image.tar
+      - binaries/image.tar
     expire_in: 1 hour
   rules:
     - exists:
@@ -156,7 +157,7 @@ image-scan:
     entrypoint: [""]
   needs: [image-build]
   script:
-    - trivy image --exit-code 1 --severity CRITICAL,HIGH --input image.tar
+    - trivy image --exit-code 1 --severity CRITICAL,HIGH --input binaries/image.tar
   rules:
     - exists:
         - docker/Dockerfile

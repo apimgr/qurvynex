@@ -549,7 +549,7 @@ func TestCSRFMiddlewareBypassesBearerAuth(t *testing.T) {
 
 func TestCORSMiddlewareWildcardWithoutCredentials(t *testing.T) {
 	d := testDeps(t)
-	d.cors = config.CORS{Policy: "*", HasPolicy: true}
+	d.cors = config.CORS{Policy: "*", HasPolicy: true, AllowedOrigins: []string{"https://only.example.com"}}
 
 	h := d.corsMiddleware(okHandler())
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -627,6 +627,29 @@ func TestCORSMiddlewareAllowsLearnedDomain(t *testing.T) {
 		d.corsMiddleware(okHandler()).ServeHTTP(rec, req)
 		if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "" {
 			t.Errorf("Access-Control-Allow-Origin = %q for %q, want empty", got, origin)
+		}
+	}
+}
+
+func TestCORSMiddlewareListPolicyAddsDomainAndLearnedOrigins(t *testing.T) {
+	t.Setenv("DOMAIN", "configured.example.org")
+	d := testDeps(t)
+	d.cors = config.CORS{Policy: "https://explicit.example.net", HasPolicy: true, AllowedOrigins: []string{"https://explicit.example.net"}}
+	d.resolver = NewProxyResolver(nil)
+	d.resolver.ConfigureDomainLearning(config.URLDetection{Learning: true, MinSamples: 2, SampleWindow: "5m", LiveReload: true}, false, "qurvynex", nil)
+	d.resolver.observeTrustedURL("learned.configured.example.org", "https", "443")
+	d.resolver.observeTrustedURL("learned.configured.example.org", "https", "443")
+
+	for _, origin := range []string{"https://configured.example.org", "https://learned.configured.example.org", "https://explicit.example.net"} {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.Header.Set("Origin", origin)
+		rec := httptest.NewRecorder()
+		d.corsMiddleware(okHandler()).ServeHTTP(rec, req)
+		if got := rec.Header().Get("Access-Control-Allow-Origin"); got != origin {
+			t.Errorf("Access-Control-Allow-Origin = %q for %q, want matching origin", got, origin)
+		}
+		if got := rec.Header().Get("Access-Control-Allow-Credentials"); got != "true" {
+			t.Errorf("Access-Control-Allow-Credentials = %q for %q, want true", got, origin)
 		}
 	}
 }
