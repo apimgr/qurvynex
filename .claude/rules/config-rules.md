@@ -29,6 +29,7 @@
 - Default `branding.title` to IDEA.md's `app_name` (`Qurvynex`); use it as the application display name unless an explicit config value overrides it.
 - Keep server config, area files, secret files, help, and documentation synchronized.
 - Respect mode-specific behavior and server/operator allowlists.
+- Keep CORS resolution aligned with PART 16: wildcard allows all without credentials and ignores `DOMAIN`/learned sources; empty disables CORS; every list policy is additive with `DOMAIN` and trusted-proxy-learned origins, and credentials require an exact list match.
 - Treat `server.mode` as fixed at process start; config reload reports a restart-required warning and never changes live mode state.
 - Keep `AppMode` limited to `AppModeProduction`, `AppModeDevelopment`, and `AppModeDebug`; `MODE=debug` defaults the separate debug flag on, while an explicitly supplied `--debug` or non-empty `DEBUG` value (truthy or falsey) always wins. Report the configured mode as `production`, `development`, or `debug`, with ` [debugging]` only when the flag is enabled.
 

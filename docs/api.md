@@ -5,8 +5,10 @@ Endpoint references use relative paths. For a runnable request, replace the
 
 The REST API is the primary interface; the web interface uses the same
 server-side operations. CORS follows `web.cors`: the default `*` permits all
-origins without credentials, while `fqdn`, `remote`, and explicit origin
-policies echo matching origins with credentials. An empty value disables CORS.
+origins without credentials and ignores `DOMAIN` and learned proxy origins.
+List policies combine explicit origins and `fqdn` or `remote` with every
+`DOMAIN` host and trusted-proxy learned origin; credentialed responses are
+returned only for a matching list origin. An empty value disables CORS.
 Requests without an `Origin` header do not receive CORS headers.
 
 The version prefix is `/api/{api_version}`, which is `/api/v1` by default

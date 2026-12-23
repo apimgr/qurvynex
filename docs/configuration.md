@@ -622,6 +622,15 @@ web:
 CSRF uses a double-submit cookie on HTML form routes. It does not apply to
 `GET`/`HEAD` or to token-authenticated API requests.
 
+`web.cors: "*"` is the default and allows every origin without credentials;
+neither `DOMAIN` entries nor learned proxy origins narrow it. An empty value
+disables CORS. Any other value selects a list policy: comma-separated explicit
+origins and the `fqdn` or `remote` keywords, plus every normalized `DOMAIN`
+host as an HTTPS origin and all origins learned from trusted reverse proxies.
+The list is additive, so explicit origins do not exclude those two sources.
+Credentialed CORS responses are sent only when a request origin matches an
+explicit or resolved list origin; they are never sent with `*`.
+
 ### TLS
 
 ```yaml
@@ -1643,7 +1652,7 @@ The server configuration model exposes the following static YAML leaf keys. Dyna
 
 | Key | Type | Default | Restart | Meaning |
 |-----|------|---------|---------|---------|
-| `web.cors` | string | `"*"` | No | `*` allows all origins without credentials; `fqdn`, `remote`, or explicit origins restrict access and allow credentials for matching origins; empty disables CORS. Preflight responses are cached for 86400 seconds. |
+| `web.cors` | string | `"*"` | No | `*` allows all origins without credentials and ignores other sources; list policies are additive across explicit origins, `fqdn`/`remote`, `DOMAIN` hosts, and learned proxy origins; empty disables CORS. Credentials are allowed only for matching list origins. Preflight responses are cached for 86400 seconds. |
 
 #### Web Csrf
 
