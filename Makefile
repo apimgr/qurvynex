@@ -1,11 +1,11 @@
 # PROJECT_NAME and PROJECT_ORG: IDEA.md project variables first (the same source as {project_name}), then the git remote, then the directory path (NEVER hardcode)
 PROJECT_NAME := $(shell sed -n 's/^project_name:[[:space:]]*//p' IDEA.md 2>/dev/null | head -n1 | tr -d '[:space:]')
 ifeq ($(PROJECT_NAME),)
-PROJECT_NAME := $(shell remote=$$(git remote get-url origin 2>/dev/null || true); if [ -n "$$remote" ]; then printf '%s\n' "$$remote" | sed -E 's|^[^:]+:([^/]+/[^/]+)$$|\1|; s|.*/([^/]+)$$|\1|; s|\.git$$||'; else basename "$$(pwd)"; fi)
+PROJECT_NAME := $(shell remote=; if [ -e .git ]; then remote=$$(git remote get-url origin 2>/dev/null || true); fi; if [ -n "$$remote" ]; then printf '%s\n' "$$remote" | sed -E 's|^[^:]+:([^/]+/[^/]+)$$|\1|; s|.*/([^/]+)$$|\1|; s|\.git$$||'; else basename "$$(pwd)"; fi)
 endif
 PROJECT_ORG := $(shell sed -n 's/^project_org:[[:space:]]*//p' IDEA.md 2>/dev/null | head -n1 | tr -d '[:space:]')
 ifeq ($(PROJECT_ORG),)
-PROJECT_ORG := $(shell remote=$$(git remote get-url origin 2>/dev/null || true); if [ -n "$$remote" ]; then remote=$${remote#*:}; remote=$${remote%.git}; printf '%s\n' "$${remote%/*}" | sed 's|.*/||'; else basename "$$(dirname "$$(pwd)")"; fi)
+PROJECT_ORG := $(shell remote=; if [ -e .git ]; then remote=$$(git remote get-url origin 2>/dev/null || true); fi; if [ -n "$$remote" ]; then remote=$${remote#*:}; remote=$${remote%.git}; printf '%s\n' "$${remote%/*}" | sed 's|.*/||'; else basename "$$(dirname "$$(pwd)")"; fi)
 endif
 
 # INTERNAL_NAME: the frozen identity from IDEA.md (internal_name), PROJECT_NAME on first run (PART 0)
@@ -17,7 +17,7 @@ INTERNAL_NAME := $(PROJECT_NAME)
 endif
 
 # Local builds only: VERSION env (user override, AI never sets it) > non-empty release.txt > devel rule (short commit id, "devel" outside git)
-VERSION ?= $(shell v=; [ -r release.txt ] && v=$$(tr -d '[:space:]' < release.txt); if [ -n "$$v" ]; then echo "$$v"; else git rev-parse --short=7 HEAD 2>/dev/null || echo devel; fi)
+VERSION ?= $(shell v=; [ -r release.txt ] && v=$$(tr -d '[:space:]' < release.txt); if [ -n "$$v" ]; then echo "$$v"; elif [ -e .git ]; then git rev-parse --short=7 HEAD 2>/dev/null || echo devel; else echo devel; fi)
 
 # Build info - BUILD_EPOCH is the single captured time source
 # Unix build timestamp (seconds, UTC) - used by the updater's devel-channel check
@@ -25,7 +25,7 @@ BUILD_EPOCH := $(shell date -u +%s)
 # Derived from BUILD_EPOCH - ISO 8601 UTC, e.g. "2025-12-04T13:05:13Z"
 # Used only for Docker OCI labels (org.opencontainers.image.created); not an ldflag
 BUILD_DATE := $(shell date -u -d @$(BUILD_EPOCH) +"%Y-%m-%dT%H:%M:%SZ")
-COMMIT_ID := $(shell git rev-parse --short=7 HEAD 2>/dev/null || echo "N/A")
+COMMIT_ID := $(shell if [ -e .git ]; then git rev-parse --short=7 HEAD 2>/dev/null || echo "N/A"; else echo "N/A"; fi)
 # COMMIT_ID used directly - no VCS_REF alias
 
 # Official site URL (OPTIONAL - never guess or assume)

@@ -23,9 +23,13 @@ project_dir="$(cd "$COMMON_SCRIPT_DIR/.." && pwd -P)"
 
 # Project identity, derived exactly the way the Makefile derives it: the
 # git remote wins, the directory layout is the fallback.
-project_name="$(git -C "$project_dir" remote get-url origin 2>/dev/null | sed -E 's|\.git/?$||' | sed -E 's|.*/||')"
+project_remote=""
+if [ -e "$project_dir/.git" ]; then
+  project_remote="$(git -C "$project_dir" remote get-url origin 2>/dev/null || true)"
+fi
+project_name="$(printf '%s\n' "$project_remote" | sed -E 's|\.git/?$||' | sed -E 's|.*/||')"
 [ -n "$project_name" ] || project_name="${project_dir##*/}"
-project_org="$(git -C "$project_dir" remote get-url origin 2>/dev/null | sed -E 's|\.git/?$||' | sed -E 's|.*/([^/]+)/[^/]+$|\1|')"
+project_org="$(printf '%s\n' "$project_remote" | sed -E 's|\.git/?$||' | sed -E 's|.*/([^/]+)/[^/]+$|\1|')"
 if [ -z "$project_org" ]; then
   project_parent="${project_dir%/*}"
   project_org="${project_parent##*/}"
@@ -88,7 +92,11 @@ __build_version() {
       return 0
     fi
   fi
-  git -C "$project_dir" rev-parse --short=7 HEAD 2>/dev/null || printf 'devel'
+  if [ -e "$project_dir/.git" ]; then
+    git -C "$project_dir" rev-parse --short=7 HEAD 2>/dev/null || printf 'devel'
+  else
+    printf 'devel'
+  fi
 }
 
 # Reports whether src/client is a real buildable `package main`. It is, as
@@ -120,7 +128,10 @@ __build_binaries() {
     return 64
   fi
   version="$(__build_version)"
-  commit="$(git -C "$project_dir" rev-parse --short=7 HEAD 2>/dev/null || echo unknown)"
+  commit="unknown"
+  if [ -e "$project_dir/.git" ]; then
+    commit="$(git -C "$project_dir" rev-parse --short=7 HEAD 2>/dev/null || echo unknown)"
+  fi
   epoch="$(date -u +%s)"
   site="$(__build_official_site)"
   ldflags=""
