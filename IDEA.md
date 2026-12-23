@@ -206,14 +206,14 @@ roll back or change the response to a successful database mutation.
 
 There are no compatibility aliases under `/api/links`.
 
-| Method | Path | Auth | Purpose | Request/response summary |
-|--------|------|------|---------|-------------------------|
-| GET | `/api/{api_version}/links` | None | List links | `q` ≤256 chars; `expiry` accepts active, expired, or never; `sort` accepts newest, oldest, clicks, or slug; `page` ≥1 (default 1); `limit` 1–250 (default 250). Invalid filter/sort values use defaults. Returns public summaries and pagination. `200`; `500` on persistence failure. GraphQL field: `links`. |
-| POST | `/api/{api_version}/links` | Optional Bearer owner/operator | Create link | JSON `url` required (HTTP(S), host, ≤2048 bytes), optional `slug` (3–20 lowercase alphanumeric/hyphen after lowercase normalization; reserved names rejected), optional RFC3339 `expires_at`. Generates a six-character code if absent. Persists link and `owner_id`; `201` with link and `owner_token` only for a newly issued owner. `400` validation/body, `403` read-only token, `409` slug conflict, `500` persistence failure. |
-| GET | `/api/{api_version}/links/{slug}` | None | Read link | Public link summary; `200`, `403` content restricted, `404` missing, `500` persistence failure. GraphQL field: `link`. |
-| PATCH | `/api/{api_version}/links/{slug}` | Owner or operator Bearer token with write scope | Update link | JSON optional `url` and `expires_at`; empty expiry clears it, omitted fields stay unchanged. `200` updated link, `400` validation/body, `403` invalid or insufficient scope, `404` missing or not owned, `500` persistence failure. Audits `link.updated`. |
-| DELETE | `/api/{api_version}/links/{slug}` | Owner or operator Bearer token with write scope | Delete link | Deletes the owned link and click rows transactionally. `200` action result, `403` invalid or insufficient scope, `404` missing or not owned, `500` persistence failure. Audits `link.deleted`. |
-| GET | `/api/{api_version}/links/{slug}/stats` | None | Read analytics API | Returns click totals, series, referrers, and approximate locations; `200`, `403` content restricted, `404` missing, `500` persistence failure. GraphQL field: `linkStats`. |
+| Method | Path | Auth | Purpose | Request/response summary | GraphQL field |
+|--------|------|------|---------|-------------------------|---------------|
+| GET | `/api/{api_version}/links` | None | List links | `q` ≤256 chars; `expiry` accepts active, expired, or never; `sort` accepts newest, oldest, clicks, or slug; `page` ≥1 (default 1); `limit` 1–250 (default 250). Invalid filter/sort values use defaults. Returns public summaries and pagination. `200`; `500` on persistence failure. | `links` |
+| POST | `/api/{api_version}/links` | Optional Bearer owner/operator | Create link | JSON `url` required (HTTP(S), host, ≤2048 bytes), optional `slug` (3–20 lowercase alphanumeric/hyphen after lowercase normalization; reserved names rejected), optional RFC3339 `expires_at`. Generates a six-character code if absent. Persists link and `owner_id`; `201` with link and `owner_token` only for a newly issued owner. `400` validation/body, `403` read-only token, `409` slug conflict, `500` persistence failure. | - |
+| GET | `/api/{api_version}/links/{slug}` | None | Read link | Public link summary; `200`, `403` content restricted, `404` missing, `500` persistence failure. | `link` |
+| PATCH | `/api/{api_version}/links/{slug}` | Owner or operator Bearer token with write scope | Update link | JSON optional `url` and `expires_at`; empty expiry clears it, omitted fields stay unchanged. `200` updated link, `400` validation/body, `403` invalid or insufficient scope, `404` missing or not owned, `500` persistence failure. Audits `link.updated`. | - |
+| DELETE | `/api/{api_version}/links/{slug}` | Owner or operator Bearer token with write scope | Delete link | Deletes the owned link and click rows transactionally. `200` action result, `403` invalid or insufficient scope, `404` missing or not owned, `500` persistence failure. Audits `link.deleted`. | - |
+| GET | `/api/{api_version}/links/{slug}/stats` | None | Read analytics API | Returns click totals, series, referrers, and approximate locations; `200`, `403` content restricted, `404` missing, `500` persistence failure. | `linkStats` |
 
 Create ownership is selected from a valid Bearer token; absent/invalid tokens
 create a new anonymous owner. Successful creation audits `link.created`.
