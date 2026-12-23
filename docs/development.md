@@ -123,11 +123,11 @@ GO_BUILD="${GO_BUILD:-$PROJECT_TMP_DIR/go/build}"
 BIN_DIR="$PROJECT_TMP_DIR/go/bin"
 mkdir -p "$BIN_DIR" "$GO_CACHE" "$GO_BUILD"
 make --no-print-directory docker-guard
-mkdir -p "$RUN_DIR/config" "$RUN_DIR/data"
 RUN_ID="$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)"
 RUN_DEADLINE=$(( $(date +%s) + ${DOCKER_TIMEOUT:-3600} + 60 ))
 timeout -k 30 "${DOCKER_TIMEOUT:-3600}" docker run --rm --no-healthcheck \
   --name "qurvynex-$RUN_ID" --label "owner=qurvynex" --label "deadline=$RUN_DEADLINE" \
+  --memory=8g --cpus=2 --cpu-shares=256 \
   -v "$PWD:/app" \
   -v "$PROJECT_TMP_DIR:$PROJECT_TMP_DIR" \
   -v "$GO_CACHE:/usr/local/share/go/pkg/mod" \
@@ -170,6 +170,7 @@ make --no-print-directory docker-guard
 docker network create --driver bridge --label "owner=qurvynex" --label "deadline=$RUN_DEADLINE" "$NETWORK_NAME" >/dev/null
 timeout -k 30 "${DOCKER_TIMEOUT:-3600}" docker run --rm --no-healthcheck \
   --name "qurvynex-server-$RUN_ID" --label "owner=qurvynex" --label "deadline=$RUN_DEADLINE" --network "$NETWORK_NAME" \
+  --memory=2g --cpus=2 --cpu-shares=256 \
   -p 8080:8080 \
   -v "$PROJECT_TMP_DIR/go/bin:/app:ro" \
   -v "$RUN_DIR/config:/config" \
@@ -287,6 +288,7 @@ RUN_ID="$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)"
 RUN_DEADLINE=$(( $(date +%s) + ${DOCKER_TIMEOUT:-3600} + 60 ))
 docker run --rm --no-healthcheck \
   --name "qurvynex-$RUN_ID" --label "owner=qurvynex" --label "deadline=$RUN_DEADLINE" \
+  --memory=8g --cpus=2 --cpu-shares=256 \
   -v "$PWD:/app" \
   -v "$PROJECT_TMP_DIR:$PROJECT_TMP_DIR" \
   -v "$GO_CACHE:/usr/local/share/go/pkg/mod" \
