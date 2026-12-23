@@ -122,8 +122,12 @@ GO_CACHE="${GO_CACHE:-$PROJECT_TMP_DIR/go/mod}"
 GO_BUILD="${GO_BUILD:-$PROJECT_TMP_DIR/go/build}"
 BIN_DIR="$PROJECT_TMP_DIR/go/bin"
 mkdir -p "$BIN_DIR" "$GO_CACHE" "$GO_BUILD"
+make --no-print-directory docker-guard
+mkdir -p "$RUN_DIR/config" "$RUN_DIR/data"
+RUN_ID="$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)"
+RUN_DEADLINE=$(( $(date +%s) + ${DOCKER_TIMEOUT:-3600} + 60 ))
 timeout -k 30 "${DOCKER_TIMEOUT:-3600}" docker run --rm --no-healthcheck \
-  --name "$(basename "$PWD")-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)" \
+  --name "qurvynex-$RUN_ID" --label "owner=qurvynex" --label "deadline=$RUN_DEADLINE" \
   -v "$PWD:/app" \
   -v "$PROJECT_TMP_DIR:$PROJECT_TMP_DIR" \
   -v "$GO_CACHE:/usr/local/share/go/pkg/mod" \
@@ -158,8 +162,14 @@ umask 077
 mkdir -p "$PROJECT_TMP_DIR/runs"
 RUN_DIR=$(mktemp -d "$PROJECT_TMP_DIR/runs/qurvynex-XXXXXX")
 mkdir -p "$RUN_DIR/config" "$RUN_DIR/data"
-docker run --rm --no-healthcheck \
-  --name "qurvynex-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)" \
+RUN_ID="$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)"
+RUN_DEADLINE=$(( $(date +%s) + ${DOCKER_TIMEOUT:-3600} + 60 ))
+NETWORK_NAME="qurvynex-$RUN_ID"
+trap 'docker stop "qurvynex-server-$RUN_ID" >/dev/null 2>&1 || true; docker rm -v "qurvynex-server-$RUN_ID" >/dev/null 2>&1 || true; docker network rm "$NETWORK_NAME" >/dev/null 2>&1 || true; rm -r -- "$RUN_DIR"' EXIT INT TERM
+make --no-print-directory docker-guard
+docker network create --driver bridge --label "owner=qurvynex" --label "deadline=$RUN_DEADLINE" "$NETWORK_NAME" >/dev/null
+timeout -k 30 "${DOCKER_TIMEOUT:-3600}" docker run --rm --no-healthcheck \
+  --name "qurvynex-server-$RUN_ID" --label "owner=qurvynex" --label "deadline=$RUN_DEADLINE" --network "$NETWORK_NAME" \
   -p 8080:8080 \
   -v "$PROJECT_TMP_DIR/go/bin:/app:ro" \
   -v "$RUN_DIR/config:/config" \
@@ -272,8 +282,11 @@ PROJECT_TMP_DIR="${TMPDIR:-$HOME/.local/tmp}/$PROJECT_ORG/$INTERNAL_NAME"
 GO_CACHE="${GO_CACHE:-$PROJECT_TMP_DIR/go/mod}"
 GO_BUILD="${GO_BUILD:-$PROJECT_TMP_DIR/go/build}"
 mkdir -p "$GO_CACHE" "$GO_BUILD"
+make --no-print-directory docker-guard
+RUN_ID="$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)"
+RUN_DEADLINE=$(( $(date +%s) + ${DOCKER_TIMEOUT:-3600} + 60 ))
 docker run --rm --no-healthcheck \
-  --name "$(basename "$PWD")-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)" \
+  --name "qurvynex-$RUN_ID" --label "owner=qurvynex" --label "deadline=$RUN_DEADLINE" \
   -v "$PWD:/app" \
   -v "$PROJECT_TMP_DIR:$PROJECT_TMP_DIR" \
   -v "$GO_CACHE:/usr/local/share/go/pkg/mod" \
