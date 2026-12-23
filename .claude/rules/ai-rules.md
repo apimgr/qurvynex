@@ -1,4 +1,4 @@
-# AI Rules (PART 0, 1)
+# AI Rules (PART 0, 1, 33)
 
 ⚠️ **These rules are NON-NEGOTIABLE. Violations are bugs.** ⚠️
 
@@ -14,6 +14,7 @@
 - Before editing, inventory the whole topic: list its terms, synonyms, paths, limits, and scope words; grep them across implementation, tests, docs, configuration, i18n, templates, examples, checklists, CI, Makefile, rule guides, IDEA.md, TODO.AI.md, and AI.md; read each hit and classify it as change, keep with reason, or reference; repeat the search after edits and report the inventory.
 - After AI.md changes, refresh every rule guide when AI.md is newer; use only current AI.md text and preserve each guide's assigned PART scope.
 - Treat IDEA.md as product intent and variables; AI.md controls implementation. Do not edit project variables without user confirmation.
+- Every IDEA-defined route outside AI.md includes its complete method/path, auth and role, bounded request, response/statuses, persistence, failure behavior, owner selection, and audit contract before implementation.
 - Search before adding; preserve existing user work and make targeted changes.
 - Keep implementation, server-rendered pages, API schemas, docs, tests, and deployment files synchronized.
 - Verify actual behavior with the project-required checks and report exact commands/results.

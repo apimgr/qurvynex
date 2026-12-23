@@ -12,6 +12,7 @@
 
 ## CRITICAL - ALWAYS DO
 - Run unit checks through the approved Go container and test/lint wrapper; use the project scripts for Docker/Incus/E2E suites.
+- Every `tests/*.sh` file that starts a container, sidecar, network, or volume registers `trap cleanup EXIT INT TERM` before starting the first resource; cleanup uses exact recorded names. Every disposable Docker run uses `--rm --no-healthcheck`, random project names, resource caps, and a timeout.
 - `make test` covers local toolchain gates plus the basic binary tier; secret scans, workflow policy, and conditional image scans are provider-specific CI checks and must not be claimed as locally passed.
 - Test metrics with default bearer-token enforcement and with the explicit unauthenticated setting enabled only in an isolated firewalled test instance; then restore defaults and verify rejection.
 - Achieve at least 60% Go coverage and cover every endpoint/integration route.

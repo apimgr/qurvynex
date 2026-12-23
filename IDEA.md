@@ -200,27 +200,27 @@ valid primary or linked tokens reuse their owner. The operator token can
 manage any link. Owner identity is persisted as `links.owner_id`, and tokens
 resolve to owners rather than being stored on link rows. Mutations emit
 `link.created`, `link.updated`, or `link.deleted` audit events with owner actor,
-link target, and token prefix when available. Persistence/audit failures
-return a server error where the mutation has not completed; a successful DB
-mutation is not rolled back when its subsequent audit write fails.
+link target, and token prefix when available. Persistence failures return a
+server error. Audit writes are best-effort: failure is logged and does not
+roll back or change the response to a successful database mutation.
 
 There are no compatibility aliases under `/api/links`.
 
-| Method | Path | Auth | Purpose | Request / response summary | GraphQL field |
-|--------|------|------|---------|-----------------------------|---------------|
-| GET | `/api/{api_version}/links` | None | List links | `q` ≤256 chars; `expiry=active\|expired\|never`; `sort=newest\|oldest\|clicks\|slug`; `page` ≥1 (default 1); `limit` 1–250 (default 250). Invalid filter/sort values use defaults. Returns public summaries and pagination. `200`; `500` on persistence failure. | `links` |
-| POST | `/api/{api_version}/links` | Optional Bearer owner/operator | Create link | JSON `url` required (HTTP(S), host, ≤2048 bytes), optional `slug` (3–20 lowercase alphanumeric/hyphen after lowercase normalization; reserved names rejected), optional RFC3339 `expires_at`. Generates a six-character code if absent. Persists link and `owner_id`; `201` with link and `owner_token` only for a newly issued owner. `400` validation/body, `403` read-only token, `409` slug conflict, `500` persistence failure. | - |
-| GET | `/api/{api_version}/links/{slug}` | None | Read link | Public link summary; `200`, `404` missing, `410` expired, `500` persistence failure. | `link` |
-| PATCH | `/api/{api_version}/links/{slug}` | Owner or operator Bearer token with write scope | Update link | JSON optional `url` and `expires_at`; empty expiry clears it, omitted fields stay unchanged. `200` updated link, `400` validation/body, `401` missing/invalid auth, `403` read-only scope, `404` missing or not owned, `500` persistence failure. Audits `link.updated`. | - |
-| DELETE | `/api/{api_version}/links/{slug}` | Owner or operator Bearer token with write scope | Delete link | Deletes the owned link and dependent analytics. `200` action result, `401` missing/invalid auth, `403` read-only scope, `404` missing or not owned, `500` persistence failure. Audits `link.deleted`. | - |
-| GET | `/api/{api_version}/links/{slug}/stats` | None | Read analytics API | Returns click totals, series, referrers, and approximate locations; `200`, `404` missing, `410` expired, `500` persistence failure. | `linkStats` |
+| Method | Path | Auth | Purpose | Request/response summary |
+|--------|------|------|---------|-------------------------|
+| GET | `/api/{api_version}/links` | None | List links | `q` ≤256 chars; `expiry` accepts active, expired, or never; `sort` accepts newest, oldest, clicks, or slug; `page` ≥1 (default 1); `limit` 1–250 (default 250). Invalid filter/sort values use defaults. Returns public summaries and pagination. `200`; `500` on persistence failure. GraphQL field: `links`. |
+| POST | `/api/{api_version}/links` | Optional Bearer owner/operator | Create link | JSON `url` required (HTTP(S), host, ≤2048 bytes), optional `slug` (3–20 lowercase alphanumeric/hyphen after lowercase normalization; reserved names rejected), optional RFC3339 `expires_at`. Generates a six-character code if absent. Persists link and `owner_id`; `201` with link and `owner_token` only for a newly issued owner. `400` validation/body, `403` read-only token, `409` slug conflict, `500` persistence failure. |
+| GET | `/api/{api_version}/links/{slug}` | None | Read link | Public link summary; `200`, `403` content restricted, `404` missing, `500` persistence failure. GraphQL field: `link`. |
+| PATCH | `/api/{api_version}/links/{slug}` | Owner or operator Bearer token with write scope | Update link | JSON optional `url` and `expires_at`; empty expiry clears it, omitted fields stay unchanged. `200` updated link, `400` validation/body, `403` invalid or insufficient scope, `404` missing or not owned, `500` persistence failure. Audits `link.updated`. |
+| DELETE | `/api/{api_version}/links/{slug}` | Owner or operator Bearer token with write scope | Delete link | Deletes the owned link and click rows transactionally. `200` action result, `403` invalid or insufficient scope, `404` missing or not owned, `500` persistence failure. Audits `link.deleted`. |
+| GET | `/api/{api_version}/links/{slug}/stats` | None | Read analytics API | Returns click totals, series, referrers, and approximate locations; `200`, `403` content restricted, `404` missing, `500` persistence failure. GraphQL field: `linkStats`. |
 
 Create ownership is selected from a valid Bearer token; absent/invalid tokens
 create a new anonymous owner. Successful creation audits `link.created`.
 Unauthorized or non-owned update/delete requests are deliberately reported as
-`404` to avoid exposing link existence. No audit event is emitted for rejected
-requests. Link and click data persist in SQLite; deleting a link also removes
-its dependent analytics.
+`404` to avoid exposing link existence. No mutation audit event is emitted for
+rejected requests. Link and click data persist in SQLite; deleting a link and
+its click rows is one transaction.
 
 ### Page routes
 
@@ -230,10 +230,20 @@ template pages. Page routes are separate from the API inventory above.
 | Method | Path | Page or action | Auth | Purpose | Form fields | Paired API route |
 |--------|------|---------------|------|---------|-------------|------------------|
 | GET | `/` | Homepage | None | Render the short-link creation form and its result state | N/A | N/A |
-| POST | `/` | Create-link form action | None; CSRF | Create a short link from the homepage form | `url`, optional `slug` | `POST /api/{api_version}/links` |
-| GET | `/list` | Link list page | None | Render the public paginated list of links | N/A | `GET /api/{api_version}/links` |
-| GET | `/{slug}` | Short-link redirect | None | Redirect to the destination with 302, or return 404/410 | N/A | N/A |
-| GET | `/{slug}/stats` | Link analytics page | None | Render HTML for browser requests; non-browser requests retain the JSON or text representation | N/A | `GET /api/{api_version}/links/{slug}/stats` |
+| POST | `/` | Create-link form action | None; CSRF | Create a short link from the homepage form; browser receives 303 to `/` | `url` (HTTP(S), host, ≤2048 bytes), optional `slug` (3–20 chars) | `POST /api/{api_version}/links` |
+| GET | `/list` | Link list page | None | Render the public paginated list for HTML clients; non-HTML clients receive the API list representation | Query fields and limits match `GET /api/{api_version}/links` | `GET /api/{api_version}/links` |
+| GET | `/{slug}` | Short-link redirect | None | Record click and redirect 302; 404 missing, 410 expired, 403 content restricted | N/A | N/A |
+| GET | `/{slug}/stats` | Link analytics page | None | Render HTML for browser requests; other clients receive API analytics representation; 403 restricted, 404 missing | N/A | `GET /api/{api_version}/links/{slug}/stats` |
+
+The homepage POST uses CSRF validation and the global request-body limit;
+without a valid owner cookie it creates an anonymous owner, persists the link
+under that owner, sets the owner cookie, and records `link.created`. A valid
+owner cookie reuses that owner. Validation and slug conflicts render the
+homepage with the corresponding error; storage failure renders a server error.
+The redirect persists click analytics; a click-write failure is logged and
+does not prevent the redirect. Public list, redirect and stats requests do
+not require owner identity. All durable link and click data is stored in
+SQLite; delete behavior is defined in the API route contract above.
 
 **Data sources:**
 - Database for links and clicks — see PART 10
