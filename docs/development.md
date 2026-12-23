@@ -124,7 +124,7 @@ BIN_DIR="$PROJECT_TMP_DIR/go/bin"
 mkdir -p "$BIN_DIR" "$GO_CACHE" "$GO_BUILD"
 # shellcheck source=tests/common.sh
 . "$PWD/tests/common.sh"
-RUN_ID="$DOCKER_RUN_ID"
+RUN_ID="$(__random_suffix)"
 __docker run --rm --no-healthcheck \
   --name "qurvynex-$RUN_ID" --memory=8g --cpus=2 --cpu-shares=256 \
   -v "$PWD:/app" \
@@ -163,7 +163,7 @@ RUN_DIR=$(mktemp -d "$PROJECT_TMP_DIR/runs/qurvynex-XXXXXX")
 mkdir -p "$RUN_DIR/config" "$RUN_DIR/data"
 # shellcheck source=tests/common.sh
 . "$PWD/tests/common.sh"
-RUN_ID="$DOCKER_RUN_ID"
+RUN_ID="$(__random_suffix)"
 NETWORK_NAME="qurvynex-$RUN_ID"
 trap 'docker stop "qurvynex-server-$RUN_ID" >/dev/null 2>&1 || true; docker rm -v "qurvynex-server-$RUN_ID" >/dev/null 2>&1 || true; docker network rm "$NETWORK_NAME" >/dev/null 2>&1 || true; rm -r -- "$RUN_DIR"' EXIT INT TERM
 __docker network create --driver bridge "$NETWORK_NAME" >/dev/null
@@ -284,7 +284,7 @@ GO_BUILD="${GO_BUILD:-$PROJECT_TMP_DIR/go/build}"
 mkdir -p "$GO_CACHE" "$GO_BUILD"
 # shellcheck source=tests/common.sh
 . "$PWD/tests/common.sh"
-RUN_ID="$DOCKER_RUN_ID"
+RUN_ID="$(__random_suffix)"
 __docker run --rm --no-healthcheck \
   --name "qurvynex-$RUN_ID" --memory=8g --cpus=2 --cpu-shares=256 \
   -v "$PWD:/app" \

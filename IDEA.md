@@ -191,18 +191,36 @@ maintainer_email: casjay@yahoo.com
 
 ### API routes
 
-These project-defined link routes extend the template API. All JSON mutation
-responses use the standard `{ok, data}` / RFC 7807 error shapes; list returns
-`{data, pagination}`. There are no compatibility aliases under `/api/links`.
+These project-defined link routes extend the template API. JSON request bodies
+are capped by the configured global request-body limit (10 MiB by default).
+Single-item success uses `{ok, data}`; list success uses `{data, pagination}`;
+errors use RFC 7807. API authentication uses Bearer tokens only; cookies are
+ignored. New anonymous owners own resources created without a valid token;
+valid primary or linked tokens reuse their owner. The operator token can
+manage any link. Owner identity is persisted as `links.owner_id`, and tokens
+resolve to owners rather than being stored on link rows. Mutations emit
+`link.created`, `link.updated`, or `link.deleted` audit events with owner actor,
+link target, and token prefix when available. Persistence/audit failures
+return a server error where the mutation has not completed; a successful DB
+mutation is not rolled back when its subsequent audit write fails.
+
+There are no compatibility aliases under `/api/links`.
 
 | Method | Path | Auth | Purpose | Request / response summary | GraphQL field |
 |--------|------|------|---------|-----------------------------|---------------|
-| GET | `/api/{api_version}/links` | None | List links | Optional `q`, `expiry`, `sort`, `page`, and `limit`; returns paginated public link summaries | `links` |
-| POST | `/api/{api_version}/links` | None | Create link | JSON `url`, optional `slug`, optional RFC3339 `expires_at`; returns link and one-time `owner_token` | - |
-| GET | `/api/{api_version}/links/{slug}` | None | Read link | Returns public link summary | `link` |
-| PATCH | `/api/{api_version}/links/{slug}` | Owner or operator Bearer token | Update link | JSON destination and/or expiration changes; returns updated link | - |
-| DELETE | `/api/{api_version}/links/{slug}` | Owner or operator Bearer token | Delete link | Returns successful empty action result | - |
-| GET | `/api/{api_version}/links/{slug}/stats` | None | Read analytics API | Returns click totals, time series, referrers, and approximate locations | `linkStats` |
+| GET | `/api/{api_version}/links` | None | List links | `q` ≤256 chars; `expiry=active\|expired\|never`; `sort=newest\|oldest\|clicks\|slug`; `page` ≥1 (default 1); `limit` 1–250 (default 250). Invalid filter/sort values use defaults. Returns public summaries and pagination. `200`; `500` on persistence failure. | `links` |
+| POST | `/api/{api_version}/links` | Optional Bearer owner/operator | Create link | JSON `url` required (HTTP(S), host, ≤2048 bytes), optional `slug` (3–20 lowercase alphanumeric/hyphen after lowercase normalization; reserved names rejected), optional RFC3339 `expires_at`. Generates a six-character code if absent. Persists link and `owner_id`; `201` with link and `owner_token` only for a newly issued owner. `400` validation/body, `403` read-only token, `409` slug conflict, `500` persistence failure. | - |
+| GET | `/api/{api_version}/links/{slug}` | None | Read link | Public link summary; `200`, `404` missing, `410` expired, `500` persistence failure. | `link` |
+| PATCH | `/api/{api_version}/links/{slug}` | Owner or operator Bearer token with write scope | Update link | JSON optional `url` and `expires_at`; empty expiry clears it, omitted fields stay unchanged. `200` updated link, `400` validation/body, `401` missing/invalid auth, `403` read-only scope, `404` missing or not owned, `500` persistence failure. Audits `link.updated`. | - |
+| DELETE | `/api/{api_version}/links/{slug}` | Owner or operator Bearer token with write scope | Delete link | Deletes the owned link and dependent analytics. `200` action result, `401` missing/invalid auth, `403` read-only scope, `404` missing or not owned, `500` persistence failure. Audits `link.deleted`. | - |
+| GET | `/api/{api_version}/links/{slug}/stats` | None | Read analytics API | Returns click totals, series, referrers, and approximate locations; `200`, `404` missing, `410` expired, `500` persistence failure. | `linkStats` |
+
+Create ownership is selected from a valid Bearer token; absent/invalid tokens
+create a new anonymous owner. Successful creation audits `link.created`.
+Unauthorized or non-owned update/delete requests are deliberately reported as
+`404` to avoid exposing link existence. No audit event is emitted for rejected
+requests. Link and click data persist in SQLite; deleting a link also removes
+its dependent analytics.
 
 ### Page routes
 
