@@ -13429,7 +13429,7 @@ CREATE TABLE IF NOT EXISTS scheduler_history (
     task_id     TEXT NOT NULL,
     started_at  INTEGER NOT NULL,
     finished_at INTEGER,
-    -- running, success, failed
+    -- running, success, failed, skipped, interrupted (a skipped occurrence has finished_at = started_at and duration_ms 0)
     status      TEXT NOT NULL,
     error       TEXT,
     duration_ms INTEGER
@@ -14703,7 +14703,11 @@ var devOnlyTLDs = map[string]bool{
 }
 
 func IsValidHost(host string, devMode bool, projectName string) bool {
-    lower := strings.ToLower(strings.TrimSpace(host))
+    // A bare host name only: whitespace, scheme, port, path, query and userinfo are rejected, never removed
+    if strings.ContainsAny(host, " \t\r\n:/\\?#@") {
+        return false
+    }
+    lower := strings.ToLower(host)
 
     // Reject empty
     if lower == "" {
@@ -14786,7 +14790,7 @@ func IsValidHost(host string, devMode bool, projectName string) bool {
 | `{project_name}` | ✗ | ✓ | Exact project name is permitted only as a development `DOMAIN` value |
 | other single-label | ✗ | ✗ | No dot and not the exact project name |
 
-**Note:** DOMAIN and HOSTNAME environment variables MUST pass host validation for the current mode, and an environment value never carries an overlay TLD (`.onion`, `.i2p`, `.exit`): `IsValidHost` accepts those for internal validation only, so the environment loader rejects them before calling it. The loader cleans every `DOMAIN` entry first ("Normalize on load"); `IsValidHost` itself receives only bare host names. Invalid values are skipped with ONE warning at startup (`DOMAIN` entries and `HOSTNAME` alike) and detection continues to the next source. A development `DOMAIN` entry of `localhost` is a valid entry (it counts for the own-origin set) but is never `{fqdn}`: resolution skips it, without a warning, and continues with the next entry, then the next source. `IsValidHost` validates host NAMES and rejects IP literals always; it is not applied to the runtime public-IP fallback of `{fqdn}` (priorities 5 and 6), which is an address the server discovered itself, never input.
+**Note:** DOMAIN and HOSTNAME environment variables MUST pass host validation for the current mode, and an environment value never carries an overlay TLD (`.onion`, `.i2p`, `.exit`): `IsValidHost` accepts those for internal validation only, so the environment loader rejects them before calling it. The loader cleans every `DOMAIN` entry first ("Normalize on load"); `HOSTNAME` and the `os.Hostname()` value are cleaned by the same normalizer before they are validated, and `IsValidHost` itself receives only bare host names: it rejects anything else and never normalizes. Invalid values are skipped with ONE warning at startup (`DOMAIN` entries and `HOSTNAME` alike) and detection continues to the next source. A development `DOMAIN` entry of `localhost` is a valid entry (it counts for the own-origin set) but is never `{fqdn}`: resolution skips it, without a warning, and continues with the next entry, then the next source. `IsValidHost` validates host NAMES and rejects IP literals always; it is not applied to the runtime public-IP fallback of `{fqdn}` (priorities 5 and 6), which is an address the server discovered itself, never input.
 
 ### SSL/Let's Encrypt FQDN Requirements
 
@@ -16570,7 +16574,7 @@ Server-Timing: db;dur=12.4, render;dur=3.1, total;dur=18.7
 | **Disclosed** | Every enabled service is listed in `privacy.third_party.services` automatically (name, purpose, `data_sent`, `policy_url`) and therefore on `/server/privacy`; the admin list cannot remove an entry for a service that is enabled. A service the visitor's browser contacts (the analytics script, the CAPTCHA widget, an embed) necessarily receives the visitor's IP address and says so in `data_sent`; analytics is never proxied or anonymized by the server to hide it, which is why it needs consent and never loads over Tor or I2P |
 | **Narrow CSP** | An enabled service that the browser contacts adds its host, by name, to the one directive it needs (`img-src` for tiles, `frame-src` for an embed) and only on the pages that use it (the default `img-src` already allows `https:`; an operator who tightens it keeps the named hosts): never `script-src` or `connect-src`, except the three defined exceptions above |
 | **Failure is quiet** | When a service is down, slow or refused, the feature degrades to a text fallback (coordinates and a link, the address as text) and the page still renders; a service never blocks the page and never fails a request that did not need it |
-| **Source URLs are verified** | Every remote URL the project puts in its code or defaults (a data set, a block or threat list, a feed, an API endpoint) is checked before it ships: a test in `make test` requests each one (`HEAD`, falling back to a ranged `GET` of the first bytes) and fails on `404` or `410`, naming the source and URL; a source whose endpoint is authenticated or answers only a method other than `GET` (a `POST` query API) declares that in its source entry and is not probed anonymously: its probe uses the credential and method of the real call, and when the credential is not available the test skips that source and says so; a probe answer of `401`, `403`, `405` or `501` means a missing credential or an unsupported method, never a retired source, and only `404` or `410` from the method and credential the real call uses counts as gone; with no network the test is skipped and says so, it never passes silently. At runtime a `404` or `410` of the real call is permanent, not transient, while `401`, `403` and `405` are configuration failures reported as `error` with the reason and never as a gone source: the source's health check reports `error` with the source id (a blocklist source keeps its fail-open `degraded` state), the last good copy stays in use, and ONE `WARN` is logged per source per day through the logger (`Data source {id} is gone: HTTP {status} for {url}`), never once per attempt and never as an ad-hoc `{app}: {package}: warning:` line. Any other failure (timeout, `5xx`, `429`) is transient and retried on the normal schedule |
+| **Source URLs are verified** | Every remote URL the project puts in its code or defaults (a data set, a block or threat list, a feed, an API endpoint) is checked before it ships: a test in `make test` requests each one (`HEAD`, falling back to a ranged `GET` of the first bytes) and fails on `404` or `410`, naming the source and URL; a source whose endpoint is authenticated or answers only a method other than `GET` (a `POST` query API) declares that in its source entry and is not probed anonymously: its probe uses the credential and method of the real call, and when the credential is not available the test skips that source and says so; a probe answer of `401`, `403`, `405` or `501` means a missing credential or an unsupported method, never a retired source, and only `404` or `410` from the method and credential the real call uses counts as gone; a probe never changes state, so an endpoint whose real call creates, submits, sends or deletes something (the keyserver uploads `/vks/v1/upload` and `/pks/add`, a webhook, an e-mail or SMS send API) is never called by the test, with a real or a sample payload: the test skips that source and says so, and the answer of its real calls at runtime is its only verification; with no network the test is skipped and says so, it never passes silently. At runtime a `404` or `410` of the real call is permanent, not transient, while `401`, `403` and `405` are configuration failures and never a gone source. In both cases the reason goes to the log and to the component's detail endpoint, never into a health response ("Health Output Invariants"): the source's health check carries only its source id as the check key and the status word `error` (a blocklist source keeps its fail-open `degraded` state), the last good copy stays in use, and ONE `WARN` is logged per source per day through the logger (`Data source {id} is gone: HTTP {status} for {url}`), never once per attempt and never as an ad-hoc `{app}: {package}: warning:` line. Any other failure (timeout, `5xx`, `429`) is transient and retried on the normal schedule |
 | **Tor and I2P** | A request that arrives over Tor or I2P never makes the browser contact a clearnet host ("Third-party clearnet embeds"): a map is shown only through the tile proxy below, otherwise the map is replaced by its text fallback |
 | **Terms of use** | The provider's usage policy is part of the contract: the attribution the license requires is always visible, bulk download and prefetching are never done, an identifying `User-Agent` and a `Referer` are sent where the policy asks for them, and a provider that forbids the use is not used. The public OpenStreetMap servers are for modest use; an application with real map traffic points `tile_url` at its own or a commercial tile server |
 
@@ -35753,7 +35757,7 @@ groups:
       # Scheduler task failing
       - alert: SchedulerTaskFailing
         expr: |
-          increase({project_name}_scheduler_tasks_total{status="error"}[1h]) > 3
+          increase({project_name}_scheduler_tasks_total{status="failed"}[1h]) > 3
         for: 0m
         labels:
           severity: warning
