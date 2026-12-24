@@ -11445,7 +11445,7 @@ Every outbound HTTP request a binary makes (remote URL fetches, webhooks, databa
 
 **ALL binaries can be renamed by users. Must show ACTUAL binary name in:**
 - PID identity checks ("Process identity"): the process behind a PID file is compared with the running executable's own name, so a renamed server is still recognized as itself
-- `--help` and `--version` output
+- `--help` and `--version` output: the leading name (the `--version` first line, the `--help` header and usage lines) is the running executable's name, `{binary_name}`; the examples in this document that write `{project_name}`, `{project_name}-cli` or `{project_name}-agent` in those positions show the unrenamed binary
 - Error messages showing "run X --help"
 - Any user-facing documentation/instructions
 
@@ -20884,7 +20884,7 @@ Go: {go_version}
 OS/Arch: {GOOS}/{GOARCH}
 ```
 
-Plain text, no color. The first line is always `{project_name} {project_version} ({short_commit})` so scripts can parse it; the build metadata lines follow it.
+Plain text, no color. The first line is always `{binary_name} {project_version} ({short_commit})` (`{binary_name}` is `{project_name}` unless the user renamed the binary) so scripts can parse it; the build metadata lines follow it.
 
 ---
 
@@ -56333,7 +56333,7 @@ make docker
 - [ ] Log output: ALWAYS plain text (no icons, no colors, no box drawing)
 - [ ] `--status` output: Pretty to console, exit code for scripts (0=healthy, 1=degraded or unhealthy)
 - [ ] `--help` output: Plain text, no colors (works in all terminals)
-- [ ] `--version` output: Plain text, no color; the first line is `{project_name} {project_version} ({short_commit})`, followed by the build metadata lines (see PART 13 → "--version Output")
+- [ ] `--version` output: Plain text, no color; the first line is `{binary_name} {project_version} ({short_commit})`, followed by the build metadata lines (see PART 13 → "--version Output")
 
 ---
 
