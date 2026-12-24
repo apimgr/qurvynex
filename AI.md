@@ -6695,7 +6695,7 @@ cd /path/to/project && docker build -f docker/Dockerfile .
 | **Build Only** | Go is only for building, not runtime (single static binary) |
 | **go.mod** | Set to current latest stable version |
 | **Docker** | Use `casjaysdev/go:latest` for builds (always use this exact unpinned image) |
-| **CI/CD** | Build/test inside `casjaysdev/go:latest` jobs or `docker run ... casjaysdev/go:latest` (never `setup-go`, never pinned tags) |
+| **CI/CD** | Build/test inside the `casjaysdev/go:latest` job container (Jenkins alone runs it with `docker run` on its labeled agents; never `setup-go`, never pinned tags) |
 | **No Pinning** | Don't hardcode specific Go versions in docs, examples, Docker, or CI workflows |
 
 **go.mod Example:**
@@ -10825,7 +10825,7 @@ security:
 | **Linux/BSD** | `WAYLAND_DISPLAY` or `DISPLAY` | Wayland preferred over X11 |
 | **macOS** | Always, unless SSH or a process outside the user's GUI session (a LaunchDaemon) | Native Cocoa display |
 | **Windows** | Always (unless service) | Native Win32 display |
-| **SSH/Mosh** | `SSH_CLIENT`, `SSH_TTY`, `MOSH` | No GUI, TUI or CLI only |
+| **SSH/Mosh** | `SSH_CLIENT`, `SSH_TTY`, `SSH_CONNECTION`, `MOSH` | No GUI, TUI or CLI only |
 
 ### Display Environment Detection
 
@@ -10889,7 +10889,7 @@ func DetectDisplayEnv() DisplayEnv {
     env.TerminalType = os.Getenv("TERM")
 
     // Remote session detection
-    env.IsSSH = os.Getenv("SSH_CLIENT") != "" || os.Getenv("SSH_TTY") != ""
+    env.IsSSH = os.Getenv("SSH_CLIENT") != "" || os.Getenv("SSH_TTY") != "" || os.Getenv("SSH_CONNECTION") != ""
     env.IsMosh = os.Getenv("MOSH") != "" || strings.Contains(os.Getenv("TERM"), "mosh")
     env.IsScreen = os.Getenv("STY") != "" || os.Getenv("TMUX") != ""
 
@@ -16573,7 +16573,7 @@ Server-Timing: db;dur=12.4, render;dur=3.1, total;dur=18.7
 | **Disclosed** | Every enabled service is listed in `privacy.third_party.services` automatically (name, purpose, `data_sent`, `policy_url`) and therefore on `/server/privacy`; the admin list cannot remove an entry for a service that is enabled. A service the visitor's browser contacts (the analytics script, the CAPTCHA widget, an embed) necessarily receives the visitor's IP address and says so in `data_sent`; analytics is never proxied or anonymized by the server to hide it, which is why it needs consent and never loads over Tor or I2P |
 | **Narrow CSP** | An enabled service that the browser contacts adds its host, by name, to the one directive it needs (`img-src` for tiles, `frame-src` for an embed) and only on the pages that use it (the default `img-src` already allows `https:`; an operator who tightens it keeps the named hosts): never `script-src` or `connect-src`, except the three defined exceptions above |
 | **Failure is quiet** | When a service is down, slow or refused, the feature degrades to a text fallback (coordinates and a link, the address as text) and the page still renders; a service never blocks the page and never fails a request that did not need it |
-| **Source URLs are verified** | Every remote URL the project puts in its code or defaults (a data set, a block or threat list, a feed, an API endpoint) is checked before it ships: a test in `make test` requests each one (`HEAD`, falling back to a ranged `GET` of the first bytes) and fails on `404` or `410`, naming the source and URL; with no network the test is skipped and says so, it never passes silently. At runtime a `404` or `410` is permanent, not transient: the source's health check reports `error` with the source id (a blocklist source keeps its fail-open `degraded` state), the last good copy stays in use, and ONE `WARN` is logged per source per day through the logger (`Data source {id} is gone: HTTP {status} for {url}`), never once per attempt and never as an ad-hoc `{app}: {package}: warning:` line. Any other failure (timeout, `5xx`, `429`) is transient and retried on the normal schedule |
+| **Source URLs are verified** | Every remote URL the project puts in its code or defaults (a data set, a block or threat list, a feed, an API endpoint) is checked before it ships: a test in `make test` requests each one (`HEAD`, falling back to a ranged `GET` of the first bytes) and fails on `404` or `410`, naming the source and URL; a source whose endpoint is authenticated or answers only a method other than `GET` (a `POST` query API) declares that in its source entry and is not probed anonymously: its probe uses the credential and method of the real call, and when the credential is not available the test skips that source and says so; a probe answer of `401`, `403`, `405` or `501` means a missing credential or an unsupported method, never a retired source, and only `404` or `410` from the method and credential the real call uses counts as gone; with no network the test is skipped and says so, it never passes silently. At runtime a `404` or `410` of the real call is permanent, not transient, while `401`, `403` and `405` are configuration failures reported as `error` with the reason and never as a gone source: the source's health check reports `error` with the source id (a blocklist source keeps its fail-open `degraded` state), the last good copy stays in use, and ONE `WARN` is logged per source per day through the logger (`Data source {id} is gone: HTTP {status} for {url}`), never once per attempt and never as an ad-hoc `{app}: {package}: warning:` line. Any other failure (timeout, `5xx`, `429`) is transient and retried on the normal schedule |
 | **Tor and I2P** | A request that arrives over Tor or I2P never makes the browser contact a clearnet host ("Third-party clearnet embeds"): a map is shown only through the tile proxy below, otherwise the map is replaced by its text fallback |
 | **Terms of use** | The provider's usage policy is part of the contract: the attribution the license requires is always visible, bulk download and prefetching are never done, an identifying `User-Agent` and a `Referer` are sent where the policy asks for them, and a provider that forbids the use is not used. The public OpenStreetMap servers are for modest use; an application with real map traffic points `tile_url` at its own or a commercial tile server |
 
@@ -20931,7 +20931,7 @@ Plain text, no color. The first line is always `{project_name} {project_version}
 
 ### Mandatory Route Rules
 
-**GET and HEAD (RFC 9110):** Every route that accepts `GET` also accepts `HEAD` implicitly; route tables need not duplicate the `GET` row. `HEAD` uses the same route resolution, authentication, redirect, status and representation headers as `GET`, but sends no response body. It must not create or mutate product state, issue/rotate/reveal tokens, set or refresh cookies, or trigger build-stamp/cache-purge behavior. Request logging and security rate accounting may still apply. Add `HEAD` to `Allow` and CORS method lists wherever `GET` is allowed. Only a route that does not accept `GET` may reject `HEAD` with `405`, and the one other exception is a WebSocket route (a `GET` whose contract is the upgrade handshake, named "WebSocket upgrade" in its row): a handshake cannot be answered without upgrading, so `HEAD` on it answers `405` with `Allow: GET`, and its row stays a plain `GET` row. Route tests expand each `GET` row to `HEAD` (skipping WebSocket rows) and verify matching status/metadata, an empty body, and no state change. A compatibility route whose target documents a state-changing `GET` ("What a Compatibility Layer Is") is the one route where `GET` changes product state; its `HEAD` still changes nothing: it authenticates and answers the status and headers the `GET` would, without performing the action.
+**GET and HEAD (RFC 9110):** Every route that accepts `GET` also accepts `HEAD` implicitly; route tables need not duplicate the `GET` row. `HEAD` uses the same route resolution, authentication, redirect, status and representation headers as `GET`, but sends no response body. It must not create or mutate product state, issue/rotate/reveal tokens, set or refresh cookies, or trigger build-stamp/cache-purge behavior. Request logging and security rate accounting may still apply. Add `HEAD` to `Allow` and CORS method lists wherever `GET` is allowed. Only a route that does not accept `GET` may reject `HEAD` with `405`, and the one other exception is a WebSocket route (a `GET` whose contract is the upgrade handshake, named "WebSocket upgrade" in its row): a handshake cannot be answered without upgrading, so `HEAD` on it answers `405` with `Allow: GET`, and its row stays a plain `GET` row. Route tests expand each `GET` row to `HEAD` (skipping WebSocket rows) and verify matching status/metadata, an empty body, and no state change. `GET` changes state in exactly three cases and nowhere else: (1) a compatibility route whose target documents a state-changing `GET` ("What a Compatibility Layer Is"), which changes product state; (2) the preference import `GET /server/preferences/sync/import` and its API mirror, which apply the imported preferences and write the preference cookies; (3) a `?lang=` link, which writes the language cookie when the Preferences consent category is accepted. Cases 2 and 3 change the visitor's own preference cookies and never product state. `HEAD` on any of them still changes nothing: it authenticates and answers the status and headers the `GET` would, without performing the action.
 
 | Rule | Requirement | Wrong | Correct |
 |------|-------------|-------|---------|
@@ -40075,7 +40075,7 @@ rm -rf "$TEMP_DIR"
 | **Go installation** | Docker `casjaysdev/go:latest` | Docker `casjaysdev/go:latest` |
 | **Caching** | Canonical host cache dirs (`GO_CACHE`/`GO_BUILD`) bind-mounted into local toolchain containers | Use the canonical cache paths inside each isolated job container. Provider-managed persistence is optional; GitLab runs without a cache, because its cache paths must lie inside the checkout, which never holds caches |
 | **Build command** | `make build`, `make release` | Direct `go build` with explicit flags |
-| **Testing** | Docker/Incus containers | `casjaysdev/go:latest` job container or explicit `docker run` |
+| **Testing** | Docker/Incus containers | `casjaysdev/go:latest` job container (Jenkins: `docker run` on its agent) |
 | **Makefile** | ALWAYS use Makefile targets | NEVER use Makefile (explicit commands) |
 
 **CI/CD workflows MUST:**
@@ -54451,7 +54451,7 @@ make release
 ### CI/CD (Direct go build - NOT Makefile)
 
 ```bash
-# CI/CD runs inside `casjaysdev/go:latest` (or uses `docker run ... casjaysdev/go:latest`), NOT `actions/setup-go`
+# CI/CD runs inside the `casjaysdev/go:latest` job container (Jenkins: `docker run` on its agent), NOT `actions/setup-go`
 # See PART 27: CI/CD WORKFLOWS for complete examples
 go build -buildvcs=false -trimpath -ldflags "${LDFLAGS}" -o ${PROJECT_NAME}-cli ./src/client
 ```
