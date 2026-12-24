@@ -839,6 +839,9 @@ Third-party registry publishing uses repository secrets, not GitHub token permis
 
 Every external action (`uses: owner/action@...`) MUST be pinned to a full commit SHA — never a mutable tag or branch:
 
+Repository-local actions and reusable workflows (`uses: ./path`) are not external: they are versioned with the commit that uses them and need no SHA, and the workflow policy check skips them. The same holds for an image the pipeline builds itself (the `local/` namespace, such as `local/scan-target:ci`): the third-party digest rule covers pulled images only.
+
+
 ```yaml
 # Wrong — tag can silently change or be deleted
 - uses: actions/checkout@v4
@@ -946,6 +949,7 @@ CI workflows reference the image directly: `container: image: casjaysdev/go:late
 
 **GitHub Actions job ordering (`needs:`):**
 - `ci.yml`: `lint`, `test`, `secret-scan`, `workflow-policy`, `vuln-scan` in parallel → `build` (needs lint + test); coverage collection and the 60% enforcement are steps of the `test` job, never a separate job; `image-scan` has no `needs` (it builds its own image, so the weekly schedule still runs it); every job except `secret-scan` and `image-scan` runs inside `container: image: casjaysdev/go:latest` (those two are host-runner jobs: they need the host Docker daemon); security jobs also run on weekly schedule via `if:` conditions
+- `licenses.yml`: the one `check-licenses` job, independent of `ci.yml` (on GitLab and Jenkins a project that automates the check runs the same `scripts/verify-licenses.sh` in the `security` stage and the `Security` stage); it is the GitHub, Gitea and Forgejo form of the check
 - `release.yml`: `build` → `release` (needs: build); all build jobs run inside `container: image: casjaysdev/go:latest`
 - Cross-workflow ordering via branch protection; never `workflow_run`
 
@@ -8989,7 +8993,7 @@ These values are constants in code, never settings. A key of this name in a conf
 
 | Area | Fixed values |
 |------|--------------|
-| Tor | 32 circuits pending, startup timeout 60 s, circuit build timeout 60 s, bootstrap timeout 180 s, safe logging on, 100 streams per circuit with the circuit closed at the limit, bandwidth 1 MB/s with a 2 MB/s burst, monthly cap 100 GB (Tor's own accounting for its process only, never a project bandwidth cap: an aggregate cap shared by several services is a project-specific key that IDEA.md `## Business logic` defines with its own key name, unit and default, never a `tor.*` key), 3 introduction points, virtual port 80 |
+| Tor | 32 circuits pending, startup timeout 60 s, circuit build timeout 60 s, bootstrap timeout 180 s, safe logging on, 100 streams per circuit with the circuit closed at the limit, bandwidth 1 MB/s with a 2 MB/s burst, monthly cap 100 GB (Tor's own accounting for its process only, never a project bandwidth cap: an aggregate cap shared by several services is a project-specific key that IDEA.md `## Business logic` defines with its own key name, unit, default, reset schedule fields and their bounds, never a `tor.*` key; an IDEA.md that names such a cap without those definitions is incomplete: the gap is reported, and the implementation neither invents the values nor ships a cap), 3 introduction points, virtual port 80 |
 | I2P | virtual port 80, tunnel length 3 inbound and outbound, 5 tunnels inbound and outbound, signature type 7 (EdDSA-SHA512-Ed25519), bootstrap timeout 300 s |
 | Audit log | every event category is recorded (authentication, configuration, security, tokens, users, backup, server); the per-token usage events are off |
 | Loki | batch 1000 lines, flush every 1 s, queue 10,000, the `service` label is `{project_name}`; authentication follows what is set (`metrics.loki.token.push` is a bearer token, `metrics.loki.username` with `metrics.loki.password` is Basic) |
@@ -14812,6 +14816,7 @@ func IsValidSSLHost(host string) bool {
 - Overlay hosts (`.onion`, `.i2p`, `.exit`): no certificate is ever issued or self-signed; the overlay layer already encrypts
 - If Let's Encrypt requested with invalid host: Log warning, skip cert request, continue without SSL
 - Self-signed certs: any valid host for the current mode, never an overlay host
+- Input: `IsValidSSLHost` takes a BARE host name, exactly like `IsValidHost`, and never normalizes: a value with a scheme, port, path, query, userinfo or surrounding whitespace is not a host name and returns `false`. A caller holding raw input (a settings form, an API body) cleans it first with the one normalizer of "Normalize on load", validates the cleaned value, and passes that same cleaned value to the ACME client, so what is validated is what is requested
 
 ### Reverse Proxy Header Support (All Headers Supported)
 
@@ -21988,7 +21993,7 @@ func renderNoJSHTML(w http.ResponseWriter, data interface{}) {
 | **Optional routes** | The embedded build-time spec is the full SUPERSET of routes, and every route that depends on a flag or a setting (the root aliases, optional well-known files, optional features) carries `x-mounted-when` naming its condition (for example the setting that enables the feature); a PAGE-class root alias (`/healthz`) is in no OpenAPI document, so it declares its condition through the route inventory instead, exactly as "Template route inventory" defines: it takes the `x-mounted-when` of the versioned API route it aliases, or the condition its own inventory row names; INTERNAL routes (metrics, `/debug/*`, the local-CLI control routes) are never in the OpenAPI document, embedded or served. At startup the server derives the SERVED spec from the embedded one by removing every operation whose condition is false for this run and every operation marked `x-listed: false` (an operator-only or `service` API route: the embedded superset keeps it so the drift test compares every API route, and no public document or Swagger UI lists it), so the spec a client reads always matches the routes that are actually mounted. The drift test compares the superset with the route table |
 | **JSON only** | OpenAPI spec uses JSON format only (NO YAML) |
 | **Source of truth** | AI.md defines the TEMPLATE routes and the `### API routes` inventory in IDEA.md defines EVERY project-defined route, including any native or compatibility API of the project; together they are the API CONTRACT: routes, methods, auth and shapes. AI.md never enumerates project routes. The code and its annotations implement that contract, and the specs are GENERATED from the code, so they are artifacts, never edited by hand. Drift is detected by a test with three legs: the generated OpenAPI route and method list, the router's registered routes, and the union of the AI.md template routes and the IDEA.md `### API routes` inventory. A route present in one leg and missing from another fails the build, naming the route and the missing place; a project whose IDEA.md has no `### API routes` subsection fails with that message instead of passing vacuously. A deliberate change is made in AI.md or IDEA.md first, then the code, then the specs are regenerated **Pages and form actions** are inventoried the same way: the project's own server-rendered pages and actions (unversioned paths such as `/devices` or `/shares/{code}`) are listed in the IDEA.md `### Page routes` subsection, a Markdown table whose header has the `Path` and `Method` columns (the two the drift test reads) plus `Page or action`, `Auth`, `Purpose`, `Form fields` and `Paired API route` columns (`N/A` on a page row), and that follows the parse rules of the template route inventory (an explicit method on every row; a page row is `GET`, each form action is its own `POST` row with its paired API route). The PAGE leg of the drift test compares the router's registered page and action routes with the union of the AI.md template page and action tables and that subsection, and a project that has pages but no `### Page routes` subsection fails with that message. **User and project credential pages** (an API feature that manages credentials) follow the `/users/tokens` pattern: a list showing metadata only (`id`, `name`, `prefix`, `scopes`, `created_at`, `last_used_at`, `expires_at`), a create form that shows the secret ONCE, and a revoke form per row; the secret is never shown again and never listed. Every template and project inventory row carries an explicit method, and a route that a feature section describes is inventoried by that section's own table, which the drift test reads like any other. |
-| **Template route inventory** | The template leg of the drift test is read from the project's own `AI.md` at test time, deterministically: a template route is a row of a Markdown table whose header row has a path column (`Endpoint`, `Path`, `Route` or `API Route`) and a method column (`Method` or `Methods`), in any order and with any other columns (rows are read by those headers, never by column position): the path cell is exactly one backticked path starting with `/` (or with the leading `{base}` token of the Scoped Agents API table, which is expanded first) and the method cell lists one or more of the registrable HTTP methods (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`: the `Route` method set; `HEAD` is implied by every `GET` and `OPTIONS` is answered by the CORS middleware, so neither is ever a row and a row naming one is malformed) separated by `/` or `,` and nothing else (each method of the path is its own route; a restriction such as "GET for queries only" belongs in the description cell, never in the method cell), and the method is always explicit. A row of such a table (in AI.md or in an IDEA.md inventory) whose path cell is not exactly one backticked path, or whose method cell is empty or holds anything but that method list, is MALFORMED: the drift test fails on it, naming the file, the line and the cell, and never skips it silently. A table with a path column but no method column, such as the Unversioned API Exceptions table or a monitoring-endpoint summary, is descriptive and declares no route, even when a cell names several paths; every route such a table mentions has its own one-path, methoded row in a route table (the aliases, `/mcp`, every metrics path and the preferences and sync routes with their API mirrors do), and that row is what the drift test reads. The same holds for prose, response-shape tables, web-to-API pairing tables and page lists: they are descriptive, and the page-registry leg reads the methoded `GET` rows of PAGE-class routes, never a page list. A methodless row (an access table, an overview) never implies `GET` or any other method, and it may name a non-page endpoint: the methods are those of the route's methoded row. A row whose method cell is `ALL` and whose path ends in `/*` declares a PREFIX, not routes (the admin panel and admin API rows): the drift test does not expand it, the concrete routes under the prefix are the rows of the tables that define them (each with explicit methods), and the test requires at least one registered route under the prefix and every registered route under it to be such a row; `ALL` is valid only on a prefix row. Route classes: a row whose path starts with `/api/`, or is a root alias of an API route (`/mcp`), is an API route and is compared with all three legs (an INTERNAL path, below, is compared with the router and the inventory only, never with the OpenAPI leg); a non-`/api` path that the project lists under `### API routes` (a native or compatibility endpoint such as a short-link redirect `GET /{slug}`) is an API-class route by that listing, compared with the router and the inventory, and with the OpenAPI leg only when it has an OpenAPI operation, while a project path listed under `### Page routes` is PAGE-class and a project path listed in neither fails the drift test; every other row (`/`, `/server/healthz` and its root alias `/healthz` (the alias of the frontend handler, never of the API one), the Swagger and GraphiQL pages, the admin pages, the preferences forms) is a PAGE-class route, compared with the router's registered routes and, when it renders a page, with the page registry (an action route that only changes state, such as `GET /server/preferences/sync/import`, is a route but not a page and is never in the page registry), and expected in NONE of the OpenAPI document. INTERNAL is a class of path, not a marker on each row: every path of the INTERNAL services (metrics with its `/metrics`, `/api/metrics` and versioned aliases, the `/debug/*` routes and the local-CLI control routes; the admin Tor and I2P routes (`…/network/tor`, `…/network/i2p`) are NOT internal, they are ordinary `api` routes with operator authentication; the INTERNAL rows of the PART 1 endpoint-pattern table) counts as a template route when it has a row, and the drift test expects it in the route table and in NONE of the OpenAPI document, llms.txt, GraphQL and MCP; an alias is its own row (a path cell never holds two paths); optional-segment brackets such as `/metrics[/{service}]` expand to two routes, the path without and the path with the bracketed segment. A row in a fenced code block or in a table introduced as an illustrative example (for example the generic REST row `/api/{api_version}/{resource}`) is not a template route. `{api_version}` is the API version in use, `{admin_path}` the configured admin path, a representation suffix (`.txt`) of an inventoried route is the same handler and is not inventoried by itself, with ONE exception: `/api/{api_version}/server/healthz.txt` has its own methoded `GET` row (probes, the Makefile and the E2E suite call that exact path), so it is an API route like any other row, a leading `{base}` (the Scoped Agents API table only) is replaced by the Base Route of each enabled scope (admin always, user with the optional Multi-User feature, org with the optional Organizations feature), any other `{name}` segment matches a path parameter. A row under a section marked OPTIONAL counts only when the project enables that feature (its `x-mounted-when` condition); root aliases such as `/healthz` and `/metrics` are PAGE-class and are not in the OpenAPI document: their mount condition is the `x-mounted-when` of the versioned API route they alias; a row whose description names its own condition (an alias that exists `when healthz.root.enabled is true`) is optional in the same way and carries that condition as its `x-mounted-when`. A row whose condition is IDEA.md (`only when IDEA.md defines organization billing`) is decided by the project's IDEA.md `### API routes` inventory: the route counts and must be mounted when that inventory lists it, and must not be mounted when it does not. A table without a method column (the frontend page lists, static files, the well-known support matrix) is not a route inventory either: those are `GET`/`HEAD` pages covered by the page registry and conformance tests, not by the drift parser, and any route that accepts a `POST` form is listed in an inventory table with an explicit `POST` row. A table that writes the method inside the route cell (`GET /path`) instead of a method column illustrates the page/API pairing and is not an inventory: its routes are inventoried by the section tables that define them. A route table in any other form is not a route inventory: a new template route is added to AI.md in this form, and nothing is copied into a project |
+| **Template route inventory** | The template leg of the drift test is read from the project's own `AI.md` at test time, deterministically: a template route is a row of a Markdown table whose header row has a path column (`Endpoint`, `Path`, `Route` or `API Route`) and a method column (`Method` or `Methods`), in any order and with any other columns (rows are read by those headers, never by column position): the path cell is exactly one backticked path starting with `/` (or with the leading `{base}` token of the Scoped Agents API table, which is expanded first) and the method cell lists one or more of the registrable HTTP methods (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`: the `Route` method set; `HEAD` is implied by every `GET` and `OPTIONS` is answered by the CORS middleware, so neither is ever a row of a template table, and a template row naming one is malformed; an IDEA.md `### API routes` row for a standards PROTOCOL route (WebDAV, CalDAV and the like) may also name `HEAD`, `OPTIONS` and the protocol's own methods (`PROPFIND`, `PROPPATCH`, `MKCOL`, `COPY`, `MOVE`, `LOCK`, `UNLOCK`, `REPORT`, `SEARCH`, or any other token of capital ASCII letters the protocol defines), and the router leg then counts every such method the router registers EXPLICITLY on that path, while an implicit `HEAD` of a `GET` row and the CORS `OPTIONS` answer stay unlisted and uncounted) separated by `/` or `,` and nothing else (each method of the path is its own route; a restriction such as "GET for queries only" belongs in the description cell, never in the method cell), and the method is always explicit. A row of such a table (in AI.md or in an IDEA.md inventory) whose path cell is not exactly one backticked path, or whose method cell is empty or holds anything but that method list, is MALFORMED: the drift test fails on it, naming the file, the line and the cell, and never skips it silently. A table with a path column but no method column, such as the Unversioned API Exceptions table or a monitoring-endpoint summary, is descriptive and declares no route, even when a cell names several paths; every route such a table mentions has its own one-path, methoded row in a route table (the aliases, `/mcp`, every metrics path and the preferences and sync routes with their API mirrors do), and that row is what the drift test reads. The same holds for prose, response-shape tables, web-to-API pairing tables and page lists: they are descriptive, and the page-registry leg reads the methoded `GET` rows of PAGE-class routes, never a page list. A methodless row (an access table, an overview) never implies `GET` or any other method, and it may name a non-page endpoint: the methods are those of the route's methoded row. A row whose method cell is `ALL` and whose path ends in `/*` declares a PREFIX, not routes (the admin panel and admin API rows): the drift test does not expand it, the concrete routes under the prefix are the rows of the tables that define them (each with explicit methods), and the test requires at least one registered route under the prefix and every registered route under it to be such a row; `ALL` is valid only on a prefix row. Route classes: a row whose path starts with `/api/`, or is a root alias of an API route (`/mcp`), is an API route and is compared with all three legs (an INTERNAL path, below, is compared with the router and the inventory only, never with the OpenAPI leg); a non-`/api` path that the project lists under `### API routes` (a native or compatibility endpoint such as a short-link redirect `GET /{slug}`) is an API-class route by that listing, compared with the router and the inventory, and with the OpenAPI leg only when it has an OpenAPI operation, while a project path listed under `### Page routes` is PAGE-class and a project path listed in neither fails the drift test; every other row (`/`, `/server/healthz` and its root alias `/healthz` (the alias of the frontend handler, never of the API one), the Swagger and GraphiQL pages, the admin pages, the preferences forms) is a PAGE-class route, compared with the router's registered routes and, when it renders a page, with the page registry (an action route that only changes state, such as `GET /server/preferences/sync/import`, is a route but not a page and is never in the page registry), and expected in NONE of the OpenAPI document. INTERNAL is a class of path, not a marker on each row: every path of the INTERNAL services (metrics with its `/metrics`, `/api/metrics` and versioned aliases, the `/debug/*` routes and the local-CLI control routes; the admin Tor and I2P routes (`…/network/tor`, `…/network/i2p`) are NOT internal, they are ordinary `api` routes with operator authentication; the INTERNAL rows of the PART 1 endpoint-pattern table) counts as a template route when it has a row, and the drift test expects it in the route table and in NONE of the OpenAPI document, llms.txt, GraphQL and MCP; an alias is its own row (a path cell never holds two paths); optional-segment brackets such as `/metrics[/{service}]` expand to two routes, the path without and the path with the bracketed segment. A row in a fenced code block or in a table introduced as an illustrative example (for example the generic REST row `/api/{api_version}/{resource}`) is not a template route. `{api_version}` is the API version in use, `{admin_path}` the configured admin path, a representation suffix (`.txt`) of an inventoried route is the same handler and is not inventoried by itself, with ONE exception: `/api/{api_version}/server/healthz.txt` has its own methoded `GET` row (probes, the Makefile and the E2E suite call that exact path), so it is an API route like any other row, a leading `{base}` (the Scoped Agents API table only) is replaced by the Base Route of each enabled scope (admin always, user with the optional Multi-User feature, org with the optional Organizations feature), any other `{name}` segment matches a path parameter. A row under a section marked OPTIONAL counts only when the project enables that feature (its `x-mounted-when` condition); root aliases such as `/healthz` and `/metrics` are PAGE-class and are not in the OpenAPI document: their mount condition is the `x-mounted-when` of the versioned API route they alias; a row whose description names its own condition (an alias that exists `when healthz.root.enabled is true`) is optional in the same way and carries that condition as its `x-mounted-when`. A row whose condition is IDEA.md (`only when IDEA.md defines organization billing`) is decided by the project's IDEA.md `### API routes` inventory: the route counts and must be mounted when that inventory lists it, and must not be mounted when it does not. A table without a method column (the frontend page lists, static files, the well-known support matrix) is not a route inventory either: those are `GET`/`HEAD` pages covered by the page registry and conformance tests, not by the drift parser, and any route that accepts a `POST` form is listed in an inventory table with an explicit `POST` row. A table that writes the method inside the route cell (`GET /path`) instead of a method column illustrates the page/API pairing and is not an inventory: its routes are inventoried by the section tables that define them. A route table in any other form is not a route inventory: a new template route is added to AI.md in this form, and nothing is copied into a project |
 | **Match site theme** | Both UIs styled to match site theme (light/dark/auto) |
 | **Standardized locations** | ALWAYS `src/swagger/` and `src/graphql/` (NEVER in root `.`) |
 
@@ -25773,7 +25778,14 @@ No other stylesheet is written by hand: a project never adds a file per page. Th
 .filter-bar { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); }
 .filter-bar-field { display: grid; gap: var(--space-1); }
 .result-list { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
-.result-list--grid { grid-template-columns: repeat(auto-fit, minmax(min(var(--grid-min, 16rem), 100%), 1fr)); }
+/* The column counts of the "List or results" row of "Page kinds and what each does at each size" are authoritative: one column at base and sm, then 2, 3 and 4; auto-fit would give two columns at sm */
+.result-list--grid { grid-template-columns: minmax(0, 1fr); }
+/* md */
+@media (min-width: 768px) { .result-list--grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* lg */
+@media (min-width: 1024px) { .result-list--grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* xl */
+@media (min-width: 1280px) { .result-list--grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .result-item { display: grid; gap: var(--space-1); min-width: 0; padding: var(--space-4); background: var(--color-bg-card); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
 .result-item:hover { border-color: var(--color-border-hover); }
 .result-title { font-weight: var(--font-weight-semibold); overflow-wrap: anywhere; }
@@ -40108,9 +40120,9 @@ rm -rf "$TEMP_DIR"
 | `docs.yml` | Push to `main` that changes `docs/**`, `mkdocs.yml` or the workflow itself, and `workflow_dispatch` (GitHub only) | MkDocs build; GitHub Pages deploy while the repository variable `DOCS_PAGES` is `true` (PART 30) |
 > **Note:** `ci.yml` and `release.yml` are required on every project. Go projects never have `build-toolchain.yml` — `casjaysdev/go:latest` is maintained externally. `beta.yml`, `devel.yml` and `docker.yml` are required on every project as well (all five providers ship the same set, PART 27): the table above is the one place that states each trigger: `beta.yml` runs only on the push of a `*-beta` tag, `devel.yml` only on the daily schedule and non-documentation pushes to `main` for rolling platform-binary release artifacts (not the `:devel` container image), and every workflow may also carry `workflow_dispatch` for a manual run, which changes none of its other triggers.
 
-**Branch push auto-cancel policy:** Any workflow triggered by pushes to `main` MUST use workflow concurrency to cancel older in-progress runs for the same ref. This applies to branch-based CI (for example `devel.yml`, `docker.yml`, and any project-specific branch-push workflow; `release.yml` and `beta.yml` run on tags and need none).
+**Branch push auto-cancel policy:** Any workflow triggered by pushes to `main` MUST use workflow concurrency to cancel older in-progress runs for the same ref. This applies to branch-based CI (for example `devel.yml`, `docker.yml`, and any project-specific branch-push workflow; `release.yml` and `beta.yml` run on tags and follow the tag policy below, not this one).
 
-**Tag release auto-cancel policy:** Tag-only release workflows like `release.yml` MUST also use workflow concurrency, but only per exact tag ref. A newer run for `refs/tags/v1.2.3` should cancel the older `refs/tags/v1.2.3` run. A run for `v1.2.4` must NOT cancel `v1.2.3`.
+**Tag release auto-cancel policy:** Tag-only release workflows like `release.yml` and `beta.yml` MUST also use workflow concurrency, but only per exact tag ref. A newer run for `refs/tags/v1.2.3` should cancel the older `refs/tags/v1.2.3` run. A run for `v1.2.4` must NOT cancel `v1.2.3`.
 
 **Pull requests and merges:** a pull request (from a fork or a bot branch, the only kind there is) with code or non-documentation changes runs `ci.yml` only (build, test, lint, coverage, secret scan, workflow policy); markdown-only/documentation-only PRs are filtered and start no workflow — it never publishes an image or a release, and a fork PR receives no secrets. Merging into `main` is simply a push to that branch, so the merge triggers `ci.yml`, `devel.yml` (the rolling platform-binary release) and `docker.yml` (the `{commit_id}` image and the `:devel` container image; `docker.yml` is the only workflow that builds or publishes that image). A beta is a pushed `-beta` tag (`YYYYMMDDHHMMSS-beta` or `MAJOR.MINOR.PATCH-beta`, created by the maintainer), a stable release is a pushed `MAJOR.MINOR.PATCH` tag with or without a leading `v` or `V`, and neither is ever a merge. A PR and its target branch have different refs, so their concurrency groups never cancel each other.
 
@@ -40183,6 +40195,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - run: go vet ./...
       - run: staticcheck ./...
+      - run: if ls tests/*.sh >/dev/null 2>&1; then shellcheck tests/*.sh && shfmt -d -i 2 -ci tests/*.sh; fi
 
   secret-scan:
     runs-on: ubuntu-26.04
@@ -40218,7 +40231,7 @@ jobs:
       - name: Enforce SHA-pinned third-party actions
         run: |
           # Every third-party action must be pinned to a full 40-char commit SHA
-          bad=$(grep -RnE '^[[:space:]]*uses:' .github/ .gitea/ .forgejo/ 2>/dev/null | grep -vE '@[0-9a-f]{40}([[:space:]]|$)' || true)
+          bad=$(grep -RnE '^[[:space:]]*(-[[:space:]]+)?uses:' .github/ .gitea/ .forgejo/ 2>/dev/null | grep -vE '@[0-9a-f]{40}([[:space:]]|$)|uses:[[:space:]]*[.]/' || true)
           if [ -n "$bad" ]; then
             echo "::error::unpinned actions found:"
             echo "$bad"
@@ -41362,6 +41375,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - run: go vet ./...
       - run: staticcheck ./...
+      - run: if ls tests/*.sh >/dev/null 2>&1; then shellcheck tests/*.sh && shfmt -d -i 2 -ci tests/*.sh; fi
 
   secret-scan:
     runs-on: ubuntu-26.04
@@ -41397,7 +41411,7 @@ jobs:
       - name: Enforce SHA-pinned third-party actions
         run: |
           # Every third-party action must be pinned to a full 40-char commit SHA
-          bad=$(grep -RnE '^[[:space:]]*uses:' .github/ .gitea/ .forgejo/ 2>/dev/null | grep -vE '@[0-9a-f]{40}([[:space:]]|$)' || true)
+          bad=$(grep -RnE '^[[:space:]]*(-[[:space:]]+)?uses:' .github/ .gitea/ .forgejo/ 2>/dev/null | grep -vE '@[0-9a-f]{40}([[:space:]]|$)|uses:[[:space:]]*[.]/' || true)
           if [ -n "$bad" ]; then
             echo "::error::unpinned actions found:"
             echo "$bad"
@@ -42070,10 +42084,10 @@ jobs:
         run: |
           # Use Gitea API to delete previous devel release
           curl -X DELETE \
-            -H "Authorization: token ${{ secrets.GITEA_TOKEN }}" \
+            -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
             "${{ github.server_url }}/api/v1/repos/${{ github.repository }}/releases/tags/devel" || true
           curl -X DELETE \
-            -H "Authorization: token ${{ secrets.GITEA_TOKEN }}" \
+            -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
             "${{ github.server_url }}/api/v1/repos/${{ github.repository }}/tags/devel" || true
 
       - name: Create Release
@@ -42394,20 +42408,20 @@ jobs:
 
 ## Variable Mapping (GitHub → Gitea → Forgejo)
 
-| Use in every workflow | Gitea alias | Forgejo alias | Description |
+| Use in every workflow | Gitea alias (never used) | Forgejo alias (never used) | Description |
 |--------|-------|---------|-------------|
 | `${{ github.* }}` | `${{ gitea.* }}` | `${{ forgejo.* }}`, `${{ forge.* }}` | Context variables |
 | `GITHUB_ENV` | `GITEA_ENV` | `FORGEJO_ENV` | Environment file |
 | `GITHUB_OUTPUT` | `GITEA_OUTPUT` | `FORGEJO_OUTPUT` | Output file |
 | `GITHUB_REF_NAME` | `GITEA_REF_NAME` | `FORGEJO_REF_NAME` | Reference name |
-| `secrets.GITHUB_TOKEN` | `secrets.GITEA_TOKEN` | `secrets.FORGEJO_TOKEN` | Job token |
+| `secrets.GITHUB_TOKEN` | same name (`GITEA_TOKEN` is not set by the runner) | same name (`FORGEJO_TOKEN` is not set by the runner) | Job token |
 
-**Note:** the alias columns are for reading an existing workflow. A template never uses them: an alias exists on its own provider only, and `act` rejects it.
+**Note:** every template workflow, the Gitea and Forgejo ones included, uses the first column only: `${{ github.* }}` for every repository, server and actor URL (the `DOCS_URL` fallback and the registry host included) and `GITHUB_*` for the environment. The alias columns exist only to read a workflow written for another provider: an alias exists on its own provider only, and `act` rejects it.
 
 **Notes:**
 - Most GitHub Actions work on Gitea/Forgejo with minimal changes
-- Use `secrets.GITEA_TOKEN` or `secrets.FORGEJO_TOKEN` for API calls (releases, commit status)
-- The container registry rejects the job token: `docker login` uses `secrets.PKG_REGISTRY_TOKEN`, a package-scoped token stored as a repository or organization secret, with user `vars.PKG_REGISTRY_USER` falling back to `github.actor`; secret and variable names must not start with `GITEA_` or `GITHUB_`
+- Use `secrets.GITHUB_TOKEN` for API calls (releases, commit status): the Gitea and Forgejo runners set it, and no template uses a `GITEA_TOKEN` or `FORGEJO_TOKEN` alias
+- The container registry rejects the job token: `docker login` uses `secrets.PKG_REGISTRY_TOKEN`, a package-scoped token stored as a repository or organization secret, with user `vars.PKG_REGISTRY_USER` falling back to `github.actor`; secret and variable names the project defines must not start with `GITEA_` or `GITHUB_` (the runner-provided `GITHUB_TOKEN`, `GITHUB_ENV` and the like are not project-defined and are used as they are)
 - Every publishing workflow also pushes the same tags to a third-party registry when `DOCKER_USERNAME` is set: host `DOCKER_REGISTRY` (default `docker.io`), namespace `DOCKER_ORG` falling back to `DOCKER_USERNAME`, and the secret `DOCKER_TOKEN`. On GitHub, Gitea and Forgejo the names are repository or organization variables plus the secret; on GitLab they are CI/CD variables; on Jenkins `DOCKER_USERNAME`, `DOCKER_REGISTRY` and `DOCKER_ORG` are environment values and the token is a Secret text credential whose ID in the credentials store is `DOCKER_TOKEN`, bound with `withCredentials` to the `DOCKER_TOKEN` variable. Without `DOCKER_USERNAME` these steps are skipped.
 - Works with gitea.com, self-hosted Gitea, and self-hosted Forgejo
 - Container registry auto-detected from server URL (e.g., `git.example.com/owner/repo`)
@@ -42510,6 +42524,7 @@ lint:
   script:
     - go vet ./...
     - staticcheck ./...
+    - if ls tests/*.sh >/dev/null 2>&1; then shellcheck tests/*.sh && shfmt -d -i 2 -ci tests/*.sh; fi
   rules:
     - if: $CI_PIPELINE_SOURCE != "schedule"
 
@@ -42536,7 +42551,7 @@ workflow-policy:
   image: $BUILD_IMAGE
   script:
     - |
-      bad=$(grep -RnE '^[[:space:]]*uses:' .github/ .gitea/ .forgejo/ 2>/dev/null | grep -vE '@[0-9a-f]{40}([[:space:]]|$)' || true)
+      bad=$(grep -RnE '^[[:space:]]*(-[[:space:]]+)?uses:' .github/ .gitea/ .forgejo/ 2>/dev/null | grep -vE '@[0-9a-f]{40}([[:space:]]|$)|uses:[[:space:]]*[.]/' || true)
       if [ -n "$bad" ]; then echo "unpinned actions found:"; echo "$bad"; exit 1; fi
       files=$(ls .gitlab-ci.yml .gitlab/*.yml 2>/dev/null || true)
       bad=$(awk '
@@ -43892,7 +43907,7 @@ pipeline {
                         -v ${GO_BUILD}:/usr/local/share/go/cache \
                         -w /app \
                         casjaysdev/go:latest \
-                        sh -c 'go vet ./... && staticcheck ./...'
+                        sh -c 'go vet ./... && staticcheck ./... && if ls tests/*.sh >/dev/null 2>&1; then shellcheck tests/*.sh && shfmt -d -i 2 -ci tests/*.sh; fi'
                 '''
             }
         }
@@ -43949,7 +43964,7 @@ pipeline {
                     agent { label 'amd64' }
                     steps {
                         sh '''
-                            bad=$(grep -RnE '^[[:space:]]*uses:' .github/ .gitea/ .forgejo/ 2>/dev/null | grep -vE '@[0-9a-f]{40}([[:space:]]|$)' || true)
+                            bad=$(grep -RnE '^[[:space:]]*(-[[:space:]]+)?uses:' .github/ .gitea/ .forgejo/ 2>/dev/null | grep -vE '@[0-9a-f]{40}([[:space:]]|$)|uses:[[:space:]]*[.]/' || true)
                             if [ -n "$bad" ]; then echo "unpinned actions found:"; echo "$bad"; exit 1; fi
                             bad=$(awk '
                               BEGIN { bs = sprintf("%c", 92) }
@@ -43958,7 +43973,7 @@ pipeline {
                                 n = split(line, t, /[[:space:]]+/)
                                 for (i = 1; i <= n; i++) {
                                   r = t[i]; gsub("[^-A-Za-z0-9._/:@$]", "", r)
-                                  if (r ~ "^[a-z0-9][a-z0-9._-]*([/][a-z0-9][a-z0-9._-]*)*(:[A-Za-z0-9._-]+)?(@sha256:[0-9a-f]+)?$" && r ~ "[/:]" && r !~ "@sha256:" && r != "casjaysdev/go:latest") print FILENAME ":" FNR ": " r
+                                  if (r ~ "^[a-z0-9][a-z0-9._-]*([/][a-z0-9][a-z0-9._-]*)*(:[A-Za-z0-9._-]+)?(@sha256:[0-9a-f]+)?$" && r ~ "[/:]" && r !~ "@sha256:" && r != "casjaysdev/go:latest" && r !~ "^local/") print FILENAME ":" FNR ": " r
                                 }
                               }
                             ' Jenkinsfile)
@@ -46211,7 +46226,7 @@ echo "VM tests completed successfully ($MODES on $BACKEND)"
 
 #### tests/run_tests.sh
 
-**Purpose:** Runs the basic tier: `tests/docker.sh`. `tests/incus.sh` (the whole app), `tests/virt.sh` (a clean OS) and `tests/e2e.sh` (the browser) are never started automatically; a developer runs them explicitly. Docker is required, because every test script builds with `casjaysdev/{lang}:latest` in Docker: without it the script exits `69` with the reason on stderr (there is no Incus fallback, `tests/incus.sh` builds with Docker too)
+**Purpose:** Runs the basic tier: `tests/docker.sh`. `make test` starts it as the last step of the commit gate, and a developer can also run it directly. `tests/incus.sh` (the whole app), `tests/virt.sh` (a clean OS) and `tests/e2e.sh` (the browser) are never started automatically; a developer runs them explicitly. Docker is required, because every test script builds with `casjaysdev/{lang}:latest` in Docker: without it the script exits `69` with the reason on stderr (there is no Incus fallback, `tests/incus.sh` builds with Docker too)
 
 ```bash
 #!/usr/bin/env bash
@@ -53334,10 +53349,10 @@ func resolveYamlExtension(path string) string {
 
 | Key | Default | Flag | Environment | Description |
 |-----|---------|------|-------------|-------------|
-| `server.primary` | `""` | `--server` | `{PROJECT_NAME}_SERVER_PRIMARY`, `DOMAIN` + `PORT` | The server URL ("Server Address Resolution"); the flag saves it only while the key is empty |
+| `server.primary` | `""` | `--server` | `{PROJECT_NAME}_SERVER_PRIMARY`, `DOMAIN` + `PORT` | The server URL ("Server Address Resolution"); the flag saves it only while the key is empty or invalid ("Server Address Resolution") |
 | `server.api_version` | `v1` | - | - | API version prefix; must match the server |
 | `server.timeout` | `30s` | - | `{PROJECT_NAME}_SERVER_TIMEOUT` | Request timeout |
-| `server.retry` | `3` | - | - | Retries after the first attempt (`3` means at most 4 attempts) of an idempotent request that failed with a network error or `408`, `429`, `502`, `503`, `504` ("Retry scope", PART 9); never a non-idempotent `POST` |
+| `server.retry` | `3` | - | - | Retries after the first attempt (`3` means at most 4 attempts) of an idempotent request that failed with a network error or `408`, `429`, `502`, `503`, `504` ("Retry scope", PART 9); a non-idempotent `POST` only when it provably never reached the peer (DNS failure, connection refused, TLS failure before the request is written) |
 | `server.retry_delay` | `1s` | - | - | Base of the exponential backoff: the wait before retry n is the delay times 2^(n-1), capped at 30 seconds, with jitter; a `Retry-After` header wins ("Retry scope", PART 9) |
 | `auth.token` | `""` | `--token` | `{PROJECT_NAME}_TOKEN`, `TOKEN` | API token; the flag saves it only under "Token validity and replacement" ("Authentication"), and an environment token is never saved |
 | `auth.token_file` | `""` | `--token-file` | - | File holding the token; a relative path resolves under `{config_dir}` |
@@ -53686,7 +53701,7 @@ update:
 | `--version` | `-v` | - | Stdout, exit `0`; never opens the TUI |
 | `--shell completions [SHELL]` | - | - | Prints the completion script |
 | `--shell init [SHELL]` | - | - | Prints the eval-ready wrapper |
-| `--server URL` | - | `server.primary` | One run; saved only while the key is empty |
+| `--server URL` | - | `server.primary` | One run; saved only while the key is empty or invalid |
 | `--token TOKEN` | - | `auth.token` | One run; saved only under "Token validity and replacement" ("Authentication") |
 | `--token-file FILE` | - | `auth.token_file` | One run; never saved |
 | `--config NAME` | - | - | A config PROFILE (a name or a path, "--config Flag (Config File Selection)"); the server and agent `--config DIR` is a directory, a different meaning on purpose |
@@ -55297,7 +55312,7 @@ maintainer_email: jane@example.com
 **Go Cache (one shared cache per project):**
 ```makefile
 TMP_ROOT ?= $(if $(TMPDIR),$(TMPDIR),$(HOME)/.local/tmp)
-PROJECT_TMP_DIR := $(TMP_ROOT)/$(PROJECTORG)/$(INTERNAL_NAME)
+PROJECT_TMP_DIR := $(TMP_ROOT)/$(PROJECT_ORG)/$(INTERNAL_NAME)
 GO_CACHE ?= $(PROJECT_TMP_DIR)/go/mod
 GO_BUILD ?= $(PROJECT_TMP_DIR)/go/build
 ```
