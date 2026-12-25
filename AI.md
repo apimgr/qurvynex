@@ -51864,7 +51864,7 @@ cli:
 | `cli.update_checksum_invalid` | CLI | The SHA-256 did not match the published checksum (versions, OS-arch) |
 | `cli.update_forced` | CLI | The CLI is below `cli_min_version` and refuses further requests (current version, minimum) |
 
-**Where they are recorded:** server events go to the server audit log (PART 11). CLI events are written to the CLI's own `cli.log` as audit-format lines (timestamp, event, the fields above) and printed to stderr. The CLI sends no telemetry and no endpoint exists to report them, so the server audit log never contains them.
+**Where they are recorded:** server events go to the server audit log (PART 11). CLI events are written to the CLI's own log file (`log.file`; empty is `{log_dir}/cli.log`) as audit-format lines (timestamp, event, the fields above) and printed to stderr. The CLI sends no telemetry and no endpoint exists to report them, so the server audit log never contains them.
 
 
 ### Flag-to-Config Save Rules
