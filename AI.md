@@ -49175,7 +49175,7 @@ func TestAccessibility(t *testing.T) {
 
 # PART 31: OVERLAY NETWORKS (TOR & I2P)
 
-> **This PART covers two overlay-network integrations:** **PART 31.1 (Tor Hidden Service)** — REQUIRED, enabled by `tor.enabled` (default `true`) and started when the `tor` binary is found — and **PART 31.2 (I2P Eepsite)** — OPTIONAL: off by default on bare metal and in a VM, on by default in an application container. Both serve the app over an anonymity network at an `http://` address that is itself the cryptographic identity; neither ever uses HTTPS, HSTS, or an upgrade redirect (see PART 12 → overlay HTTP semantics). The dedicated backend port for each is allocated smartly — only after a provider is confirmed available, so "no provider → no port, no generated config."
+> **This PART covers two overlay-network integrations:** **PART 31.1 (Tor Hidden Service)** — REQUIRED, enabled by `tor.enabled` (default `true`) and started when the `tor` binary is found — and **PART 31.2 (I2P Eepsite)** — REQUIRED in the build (code, image and tests), activated by `i2p.enabled` (off by default on bare metal and in a VM, on by default in an application container) and started when an I2P provider is found. Both serve the app over an anonymity network at an `http://` address that is itself the cryptographic identity; neither ever uses HTTPS, HSTS, or an upgrade redirect (see PART 12 → overlay HTTP semantics). The dedicated backend port for each is allocated smartly — only after a provider is confirmed available, so "no provider → no port, no generated config."
 
 ## PART 31.1: Tor Hidden Service
 
@@ -55762,7 +55762,7 @@ make docker
 
 ### Phase 11: Conditional & Project-Specific Features (PARTS 31-32)
 
-**Interpretation:** PART 31.1 (Tor) is `tor.enabled` (default true) and conditional on the Tor binary, PART 31.2 (I2P) is optional (`i2p.enabled`, off by default outside an application container), PART 32 is required for all projects.
+**Interpretation:** PART 31.1 (Tor) is `tor.enabled` (default true) and conditional on the Tor binary, PART 31.2 (I2P) is always built in (code, image and tests) with only its runtime activation controlled by `i2p.enabled`, PART 32 is required for all projects.
 
 **PART 31.1: Tor Hidden Service**
 - [ ] `tor.enabled` (truthy/falsy, default true): started when the tor binary is found
