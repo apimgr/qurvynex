@@ -7967,18 +7967,29 @@ This applies to:
 | `da` | `iie` |
 | `hai` | `lie` |
 | `totally` | `noway` |
-| `sure` | `never` |
+| `sure` | `none` |
 | `ok` | `deny` |
 | `accept` | `reject` |
 | `allow` | `block` |
 | `grant` | `revoke` |
 | `y` | `n` |
 | `t` | `f` |
+| `always` | `never` |
+| `okay` | `nix` |
+| `ja` | `nee` |
+| `agree` | `disagree` |
+| `approve` | `decline` |
+| `permit` | `forbid` |
+| `include` | `exclude` |
+| `active` | `inactive` |
+| `confirm` | `cancel` |
 
 **Rules:**
 - Case-insensitive: `YES`, `yes`, `Yes` all → `true`
 - Internally convert all to `true` or `false`
 - Empty string or unset → use default value
+- **Never hardcode a boolean:** every boolean that is read (configuration, environment, flag, form field, cookie, query, prompt reply) goes through these truthy/falsey words; never compare it with a literal `yes`, `no`, `1`, `0`, `true`, `false` or `on`.
+- **`ask` is neither truthy nor falsey:** it means ask the user. A setting that offers `ask` beside the boolean words prompts, and the reply is parsed with these words; an empty reply takes the prompt's default and any other unrecognized reply asks again. Where nobody can be asked (no TTY, a service, a non-interactive run) the prompt's default applies. On a setting that does not offer it, `ask` is an invalid value.
 - Invalid value → depends on the input class. CONFIGURATION input (config files, environment variables, flags that configure the server) never errors: `ParseBoolOrDefault` warns once and ignores that layer's value, so the next lower layer applies (the built-in default last) and startup never stops (PART 5 "Invalid → default"). REQUEST input (API query parameters, form fields, JSON body fields) is an error: `ParseBool` returns it and the handler answers a validation error (`422`), never a silent default
 
 **Go Implementation (`src/config/bool.go`):**
@@ -7993,24 +8004,18 @@ import (
 
 // Truthy values (case-insensitive)
 var truthyValues = map[string]bool{
-	"1": true, "y": true, "t": true,
-	"yes": true, "true": true, "on": true, "ok": true,
-	"enable": true, "enabled": true,
-	"yep": true, "yup": true, "yeah": true,
-	"aye": true, "si": true, "oui": true, "da": true, "hai": true,
-	"affirmative": true, "accept": true, "allow": true, "grant": true,
-	"sure": true, "totally": true
+	"1": true, "y": true, "t": true, "yes": true, "true": true, "on": true, "ok": true, "okay": true,
+	"enable": true, "enabled": true, "yep": true, "yup": true, "yeah": true, "ja": true, "aye": true, "si": true,
+	"oui": true, "da": true, "hai": true, "affirmative": true, "accept": true, "allow": true, "grant": true, "agree": true,
+	"approve": true, "confirm": true, "permit": true, "include": true, "active": true, "sure": true, "totally": true, "always": true,
 }
 
 // Falsy values (case-insensitive)
 var falsyValues = map[string]bool{
-	"0": true, "n": true, "f": true,
-	"no": true, "false": true, "off": true,
-	"disable": true, "disabled": true,
-	"nope": true, "nah": true, "nay": true,
-	"nein": true, "non": true, "niet": true, "iie": true, "lie": true,
-	"negative": true, "reject": true, "block": true, "revoke": true,
-	"deny": true, "never": true, "noway": true
+	"0": true, "n": true, "f": true, "no": true, "false": true, "off": true, "disable": true, "disabled": true,
+	"nope": true, "nah": true, "nay": true, "nee": true, "nix": true, "nein": true, "non": true, "niet": true,
+	"iie": true, "lie": true, "negative": true, "reject": true, "block": true, "revoke": true, "deny": true, "disagree": true,
+	"decline": true, "cancel": true, "forbid": true, "exclude": true, "inactive": true, "noway": true, "never": true, "none": true,
 }
 
 // ParseBool parses a string into a boolean using truthy/falsy values.
@@ -8078,7 +8083,7 @@ if config.IsTruthy(flagValue) {
 func handleRequest(w http.ResponseWriter, r *http.Request) {
     includeDeleted, err := config.ParseBool(r.URL.Query().Get("include_deleted"), false)
     if err != nil {
-        http.Error(w, t(r, "errors.invalid_format"), http.StatusBadRequest)
+        http.Error(w, t(r, "errors.invalid_format"), http.StatusUnprocessableEntity)
         return
     }
     // ...
@@ -8088,7 +8093,7 @@ func handleRequest(w http.ResponseWriter, r *http.Request) {
 func handleForm(w http.ResponseWriter, r *http.Request) {
     newsletter, err := config.ParseBool(r.FormValue("subscribe_newsletter"), false)
     if err != nil {
-        http.Error(w, t(r, "errors.invalid_format"), http.StatusBadRequest)
+        http.Error(w, t(r, "errors.invalid_format"), http.StatusUnprocessableEntity)
         return
     }
     // ...
@@ -19699,7 +19704,7 @@ func privacyData(r *http.Request) PrivacyTemplateData {
 
     // Check CCPA opt-out cookie
     ccpaOptedOut := false
-    if cookie, err := r.Cookie("ccpa_opt_out"); err == nil && cookie.Value == "true" {
+    if cookie, err := r.Cookie("ccpa_opt_out"); err == nil && config.IsTruthy(cookie.Value) {
         ccpaOptedOut = true
     }
 
@@ -36123,7 +36128,7 @@ Shown on:
 | `keep_yearly` | 0 | ≥0 | Yearly backups (Jan 1st) - 0 = disabled |
 | `max_total_size` | `"10%"` | % or bytes | Total backup size target; `0` = disabled; prunes unprotected archives after count retention while preserving rolling restore sets |
 
-**Falsey Values (disable an optional retention field):** `0` and the falsy words of PART 5 "Boolean Handling" (`false`, `no`, `disable`, `disabled`, `off`, and the rest of that list), plus the word `none`, which is accepted ONLY for these retention fields and is not a boolean anywhere else (the boolean parser rejects it). They apply to `keep_weekly`, `keep_monthly`, `keep_yearly` and `max_total_size` only. `max_backups` cannot be disabled: its valid range is ≥1, and `0` or a falsey word is invalid (warn and use the default `1`, see the validation table).
+**Falsey Values (disable an optional retention field):** `0` and the falsy words of PART 5 "Boolean Handling" (`false`, `no`, `never`, `none`, `disable`, `off`, and the rest of that list). They apply to `keep_weekly`, `keep_monthly`, `keep_yearly` and `max_total_size` only. `max_backups` cannot be disabled: its valid range is ≥1, and `0` or a falsey word is invalid (warn and use the default `1`, see the validation table).
 
 **Configuration:**
 
@@ -53649,7 +53654,7 @@ See PART 5: Boolean Handling for the complete implementation.
 
 | Truthy | Falsey |
 |--------|--------|
-| `true`, `yes`, `on`, `1`, `enable`, `enabled` | `false`, `no`, `off`, `0`, `disable`, `disabled` (the common words; PART 5 holds the complete list, and `none` is not one of them) |
+| `true`, `yes`, `on`, `1`, `always`, `enable`, `enabled` | `false`, `no`, `off`, `0`, `never`, `none`, `disable`, `disabled` (the common words; PART 5 holds the complete list) |
 
 **Usage in flags:**
 ```bash
