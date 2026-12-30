@@ -8372,7 +8372,7 @@ metrics:
 
 ### Configuration Key Reference
 
-**This is the one place that defines a configuration key.** Every key of `server.yml` is listed once below with its default and meaning; every other part of this spec points here and never redefines a default, so a value is read in one place only. A key not in these tables is unknown (ignored with the one warning of "Unset, empty and invalid values"). A default here and a default in a YAML example elsewhere must be equal; when they differ, this table wins and the example is wrong.
+**This is the one place that defines a configuration key.** Every key of `server.yml` is listed once below with its default and meaning; every other part of this spec points here and never redefines a default, so a value is read in one place only. A key not in these tables is unknown and is removed from its file ("Unknown keys are removed"). A default here and a default in a YAML example elsewhere must be equal; when they differ, this table wins and the example is wrong.
 
 - A key of a PROJECT-SPECIFIC feature (a raw-service port, a limit on the project's own content) is not in these tables: the project lists it in IDEA.md `## Business logic` under a section named for the feature, with its default and meaning, and it follows the rules of this list; it is not an unknown key, and a key this specification defines is never redefined there. The key may sit inside a section the specification defines (an option of one compliance standard, for example) as long as no key of that name is defined here.
 - Keys follow "Key Layout and Examples": up to four levels, short singular sections, a group for related settings, `_` only inside one setting's name.
@@ -8619,9 +8619,6 @@ metrics:
 | `web.ui.accent` | `""` | Brand color `#RRGGBB`; empty = built-in |
 | `web.announcements.enabled` | `true` | Show announcement banners |
 | `web.announcements.messages` | `[]` | List of announcement messages |
-| `web.csrf.enabled` | `true` | CSRF protection; disable only for an API-only deployment with no browser forms |
-| `web.csrf.secure` | `auto` | `Secure` flag of the CSRF cookie: `auto` follows the scheme |
-| `web.csrf.exempt_paths` | `[]` | Frontend paths exempt from CSRF (globs); `/api/**` never needs one |
 | `web.headers.clear_site_data_on_token_revocation` | `true` | Send `Clear-Site-Data` when a token is revoked |
 | `web.security.policy` | `""` | Disclosure policy page body (Markdown); empty uses the built-in safe-harbor text |
 
@@ -9065,7 +9062,7 @@ cache:
 
 ### Fixed Values
 
-These values are constants in code, never settings. A key of this name in a configuration file is an unknown key (ignored with the one warning of "Unset, empty and invalid values"); an operator who needs a different value changes the code.
+These values are constants in code, never settings. A key of this name in a configuration file is an unknown key and is removed; an operator who needs a different value changes the code.
 
 | Area | Fixed values |
 |------|--------------|
@@ -9082,12 +9079,14 @@ These values are constants in code, never settings. A key of this name in a conf
 
 ### Legacy Keys
 
+**Unknown keys are removed.** A key that neither this specification nor IDEA.md defines is deleted from the file that holds it (`server.yml` or a `server.d/` drop-in; the client and agent do the same with their own file) when the file is loaded, after the legacy-key table has been applied, with the same `.bak` copy, atomic rewrite and kept comments. Nothing is warned about. A file that does not parse is never rewritten, and in a directory that cannot be written the key is simply ignored.
+
 **Older deployments used other names for the same settings. At every start the server applies this table IN PLACE, in the file where a legacy key is found (`server.yml` or a `server.d/` drop-in); it never moves a key to another file.** Before it changes a file it copies it to a byte-for-byte `.bak` beside it (`server.yml.bak`, `server.d/{name}.yml.bak`; `0600`, replaced by the next change of that file; a `.bak` is never loaded, because its name does not end in `.yml`), then rewrites only the affected keys atomically, keeping the rest of the file and its comments. A row either renames a key (the value is kept, in the same file) or removes it (the value stays in that file's `.bak`). When the directory cannot be written (a read-only mount), the file is left as it is and the legacy key is still READ as its canonical key for that run, with ONE warning per start. When both the old and the new key exist, the new one wins and the old one is dropped, except where a table row defines a conflict rule. For the two legacy DNS provider keys `server.ssl.dns01.provider` and `server.ssl.letsencrypt.provider` (both become `ssl.letsencrypt.dns_provider`), the values are compared across ALL files of the merged configuration, so aliases held in different files (`server.yml` and a drop-in) conflict exactly like two in one file. Equal values are renamed in place in each file where they were found (a key never moves to another file), so the canonical key then holds the same value wherever it appears; differing values with no canonical value in any file are both preserved in the source and backup, migration is skipped for those keys in every file, and configuration health is degraded. A key the table does not list, inside a section the spec defines, is ignored with ONE warning and is never deleted.
 
 | Legacy key | Becomes |
 |------------|---------|
 | `ssl.letsencrypt.dns_credentials_{NAME}` (one flat key per credential) | the entry `NAME` of the `ssl.letsencrypt.dns_credentials` map; when both define the same `NAME` the map entry wins and the flat key is dropped with one warning that names it |
-| `server.{section}.…` (every key of the previous layout) | the new key: `{section}.…` for every section except the process identity keys, which stay `server.{key}` (`server.tor.enabled` → `tor.enabled`); renamed sections `logs` → `log`, `database` → `db`, `rate_limit` and `limits` → `limit`, `notifications` → `notify`, `users` → `user`, `orgs` → `org`, `pages` → `page`, `tokens` → `token`, `trusted_proxies` → `proxy`; `{kind}.format` → `{kind}.type` and `{kind}.filename` → `{kind}.file` under `log`; `logs.loki.*` → `metrics.loki.*` (`push_url` → `url`, `tenant_id` → `tenant`, `auth_bearer_token` → `token.push`); `metrics.auth.tokens.{service}` → `metrics.{service}.token` (`metrics.loki.token.pull` for `loki`); `server.pidfile` → `server.pid`; `server.cors` → `web.cors`; `server.csrf.*` → `web.csrf.*`; **precedence and the tail rule:** a more specific row of this table always wins over this general row (the specific row is applied alone); otherwise the `server.` prefix is dropped, the renamed section is applied, and a key that is then deeper than FOUR levels keeps its first three levels and joins the rest with `_` as the fourth (a key with no row of its own, such as `server.web.cache.static.max.age`, becomes `web.cache.static.max_age`); a key of four levels or fewer is unchanged apart from the rename; **language-map keys are exempt from the tail rule**: below `branding.content.{name}.body`, `branding.tagline` and `branding.description` the last level is a language tag (or `default`), data and not a key word, so `server.branding.content.about.body.default` becomes `branding.content.about.body.default` and keeps its map form, never `body_default` |
+| `server.{section}.…` (every key of the previous layout) | the new key: `{section}.…` for every section except the process identity keys, which stay `server.{key}` (`server.tor.enabled` → `tor.enabled`); renamed sections `logs` → `log`, `database` → `db`, `rate_limit` and `limits` → `limit`, `notifications` → `notify`, `users` → `user`, `orgs` → `org`, `pages` → `page`, `tokens` → `token`, `trusted_proxies` → `proxy`; `{kind}.format` → `{kind}.type` and `{kind}.filename` → `{kind}.file` under `log`; `logs.loki.*` → `metrics.loki.*` (`push_url` → `url`, `tenant_id` → `tenant`, `auth_bearer_token` → `token.push`); `metrics.auth.tokens.{service}` → `metrics.{service}.token` (`metrics.loki.token.pull` for `loki`); `server.pidfile` → `server.pid`; `server.cors` → `web.cors`; **precedence and the tail rule:** a more specific row of this table always wins over this general row (the specific row is applied alone); otherwise the `server.` prefix is dropped, the renamed section is applied, and a key that is then deeper than FOUR levels keeps its first three levels and joins the rest with `_` as the fourth (a key with no row of its own, such as `server.web.cache.static.max.age`, becomes `web.cache.static.max_age`); a key of four levels or fewer is unchanged apart from the rename; **language-map keys are exempt from the tail rule**: below `branding.content.{name}.body`, `branding.tagline` and `branding.description` the last level is a language tag (or `default`), data and not a key word, so `server.branding.content.about.body.default` becomes `branding.content.about.body.default` and keeps its map form, never `body_default` |
 | `server.email.smtp.host`, `.port`, `.username`, `.tls` and `server.notifications.email.smtp.host`, `.port`, `.username`, `.tls` (these SMTP rows win over the general `server.{section}` row above, which would give a wrong key) | `notify.email.smtp_host`, `notify.email.smtp_port`, `notify.email.smtp_username`, `notify.email.smtp_tls` (the value is kept; a canonical destination value wins) |
 | `server.email.smtp.password`, `server.notifications.email.smtp.password` | `notify.email.smtp_password`, renamed in the file where it was found; the secret rule ("Operator-set values") then moves it to `secrets.yml` at the same start |
 | `server.email.from_name`, `.from_email` and `server.notifications.email.from_name`, `.from_email` | `notify.email.from_name`, `notify.email.from_email` (the value is kept; a canonical destination value wins) |
@@ -9101,7 +9100,6 @@ These values are constants in code, never settings. A key of this name in a conf
 | `server.security.hsts.*` | `web.hsts.*` |
 | `server.security.nel.*` | `web.headers.nel_*` |
 | `server.security.headers.clear_site_data.*` | `web.headers.clear_site_data_*`; this retained compatibility alias is normalized to the canonical path before hot-reload classification (the other `server.security.headers.*` keys are removed) |
-| `server.security.csrf.*`, `web.csrf.*` | `web.csrf.*` |
 | top-level `db.*` | `db.*` (`type` becomes `driver`; the keys under `primary` move up one level) |
 | `server.title`, `server.description` | `branding.title`, `branding.description` |
 | `server.seo.default_title`, `.default_description` | `branding.title`, `branding.description` (only when that key is unset or empty) |
@@ -16406,7 +16404,7 @@ When `DEBUG=true` is active and an error occurs, the canonical error body (PART 
 | Default | Why |
 |---------|-----|
 | HTTPS preferred everywhere — `http://` upgrade on first visit | One config (cert) and TLS just works (PART 15 → Let's Encrypt) |
-| CSRF on by default with `SameSite=Strict` cookies | No knob weakens it: the token size, cookie name and header name are fixed. The only settings are `web.csrf.secure`, `web.csrf.exempt_paths` (frontend paths only) and `web.csrf.enabled`, which is `false` ONLY for a deployment with no browser forms at all. Backend (`/api/**`), compatibility-layer, Bearer, public, and exempt paths are never checked (PART 16 → CSRF) |
+| CSRF always on for frontend forms | No setting weakens or disables it; the rules are in PART 16 → "CSRF Protection" |
 | CSP on by default with sensible per-directive allow-list | "Just works" for typical apps; auto-detects own domain (PART 11 → CSP) |
 | CORS on by default, credential-aware | "Just works" for public APIs and authenticated apps (PART 16 → CORS) |
 | Rate limit on by default | Per-IP + per-identifier on auth endpoints; configurable but non-zero by default |
@@ -16597,7 +16595,6 @@ web:
     # Token bucket capacity; buckets start full and this is not an extra quota.
     rate_limit_per_ip_burst: 10
 
-  # CSRF config lives under web.csrf — see PART 16 → "CSRF Protection" for full schema.
 
   csp:
   # See "Content Security Policy" below for full schema.
@@ -16676,7 +16673,7 @@ web:
 
 | Header | Validated on | Reject if |
 |--------|--------------|-----------|
-| `Sec-Fetch-Site` | POST/PUT/PATCH/DELETE | `cross-site` AND frontend route (never `/api/**` or a compatibility-layer route) AND no Bearer token AND path is not in CSRF `exempt_paths` |
+| `Sec-Fetch-Site` | POST/PUT/PATCH/DELETE | `cross-site` AND frontend route (never `/api/**` or a compatibility-layer route) AND no Bearer token AND path is not a cross-site callback IDEA.md declares |
 | `Sec-Fetch-Dest` | every frontend page | `iframe` or `frame` on a page whose effective CSP `frame-ancestors` is `'none'` (every other page leaves framing to the browser's `frame-ancestors` enforcement) |
 
 **Why a separate layer when CSRF tokens already exist:** CSRF tokens defend against cross-origin form POSTs from attacker-controlled pages. `Sec-Fetch-Site=cross-site` catches the same class earlier (before token validation runs), and also catches subresource fetches that don't carry tokens. Both layers stay enabled — see PART 11 → "Public Endpoint Safety Principle" → defense in depth.
@@ -31326,7 +31323,7 @@ Credentials (`Access-Control-Allow-Credentials: true`) are sent only when the po
 
 ## CSRF Protection
 
-**Use the stateless signed double-submit cookie pattern — there are no sessions, so the token is never stored server-side. The server sets a `csrf_token` cookie (`SameSite=Strict`, `Secure`, NOT `HttpOnly` — JavaScript must read it) and every mutating frontend (HTML form/page) request must echo the same value in the `X-CSRF-Token` header or a `csrf_token` form field. The token is exactly 64 bytes before encoding: a 32-byte cryptographically random nonce followed by a 32-byte HMAC-SHA-256. Encode the bytes as unpadded base64url (exactly 86 characters). Compute the HMAC with `csrf_token_secret` over the ASCII domain separator `csrf-v1`, a NUL byte, then the current `owner_token` cookie value (empty when absent) and the nonce, each prefixed by its unsigned 32-bit big-endian byte length. On a protected request, require canonical base64url and exact length, compare cookie and submitted token in constant time, recompute the MAC using the current owner-cookie binding, then compare the MAC in constant time. Reject any malformed or invalid token. The owner-cookie binding prevents a valid token from one owner context being replayed in another; unauthenticated forms bind to the empty value and do not gain owner authority.**
+**CSRF protects browser forms from cross-site forgery: a stateless signed double-submit token, with no server-side session or token storage.** It does not apply to Bearer requests, `/api/**`, or read-only methods; applying it there breaks CLI tools, agents and webhooks and adds nothing.
 
 ### Scope — Frontend Only (Never Backend)
 
@@ -31343,68 +31340,44 @@ Credentials (`Access-Control-Allow-Credentials: true`) are sent only when the po
 - The CSRF middleware is mounted on the frontend route group only — never on `/api/**` or on a compatibility-layer route group
 - Backend and compatibility clients (CLI tools, agents, SDKs, webhooks, third-party clients of an emulated service) never receive or send `csrf_token` / `X-CSRF-Token` and are never rejected with `CSRF_FAILED`
 - The `Sec-Fetch-*` validation layer (PART 11) follows the same scope — frontend routes only
-- `exempt_paths` is for frontend paths only; backend routes are outside CSRF scope and need no entry
+- A cross-site callback path IDEA.md declares is frontend only; backend routes are outside CSRF scope
 
 ### When CSRF Validation Runs
 
-**Validate the CSRF token if and only if ALL of these are true:**
+**Every `POST`, `PUT`, `PATCH` and `DELETE` to a frontend route is checked, by one middleware, in this order.** There are no other cases, no session or same-origin shortcut, and no setting that turns it off.
 
-| Condition | Reason |
-|-----------|--------|
-| Method is `POST`, `PUT`, `PATCH`, or `DELETE` | Read-only methods (`GET`, `HEAD`, `OPTIONS`) cannot change state |
-| Request targets a frontend route (HTML page/form) — NOT `/api/**` and NOT a compatibility-layer route | CSRF is frontend-only; the backend never validates it (see "Scope") |
-| No `Authorization: Bearer …` header present | Bearer credentials are not auto-attached by browsers, so cross-site forgery has no vector |
+| Step | Check | Result |
+|------|-------|--------|
+| 1 | The route is `/api/**` or a compatibility layer, the request has an `Authorization` header, it is a WebSocket upgrade, it is the setup-token entry form (`POST /server/{admin_path}/setup`), or IDEA.md declares the path as a cross-site callback | Not checked |
+| 2 | `Sec-Fetch-Site` is `cross-site`; or, when that header is absent, `Origin` (else `Referer`) names a host that is not one of the app's own (PART 8 → "Own-origin trust"). `Sec-Fetch-Site: same-origin` settles this step whatever a proxy did to the host; a missing or `null` `Origin` proves nothing and goes to step 3 | `403` |
+| 3 | The CSRF cookie is present with a valid signature, and the `csrf_token` form field or `X-CSRF-Token` header equals it | Else `403` |
 
-**Bypass the CSRF check (no validation, no token needed) if ANY of these are true:**
+A `GET`, `HEAD` or `OPTIONS` request is never checked and never changes product state.
 
-| Bypass | Reason |
-|--------|--------|
-| Request targets the backend: any `/api/**` route, or any compatibility-layer route (unless that layer's protocol expects CSRF — see "Scope") | CSRF is frontend-only; backend clients (CLI, agents, SDKs, webhooks, compat clients) never carry or need a token |
-| `Authorization: Bearer …` header present | Bearer auth — caller proves possession of a credential the browser cannot auto-attach. CSRF protects against forgery of *cookie-carried* values; this is a different auth model. |
-| Method is `GET`, `HEAD`, or `OPTIONS` | Safe per RFC 9110. Must remain side-effect-free; if a `GET` mutates, that is a separate spec violation, not a CSRF problem. The ONLY sanctioned exceptions write the visitor's own preference cookies (theme, lang, `_pref_`) and nothing else: `GET /server/preferences/sync/import` with its API mirror, and a `?lang=` link. Both are idempotent, consent-gated (rule 18 of the preferences contract) and carry no credential or resource, because they must work as shareable links. |
-| WebSocket upgrade request (`Upgrade: websocket`) | Auth happens at the connection level, then per-message; CSRF tokens don't fit the WS lifecycle. |
-| Endpoint is in the explicit `web.csrf.exempt_paths` allow-list | Operator-declared exception for FRONTEND endpoints only (e.g. a cross-site POST to a frontend callback). Backend routes are never subject to CSRF and need no entry. |
+### The Cookie and the Token
 
-**There is NO Origin-based bypass.** A same-origin `Origin` header never skips token validation — `Origin`/`Referer` can be absent or spoofed by non-browser clients, and the double-submit check is cheap. Every mutating frontend request presents the token.
-
-**Why these bypasses are safe:** CSRF is a defense against *the browser auto-attaching cookies to a cross-site request*. If the credential is not cookie-carried (Bearer), or the method cannot change state, there is no auto-attached value to forge. Adding CSRF on top of those situations breaks legitimate non-browser clients without adding any defense.
-
-### Cookie Posture (the first line of defense)
-
-| Cookie | `SameSite` | Why |
-|--------|------------|-----|
-| CSRF token cookie (`csrf_token`) | `Strict` | Browser form posts are same-origin; `Strict` blocks cross-site cookie attachment entirely, neutralizing most CSRF before the token is even checked. |
-| OAuth-callback cookie (state, PKCE-verifier) | `Lax` | OAuth providers redirect cross-site back to our callback; `Strict` would drop the cookie. CSRF token is the second layer here. |
-| Pre-auth cookies (e.g., auth continuation) | `Strict` | Set during auth flow; never crosses sites. |
-
-**Modern browsers default to `SameSite=Lax` if unset.** Always set `SameSite` explicitly — never rely on the default.
-
-### Configuration
-
-```yaml
-web:
-  csrf:
-    # default: true. Set false ONLY for API-only deployments (no browser forms at all).
-    enabled: true
-    # Token format/size, cookie name and header name are fixed; see signed double-submit rules above.
-    # auto | true | false. "auto" sets Secure when proto is https.
-    secure: auto
-    # Frontend (non-/api) endpoints exempt from CSRF (operator-declared). Glob patterns supported.
-    # Backend (/api/**, compatibility layers) is never subject to CSRF and needs no entry.
-    exempt_paths: []
-```
+| Item | Rule | Why |
+|------|------|-----|
+| Name | `{project_name}_csrf` | Cookies are shared by every port of a host; a generic name is overwritten by the next app |
+| Attributes | `Path=/`, `SameSite=Lax`, no `Domain`, `Max-Age` 30 days (renewed when a page is served), not `HttpOnly` (scripts that send the header read it) | `Strict` is not sent when a visitor arrives from another site, which mints a new token and breaks forms already open |
+| `Secure` | Exactly when the request is HTTPS, as the trusted proxy headers report it; never a setting | A `Secure` cookie over HTTP is silently dropped |
+| Value | `{nonce}.{mac}`: 32 random bytes in unpadded base64url, then hex `HMAC-SHA256(csrf_token_secret, "csrf-v1|" + nonce)` | Stateless, checked in constant time |
+| Secret | The stored `csrf_token_secret`, shared by restarts and cluster nodes; the previous value is accepted during its grace period. Never generated per process | A per-process secret breaks every open form at restart |
+| Bound to | Nothing else: not the session, user, token or IP address | Binding makes a valid form fail after sign-in or a network change |
+| Issued | On a frontend `GET` only when the cookie is absent or its signature is invalid (and on the first setup `POST`, "Setup web actions"). A valid cookie is never replaced | Other tabs and the back button keep working |
+| Rotated | On logout only | |
 
 ### Implementation Rules
 
 | Rule | Detail |
 |------|--------|
-| Token in cookie + matching value in form/header | Double-submit cookie pattern. Token cookie is `SameSite=Strict`, `HttpOnly=false` (the form needs to read it), `Secure` per `csrf.secure`. |
-| Forms include hidden `<input name="csrf_token" value="…">` | Server-rendered HTML inserts the token automatically — no manual work in templates. |
-| Mutating frontend requests without a bearer header check the token | Per the "When CSRF Validation Runs" table above — Bearer/read-only/exempt paths skip the check. |
-| Token regenerated when the `csrf_token` cookie is absent, and on token revocation | Prevents fixation. |
-| Validation failure → `403 FORBIDDEN`, body negotiated like every frontend response | The status is `403` and the code `CSRF_FAILED` with the message `CSRF token validation failed`. A browser (the HTML default of the frontend-route table, "Frontend routes") gets the themed `403` error page (`error.tmpl`, extending `public.tmpl`, "Error Pages (MUST Match Theme)") that names the message and links back to the form; `Accept: application/json` gets the canonical envelope `{"ok": false, "error": "CSRF_FAILED", "message": "CSRF token validation failed"}` (PART 14 → "Error Response"); a plain-text client gets the message line. An `/api/**` route is never CSRF-checked. |
-| Reject if cookie present and header/form missing, or if values mismatch | No silent fallback. |
-| Log to `security.log` as `security.csrf_failure` | IP, endpoint, reason — see PART 11. |
+| One helper renders the field | Every server-rendered `POST` form contains `<input type="hidden" name="csrf_token" value="...">` as its FIRST field, from one template helper that returns the same value the response's cookie holds (the value of a cookie set in this very response included) |
+| Uploads | Because the field is first, an `upload` route reads it from the start of the multipart stream, before any file is stored |
+| Scripts | A script reads the cookie and sends `X-CSRF-Token`; it never stores its own copy |
+| Pages with forms are not cached | `Cache-Control: no-store`; the service worker never serves a cached form |
+| Failure → `403` `CSRF_FAILED` | The message `CSRF token validation failed`, negotiated like every frontend response: the themed `403` page (`error.tmpl`) that says to reload the page and submit again, with a link back to the form; the canonical envelope for `Accept: application/json`; a message line for plain text |
+| Log | `security.log` gets `security.csrf_failure` with IP, endpoint and the reason: `cross_site`, `no_cookie`, `bad_signature`, `no_field` or `mismatch` |
+| Required tests | A form submits successfully: with no JavaScript; in two tabs; after sign-in; after a server restart; after arriving from a link on another site; behind an HTTPS-terminating proxy; with a second app on another port of the same host; and as a multipart upload |
 
 ### Threat Model — What CSRF Stops, What It Doesn't
 
