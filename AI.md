@@ -22231,7 +22231,7 @@ Build Process
 Both specs automatically in sync with project
 ```
 
-**Snapshot update policy:** An intentional API change generates candidates under the project temp root, reviews them, then promotes them to the committed snapshot paths in the same source change. Routine builds, tests, and provider workflows only generate and compare temp candidates; they never rewrite the checkout.
+**Snapshot update policy:** An intentional API change generates candidates under the project temp root, reviews them, then promotes them to the committed snapshot paths in the same source change. Routine builds, tests, and provider workflows only generate and compare temp candidates; they never rewrite the checkout. Promotion is a manual step: a failed comparison keeps its run directory and prints the candidate paths; the maintainer reviews the diff, copies each accepted candidate over its committed snapshot, and commits it with the change. No Makefile target (the set stays at six), script or workflow ever writes a committed snapshot.
 
 **Implementation:**
 - Use Go struct tags and comments for documentation
@@ -55564,7 +55564,7 @@ maintainer_email: jane@example.com
 
 - [ ] One stable temp root is `${TMPDIR:-$HOME/.local/tmp}/{project_org}/{internal_name}/`; only disposable run children are unique
 - [ ] Build, test, E2E, and CI use the same canonical per-project Go cache paths; CI cache persistence between jobs or runs is optional, and cold builds must work
-- [ ] Generated candidates stay under the language paths in the temp root; declared API snapshots remain source assets and checks compare candidates without overwriting them; run data is removed after use, and stale runs are pruned only after checking for active processes
+- [ ] Generated candidates stay under the language paths in the temp root; declared API snapshots remain source assets and checks compare candidates without overwriting them; run data is removed after use (a failed snapshot comparison keeps its run directory for review), and stale runs are pruned only after checking for active processes
 
 ### Rule Files (.claude/rules/)
 
