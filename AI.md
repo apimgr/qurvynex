@@ -18730,7 +18730,7 @@ No single timeout fits every request: a 16 GB upload, a page, an event stream an
 | `stream` | server-sent events, WebSocket, tailing | no total deadline; heartbeat or ping, closed after missed answers | per message |
 | `job` | work that outlasts a request (scrape, report, build) | the request answers `202` with a status URL; the work has the deadline of its own task | standard |
 
-- The header time applies to every class, so a slow header cannot hold a connection. The header time, the stall time and the per-client transfer limit are fixed values the project sets ("What Becomes a Setting").
+- The header time applies to every class, so a slow header cannot hold a connection. The header time, the stall time and the per-client transfer limit are fixed values the project sets ("What Becomes a Setting"); unless the project picks others they are 10s, 60s and 8.
 - The server has no whole-server read or write timeout: each request's deadline is set from its class (a global one would cut a long transfer off).
 - `upload`, `download` and `stream` requests count toward `limit.max_active_requests`, and one client (the token owner when authenticated, else the client IP) holds at most the per-client transfer limit of them at once: the next one answers `429` with `Retry-After`. Allowlisted clients are exempt, as with rate limits.
 - A reverse proxy in front must allow the same: the body size, and no buffering or read timeout on `upload`, `download` and `stream` routes.
@@ -33168,11 +33168,13 @@ Email templates allow operators to customize ALL notification messages (system a
 |----------|------|-------------|-------|
 | 1 | `127.0.0.1` | Loopback (same machine) | 25, 465, 587 |
 | 2 | `172.17.0.1` | Docker bridge gateway | 25, 465, 587 |
-| 3 | `{gateway_ip}` | Default gateway IP | 25, 465, 587 |
+| 3 | `{gateway_ip}` | Default gateway IP (how it is found: below) | 25, 465, 587 |
 | 4 | `{fqdn}` | Detected FQDN (from GetFQDN) | 25, 465, 587 |
 | 5 | `{global_ipv4}` | Global IPv4 (if available) | 25, 465, 587 |
 | 6 | `mail.{fqdn}` | Common mail subdomain | 25, 465, 587 |
 | 7 | `smtp.{fqdn}` | Common SMTP subdomain | 25, 465, 587 |
+
+**Default gateway.** Read from the operating system, never by running a command: Linux, the `/proc/net/route` entry whose destination is `00000000` (the gateway is little-endian hex); macOS and the BSDs, the default route of the kernel routing table (`sysctl` `NET_RT_DUMP`); Windows, `GetBestRoute` for `0.0.0.0`. When it cannot be read or there is none, the candidate is skipped.
 
 **Auto-Detection Process:**
 1. Try each host/port combination in priority order
