@@ -784,6 +784,8 @@ The keys are `smtp.mx.*`, `smtp.submission.*` and `smtp.smtps.*` and the overrid
 | Rule | Description |
 |------|-------------|
 | Run history cleanup | After a successful run, the AI has standing permission to delete every older completed failed run and its logs for the same workflow and ref, without asking. If no successful run exists for that workflow/ref, retain failures for diagnosis. Preserve running and successful runs, tags, releases and published artifacts. The provider is the one `git remote get-url origin` names (GitHub, Gitea, Forgejo, GitLab and so on); use existing authenticated access to it only; never add credentials, secrets or permissions. Artifact retention remains separate. |
+| **Container-written files** | A CI step or script that mounts a host directory into a container leaves it removable by the user that cleans it: the container runs as that user (`--user "$(id -u):$(id -g)"`), or, when it must run as root or the service account, it removes or `chown`s the files back from inside a container before it exits (in the cleanup trap). A cleanup that cannot delete is a defect, never hidden with `\|\| true`. |
+| **Scripts CI calls** | A script that both a developer and CI run starts a toolchain container only when it is not already in one: inside a container (`/.dockerenv`, `/run/.containerenv` or `$container`) that has the tool on `PATH` it runs the tool directly, because a job container has no Docker client or daemon. A tool found on a bare host or runner never counts. A job that must start containers (image build, image scan, database compatibility) runs on the host runner with no `container:`. |
 | **Shell context values** | In GitHub Actions, Gitea Actions and Forgejo Actions, pass every `github.*` value used by a `run:` script through that step's `env:` map and use the shell variable. Never interpolate a context expression directly into shell text. This rule covers `run:` scripts; provider expressions in YAML fields such as `if:`, `with:` and `env:` remain valid. |
 | **NEVER use Makefile in CI** | Workflows have explicit commands with all env vars |
 | **GitHub/Gitea/Jenkins must match** | Same platforms, same env vars, same logic |
@@ -955,7 +957,7 @@ CI workflows reference the image directly: `container: image: casjaysdev/go:late
 - `image-scan` (Trivy) — conditional on Dockerfile present; scans an image built in the same pipeline. GitHub Actions, Gitea, Forgejo and Jenkins use a host-runner scan job that builds its own image and has no `needs`; GitLab may use `image-build` plus `image-scan` with `needs` to pass the matching short-lived image artifact.
 
 **GitHub Actions job ordering (`needs:`):**
-- `ci.yml`: `lint`, `test`, `secret-scan`, `workflow-policy`, `vuln-scan` in parallel → `build` (needs lint + test); coverage collection and the 60% enforcement are steps of the `test` job, never a separate job; `image-scan` has no `needs` (it builds its own image, so the weekly schedule still runs it; GitLab alone splits it into `image-build` then `image-scan`, joined by `needs`, because the Trivy image has no Docker client, and both run on the same schedule); every job except `secret-scan`, `image-scan` and the scheduled database-compatibility job runs inside `container: image: casjaysdev/go:latest` (those are host-runner jobs: they need the host Docker daemon); security jobs also run on weekly schedule via `if:` conditions
+- `ci.yml`: `lint`, `test`, `secret-scan`, `workflow-policy`, `vuln-scan` in parallel → `build` (needs lint + test); coverage collection and the 60% enforcement are steps of the `test` job, never a separate job; `image-scan` has no `needs` (it builds its own image with `--pull --no-cache`, so the weekly schedule still runs it; GitLab alone splits it into `image-build` then `image-scan`, joined by `needs`, because the Trivy image has no Docker client, and both run on the same schedule); every job except `secret-scan`, `image-scan` and the scheduled database-compatibility job runs inside `container: image: casjaysdev/go:latest` (those are host-runner jobs: they need the host Docker daemon); security jobs also run on weekly schedule via `if:` conditions
 - `licenses.yml` (recommended, not required): the one `check-licenses` job, independent of `ci.yml` (on GitLab and Jenkins a project that automates the check runs the same `scripts/verify-licenses.sh` in the `security` stage and the `Security` stage); it is the GitHub, Gitea and Forgejo form of the check
 - `release.yml`: `build` → `release` (needs: build); all build jobs run inside `container: image: casjaysdev/go:latest`
 - Cross-workflow ordering via branch protection; never `workflow_run`
@@ -13143,9 +13145,9 @@ See **PART 10: DATABASE** for full database configuration.
 **MSSQL equivalents:** timestamps `DATEDIFF_BIG(SECOND, '1970-01-01', SYSUTCDATETIME())`, auto-increment `IDENTITY(1,1)`, upsert `MERGE … WHEN MATCHED THEN UPDATE WHEN NOT MATCHED THEN INSERT`, boolean `BIT`.
 
 
-**Year 2038 regression coverage.** Numeric Unix-seconds values use signed 64-bit representations; SQL date/time columns use the driver-specific type in the schema mapping. A schema may explicitly declare an RFC 3339 UTC text timestamp, written with a `Z` suffix and parsed by the shared timestamp parser; no timestamp column, variable, API value or wire field narrows epoch seconds to 32 bits. The ordinary unit-test suite checks conversion, parsing and serialization at Unix seconds `2147483647` (`2038-01-19T03:14:07Z`), `2147483648` (one second later), `2208988800` (`2040-01-01T00:00:00Z`) and `253402300799` (`9999-12-31T23:59:59Z`), including round-trips through every schema-declared text timestamp. These cases run with the normal unit-test gate and need no database.
+**Year 2038 regression coverage.** Numeric Unix-seconds values use signed 64-bit representations; SQL date/time columns use the driver-specific type in the schema mapping. A schema may explicitly declare an RFC 3339 UTC text timestamp, written with a `Z` suffix and parsed by the shared timestamp parser; no timestamp column, variable, API value or wire field narrows epoch seconds to 32 bits. The far boundary is `253402207200` (`9999-12-30T22:00:00Z`), the largest instant every supported timestamp type holds (Rust's `jiff` ends there), not the last second of year 9999. The ordinary unit-test suite checks conversion, parsing and serialization at Unix seconds `2147483647` (`2038-01-19T03:14:07Z`), `2147483648` (one second later), `2208988800` (`2040-01-01T00:00:00Z`) and `253402207200` (`9999-12-30T22:00:00Z`), including round-trips through every schema-declared text timestamp. These cases run with the normal unit-test gate and need no database.
 
-The standalone `./tests/database_compatibility.sh` script runs directly from a quarterly scheduled CI job where supported and after a database driver, schema, or date/time mapping changes. It is never part of `make test` or exposed as a Makefile target; the fixed Makefile target set stays unchanged. The script starts each server engine itself as a disposable container named for the run and removes it on exit: PostgreSQL with trust authentication, MySQL and MariaDB with an empty root password, a libSQL server without authentication, and MSSQL with a password generated for that run, passed only to that container and the driver-test container (as an environment variable) and never printed. Its CI job therefore runs on the host runner, like `image-scan`, with no secrets configured. It uses only disposable local database instances in an isolated test environment, never production or managed services, and needs no CI secret and never requires, stores, logs, or commits a user, project, production, or managed-service credential (an engine that insists on a password gets a throwaway one generated for the run). It exercises every SQL driver supported by this template: bind and read back the signed 64-bit epoch values `2147483647`, `2147483648`, `2208988800`, and `253402300799`, and round-trip the matching UTC date/time values `2038-01-19T03:14:07Z`, `2038-01-19T03:14:08Z`, `2040-01-01T00:00:00Z`, and `9999-12-31T23:59:59Z` using each driver's mapped types. For each schema-declared text timestamp, assert the column remains textual and round-trip the same RFC 3339 UTC values through the application parser. It asserts that schema types match the mapping table and fails on truncation, overflow, mapping mismatch, or changed values. MySQL and MariaDB must use `DATETIME`, never `TIMESTAMP`, so range behavior does not depend on server version or platform. The test binds values directly and does not depend on database-side Unix-time conversion functions. See [MySQL date and time types](https://dev.mysql.com/doc/refman/8.4/en/datetime.html) and [MariaDB `TIMESTAMP`](https://mariadb.com/docs/server/reference/data-types/date-and-time-data-types/timestamp).
+The standalone `./tests/database_compatibility.sh` script runs directly from a quarterly scheduled CI job where supported and after a database driver, schema, or date/time mapping changes. It is never part of `make test` or exposed as a Makefile target; the fixed Makefile target set stays unchanged. The script starts each server engine itself as a disposable container named for the run and removes it on exit: PostgreSQL with trust authentication, MySQL and MariaDB with an empty root password, a libSQL server without authentication, and MSSQL with a password generated for that run, passed only to that container and the driver-test container (as an environment variable) and never printed. Its CI job therefore runs on the host runner, like `image-scan`, with no secrets configured. It uses only disposable local database instances in an isolated test environment, never production or managed services, and needs no CI secret and never requires, stores, logs, or commits a user, project, production, or managed-service credential (an engine that insists on a password gets a throwaway one generated for the run). It exercises every SQL driver supported by this template: bind and read back the signed 64-bit epoch values `2147483647`, `2147483648`, `2208988800`, and `253402207200`, and round-trip the matching UTC date/time values `2038-01-19T03:14:07Z`, `2038-01-19T03:14:08Z`, `2040-01-01T00:00:00Z`, and `9999-12-30T22:00:00Z` using each driver's mapped types. For each schema-declared text timestamp, assert the column remains textual and round-trip the same RFC 3339 UTC values through the application parser. It asserts that schema types match the mapping table and fails on truncation, overflow, mapping mismatch, or changed values. MySQL and MariaDB must use `DATETIME`, never `TIMESTAMP`, so range behavior does not depend on server version or platform. The test binds values directly and does not depend on database-side Unix-time conversion functions. See [MySQL date and time types](https://dev.mysql.com/doc/refman/8.4/en/datetime.html) and [MariaDB `TIMESTAMP`](https://mariadb.com/docs/server/reference/data-types/date-and-time-data-types/timestamp).
 
 **Automatic Detection:**
 
@@ -40335,7 +40337,7 @@ rm -rf "$TEMP_DIR"
 **CI/CD workflows MUST:**
 - Use explicit `go build` commands with all flags visible
 - Never bind or refer to runner-host cache paths in CI. Use the same canonical cache paths inside each job container; provider-native persistence between jobs or runs is optional. When configured, restore and save only those canonical paths (GitLab configures none: its cache paths must be workspace-relative, and the checkout never holds caches). Builds must succeed with a cold cache.
-- Set VERSION, COMMIT_ID, BUILD_EPOCH explicitly in every workflow that builds an artifact or an image (release, beta, devel, docker); the `ci.yml` compile gate builds nothing that ships and needs none of them (BUILD_DATE is derived from BUILD_EPOCH for Docker OCI labels only — it is not an ldflag)
+- Set VERSION, COMMIT_ID, BUILD_EPOCH explicitly in every workflow that builds an artifact or an image (release, beta, devel, docker); the `ci.yml` compile gate builds nothing that ships and needs none of them (BUILD_DATE is derived from BUILD_EPOCH for Docker OCI labels only — it is not an ldflag). An image-scan build ships nothing: it needs none of them and builds with `--pull --no-cache`, so it scans current packages.
 - Read `OFFICIAL_SITE` the same way in every provider: the first line of `site.txt` wins, otherwise the provider's secret or variable, otherwise empty. A non-empty value must be a one-line `http://` or `https://` URL made only of URL characters, checked BEFORE it reaches an env file, a `--build-arg` or the linker flags, and a failed check stops the job; the GitHub, Gitea, Forgejo, GitLab and Jenkins examples all carry these same checks
 - Build all platforms in matrix: the Release, Beta and Devel workflows build every target; the CI workflow's `build` job is a compile gate for the container's own platform
 - Auto-cancel older in-progress runs for the same ref on push workflows targeting `main`
@@ -40559,7 +40561,7 @@ jobs:
       - name: Build image for scanning
         # Only when the project ships a Docker image
         if: hashFiles('docker/Dockerfile') != ''
-        run: docker build -t local/scan-target:ci -f docker/Dockerfile .
+        run: docker build --pull --no-cache -t local/scan-target:ci -f docker/Dockerfile .
       - name: Scan image (Trivy)
         if: hashFiles('docker/Dockerfile') != ''
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
@@ -41754,7 +41756,7 @@ jobs:
       - name: Build image for scanning
         # Only when the project ships a Docker image
         if: hashFiles('docker/Dockerfile') != ''
-        run: docker build -t local/scan-target:ci -f docker/Dockerfile .
+        run: docker build --pull --no-cache -t local/scan-target:ci -f docker/Dockerfile .
       - name: Scan image (Trivy)
         if: hashFiles('docker/Dockerfile') != ''
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
@@ -42878,7 +42880,7 @@ image-build:
   services:
     - docker:dind
   script:
-    - docker build -t local/scan-target:ci -f docker/Dockerfile .
+    - docker build --pull --no-cache -t local/scan-target:ci -f docker/Dockerfile .
     - mkdir -p binaries
     - docker save local/scan-target:ci -o binaries/image.tar
   artifacts:
@@ -44310,7 +44312,7 @@ pipeline {
                     agent { label 'amd64' }
                     steps {
                         sh '''
-                            docker build -t local/scan-target:ci -f docker/Dockerfile .
+                            docker build --pull --no-cache -t local/scan-target:ci -f docker/Dockerfile .
                             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest \
                                 image --exit-code 1 --severity CRITICAL,HIGH local/scan-target:ci
                         '''
@@ -56160,7 +56162,7 @@ make docker
 
 ## DATE/TIME AND DATABASE COMPATIBILITY CHECKLIST
 
-- [ ] The ordinary unit-test suite covers signed 64-bit epoch values `2147483647`, `2147483648`, `2208988800`, and `253402300799`, including schema-declared text timestamp round-trips; these checks need no database and run with the normal test gate
+- [ ] The ordinary unit-test suite covers signed 64-bit epoch values `2147483647`, `2147483648`, `2208988800`, and `253402207200`, including schema-declared text timestamp round-trips; these checks need no database and run with the normal test gate
 - [ ] `./tests/database_compatibility.sh` uses only disposable local databases and needs no CI secret and never requires, stores, logs, or commits a user, project, production, or managed-service credential (an engine that insists on a password gets a throwaway one generated for the run); it verifies each supported SQL driver against the schema mapping table (MySQL/MariaDB use `DATETIME`, never `TIMESTAMP`), runs directly from quarterly scheduled CI where supported and after driver/schema/date-time mapping changes, and is excluded from `make test` and from the fixed Makefile target set
 
 ## SECURITY AUDIT CHECKLIST
