@@ -8719,13 +8719,14 @@ metrics:
 | `contact.security.webhooks_discord` | `""` | Discord webhook URL for security contact messages |
 | `contact.security.webhooks_slack` | `""` | Slack webhook URL for security contact messages |
 | `contact.security.webhooks_generic` | `""` | Generic webhook URL for security contact messages |
-| `contact.abuse.email` | `""` | RFC 2142 standard role mailbox is abuse@{fqdn} — opt in explicitly |
+| `contact.abuse.email` | `"abuse@{fqdn}"` | RFC 2142 standard role mailbox; `""` opts out (delivery falls back to `general`, then `admin`) |
 | `contact.abuse.webhooks_telegram` | `""` | Telegram webhook URL for abuse contact messages |
 | `contact.abuse.webhooks_discord` | `""` | Discord webhook URL for abuse contact messages |
 | `contact.abuse.webhooks_slack` | `""` | Slack webhook URL for abuse contact messages |
 | `contact.abuse.webhooks_generic` | `""` | Generic webhook URL for abuse contact messages |
 | `contact.dpo.name` | `""` | Data protection officer name |
 | `contact.dpo.email` | `""` | Data protection officer e-mail |
+| `contact.postmaster.email` | `"postmaster@{fqdn}"` | RFC 2142 and RFC 5321 mail-system mailbox, never public; `""` falls back to `contact.admin.email` |
 | `contact.general.email` | `""` | General contact e-mail; empty means there is no PUBLIC general address (`{api_contact}` is omitted and the privacy page's DPO fallback shows no address) while delivery to the `general` recipient still goes to `contact.admin.email` ("Resolution Order Per Role") |
 | `contact.general.webhooks_telegram` | `""` | Telegram webhook URL for general contact messages |
 | `contact.general.webhooks_discord` | `""` | Discord webhook URL for general contact messages |
@@ -16965,7 +16966,7 @@ func extractContextFromPath(path string) (*Context, error) {
 
 ## Well-Known Files
 
-**Standard files served at well-known paths. Generated automatically if no file exists.**
+**Standard files served at well-known paths. Generated automatically if no file exists.** The `/.well-known/` prefix is RFC 8615 (it obsoletes RFC 5785) and each entry follows its own specification: `security.txt` RFC 9116, `acme-challenge/` RFC 8555, `oauth-authorization-server` RFC 8414, `host-meta` RFC 6415. A reverse-proxy rule that blocks dot paths exempts `/.well-known/`, and nothing there is ever writable by a request.
 
 ### Required Files
 
@@ -17024,7 +17025,7 @@ func extractContextFromPath(path string) (*Context, error) {
 |------|---------|------|
 | **Required** (every project, no toggle) | `security.txt`, `llms.txt` | Always served; never disabled by config; an operator file in `{data_dir}/web/.well-known/` may replace the generated body of the SAME entry for clearnet requests, but the entry itself cannot be turned off; over Tor the operator file is never served ("Tor Privacy Rules"), the generated Tor variant answers |
 | **Feature-gated** (exists automatically with its feature) | `pgp-key.asc` and `acme-challenge/{token}` | Present exactly while the feature exists and `404` otherwise; there is no separate toggle, because the feature IS the toggle |
-| **Optional** (present when defined) | `webfinger`, `nodeinfo`, `openid-configuration`, `oauth-protected-resource`, `oauth-authorization-server`, `assetlinks.json`, `apple-app-site-association`, `mta-sts.txt`, `gpc.json`, `openpgpkey/`, `est/`, `autoconfig/mail/config-v1.1.xml` | Present only when the matching feature is defined in `IDEA.md` or project config (Optional-entry rule); there is no runtime switch: once present it is always served, and a project that does not define the feature has no such route (it answers `404` like any unknown entry) |
+| **Optional** (present when defined) | `webfinger`, `nodeinfo`, `openid-configuration`, `oauth-protected-resource`, `oauth-authorization-server`, `assetlinks.json`, `apple-app-site-association`, `mta-sts.txt`, `gpc.json`, `openpgpkey/`, `est/`, `autoconfig/mail/config-v1.1.xml`, `host-meta` | Present only when the matching feature is defined in `IDEA.md` or project config (Optional-entry rule); there is no runtime switch: once present it is always served, and a project that does not define the feature has no such route (it answers `404` like any unknown entry) |
 
 ### Well-Known Support Matrix
 
@@ -17038,6 +17039,7 @@ func extractContextFromPath(path string) (*Context, error) {
 | `/.well-known/nodeinfo` | When defined | Project federates (present together with `webfinger`) | Dynamic handler | `application/json` | NodeInfo discovery: a `links` array pointing at the project's NodeInfo document route, which the project defines in `IDEA.md` |
 | `/.well-known/oauth-protected-resource` | When defined | Project enables OAuth for MCP or its API (PART 11 → "MCP Endpoint") | Dynamic handler, built per request | `application/json` | RFC 9728 resource metadata: `resource` (the canonical MCP URL), `authorization_servers` (the project's configured issuer URLs) and `bearer_methods_supported: ["header"]`; the `401` challenge's `resource_metadata` parameter points here |
 | `/.well-known/oauth-authorization-server` | When defined | Project is itself an OAuth authorization server (and not an OIDC provider) | Dynamic handler, built per request | `application/json` | RFC 8414 issuer metadata; MUST stay disabled for projects that only use static tokens or are OAuth clients |
+| `/.well-known/host-meta` and `/.well-known/host-meta.json` | When defined | Project publishes host-wide links (`IDEA.md`) | Generated | `application/xrd+xml`, `application/json` | RFC 6415 Web Host Metadata (XRD, and its JSON form) |
 | `/.well-known/gpc.json` | When defined | Project honors the Global Privacy Control signal (PART 11 → privacy and consent) | Generated | `application/json` | `{"gpc": true, "lastUpdate": "{build date}"}`; the date is the ISO 8601 date of the running build; served only while the signal is actually honored |
 | `/.well-known/openpgpkey/hu/{hash}` and `/.well-known/openpgpkey/policy` | When defined | The security PGP key exists and the security contact address is at the served host | Generated from the stored public key | `application/octet-stream` (key), empty body (policy) | Web Key Directory, direct method: `{hash}` is the z-base-32 encoding (the 32-character alphabet `ybndrfg8ejkmcpqxot1uwisza345h769`, no padding) of the SHA-1 of the UTF-8 octets of the local part of that address, with only the ASCII letters `A`-`Z` lowercased and every other octet unchanged (the domain is not hashed, no `+tag` or dot is removed); this is the hash of the Web Key Directory protocol itself, one of the two SHA-1 exceptions of the hash rule ("Post-Quantum Readiness"), and the key's own signatures, not the hash, protect its content. The optional `l` query parameter is ignored: only the hash selects the key. No other address is ever answered |
 | `/.well-known/openid-configuration` | When defined | Project itself is an OIDC provider in `IDEA.md` | Dynamic handler | `application/json` | Provider metadata; MUST NOT exist for OIDC client-only apps |
@@ -17060,6 +17062,7 @@ func extractContextFromPath(path string) (*Context, error) {
 | `nodeinfo` | the project federates (`IDEA.md`) |
 | `oauth-protected-resource` | the project enables OAuth for MCP or its API |
 | `oauth-authorization-server` | the project is an OAuth authorization server |
+| `host-meta`, `host-meta.json` | the project publishes host metadata (`IDEA.md`) |
 | `gpc.json` | the project honors Global Privacy Control |
 | `openpgpkey/hu/{hash}`, `openpgpkey/policy` | the security key exists and the contact address is at the served host |
 | `openid-configuration` | the project is an OIDC provider |
@@ -18997,22 +19000,26 @@ contact:
 
   # ---- Abuse (abusive content / policy violations) ----
   # Recipient for abuse reports: spam, harassment, illegal or abusive
-  # content, terms-of-service violations. Public surface — shown in the
-  # contact page's "Abuse Reports" section when set. RFC 2142 defines
-  # abuse@ as the standard role mailbox; operators SHOULD set this to
-  # "abuse@{fqdn}". Default is "" (unlike security@, the server never
-  # auto-advertises abuse@{fqdn} — an unprovisioned mailbox would
-  # bounce reports). If empty: delivery falls back to
-  # contact.general.email, then contact.admin.email
+  # content, terms-of-service violations. Public surface: shown in the
+  # contact page's "Abuse Reports" section.
+  # Default is "abuse@{fqdn}" (RFC 2142). An explicit "" opts out: delivery
+  # falls back to contact.general.email, then contact.admin.email
   # (same chain for webhooks); the contact page then shows
   # general.email if set, otherwise the form alone.
   abuse:
-    # RFC 2142 standard role mailbox is abuse@{fqdn} — opt in explicitly
-    email: ""
+    # RFC 2142 standard role mailbox
+    email: "abuse@{fqdn}"
     webhooks_telegram: ""
     webhooks_discord: ""
     webhooks_slack: ""
     webhooks_generic: ""
+
+  # ---- Postmaster (mail system) ----
+  # Recipient for mail-system problems. Default is "postmaster@{fqdn}"
+  # (RFC 2142, RFC 5321). Never public. An explicit "" falls back to
+  # contact.admin.email.
+  postmaster:
+    email: "postmaster@{fqdn}"
 
   # ---- DPO (data protection officer, GDPR) ----
   # Contact shown on the public /server/dpo page. Default is "" (the server
@@ -19043,9 +19050,13 @@ contact:
 |------|------------|
 | `admin` | `contact.admin.email`, default `webmaster@{fqdn}` (the RFC 2142 role mailbox, the same rule as `security`). An explicit `""` is the same as unset. Never public. When `{fqdn}` cannot be resolved there is no default and no address: ONE INFO is logged, never a warning, and e-mail to this role is skipped while its webhooks still deliver. E-mail depends on working SMTP, never on this key. |
 | `security` | `contact.security.email` (default `security@{fqdn}` per RFC 2142). If explicitly set to `""`, INTERNAL delivery (notifications, webhooks) falls back to `contact.admin.email`; security.txt and every public page then omit the `mailto:` line, so the admin address is never published. Same fallback for each webhook transport, key by key (`contact.security.webhooks_telegram` falls back to `contact.admin.webhooks_telegram`; these are the configured keys, not conceptual paths). |
-| `abuse` | `contact.abuse.email` if set → else `contact.general.email` if set → else `contact.admin.email`. Same fallback chain for webhooks. Never defaults to `abuse@{fqdn}` automatically — RFC 2142 recommends that address, but the operator must opt in (an unprovisioned mailbox would bounce reports). |
+| `abuse` | `contact.abuse.email` (default `abuse@{fqdn}` per RFC 2142). If explicitly set to `""` → `contact.general.email` if set → else `contact.admin.email`; the public pages then never show the admin address. Same fallback chain for webhooks. When `{fqdn}` cannot be resolved there is no default and the same fallback applies. |
 | `general` | `contact.general.email` if set → else `contact.admin.email`. Same fallback for webhooks. |
 | `dpo` | `contact.dpo.email` if set → else `contact.general.email` → else `contact.admin.email` for `privacy` submissions (internal delivery). The public DPO page uses only `dpo`, then `general`, and never shows the admin address. `dpo` is a contact-only recipient resolved outside the four notification roles (`admin`, `security`, `abuse`, `general`): it has an address and a name but no email or webhook settings of its own, and a privacy submission uses the `general` role's webhook transports. |
+
+**Postmaster.** `contact.postmaster.email` (default `postmaster@{fqdn}`; `""` falls back to `contact.admin.email`) receives mail-system problems. It is an address only, outside the four notification roles, with no name or webhook settings. A project that runs an SMTP listener for a domain accepts mail to `postmaster` and `abuse` at it (RFC 5321 section 4.5.1, RFC 2142) and delivers it to an operator mailbox, never back to its own address.
+
+**Role mailboxes are defaults, not promises.** The operator creates them (or aliases) on the mail system of `{fqdn}`; the server cannot verify that they exist. `webmaster` is the default for `admin`; an operator who uses `administrator@` sets it in `contact.admin.email`.
 
 **Effective recipient is computed once per dispatch, not cached across requests** — operator can change `general.email` and the next contact-form submission picks it up without restart.
 
@@ -19121,7 +19132,8 @@ if !subtle.ConstantTimeCompare([]byte(got), []byte(want)) {
 |-------|------------------|-------|
 | `contact.admin.email` | NEVER public | Server-internal recipient only. |
 | `contact.security.email` | Public (security.txt `Contact: mailto:` line — the secondary/CC channel; GitHub private vulnerability reporting is primary) | Researchers need to reach you. Choose carefully. Suggest a role address (`security@{fqdn}`) over a personal one. |
-| `contact.abuse.email` | Public (contact page "Abuse Reports" section) when set | RFC 2142 role address (`abuse@{fqdn}`) recommended over a personal one. |
+| `contact.abuse.email` | Public (contact page "Abuse Reports" section) unless opted out with `""` | RFC 2142 role address (`abuse@{fqdn}`, the default) recommended over a personal one. |
+| `contact.postmaster.email` | NEVER public | Mail-system recipient only. |
 | `contact.general.email` | Public where the DPO page falls back to it and in `llms.txt` when set | Same — role address recommended. |
 | `contact.dpo.email` | Public (DPO page and privacy policy) when set | Same — role address recommended. |
 | Any `webhooks_*` | NEVER public | URLs contain secrets / chat IDs / etc. |
@@ -19133,6 +19145,7 @@ Use only the canonical contact keys in all new config, examples, docs, UI, and c
 - `contact.admin.email`
 - `contact.security.email`
 - `contact.abuse.email`
+- `contact.postmaster.email`
 - `contact.general.email`
 - `contact.dpo.email` (with the optional `contact.dpo.name`)
 
