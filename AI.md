@@ -1358,7 +1358,7 @@ Quick reference: Accept `yes/no`, `true/false`, `1/0`, `on/off`, `enable/disable
 | `lib/`, `libs/` | Use proper Go package structure |
 | `utils/`, `common/` (a catch-all package or a repository-root directory of that name) | Use specific package names. The shared packages under `src/common/` (`theme`, `i18n`, `banner`, `terminal`, ...) are allowed: each has a specific name |
 
-**Note:** `src/data/` is ALLOWED for static JSON files embedded in binary. Only ROOT-level `data/` is forbidden.
+**Note:** `src/data/` is ALLOWED for static data files embedded in the binary: JSON, plain text, Markdown, man pages (`.1` to `.9`), CSV, YAML and other non-executable data the program reads, in subdirectories as needed (for example `src/data/man/1/`, `src/data/man/2/` and `src/data/man/7/`), and the whole tree is embedded. Only ROOT-level `data/` is forbidden.
 
 ### Allowed Root Files (Exhaustive List)
 
@@ -8553,6 +8553,8 @@ metrics:
 | `limit.read_timeout` | `30s` | HTTP read timeout |
 | `limit.write_timeout` | `30s` | HTTP write timeout |
 | `limit.idle_timeout` | `120s` | HTTP keep-alive idle timeout |
+| `limit.read_header_timeout` | `10s` | Time allowed to receive the request headers |
+| `limit.stall_timeout` | `60s` | Longest pause in an `upload` or `download` transfer before it is aborted |
 
 #### `compression.*`: Compression
 
@@ -10779,7 +10781,7 @@ func FromEnv() {
 |------------|----------|
 | Templates | `src/server/template/` |
 | Static files | `src/server/static/` |
-| Application data | `src/data/` (JSON files) |
+| Application data | `src/data/` (data files: JSON, text, Markdown, man pages and the like; subdirectories allowed) |
 
 ## External Data (NOT Embedded)
 
@@ -12934,7 +12936,7 @@ The app automatically watches config files and hot-reloads what it can. Settings
 |---------|-----|
 | `logging.*` file paths/format | Log files must be closed and reopened |
 | `server.baseurl` | Router must be rebuilt; in-flight requests finish on the old routes |
-| `limit.read_timeout`, `limit.write_timeout`, `limit.idle_timeout` | http.Server is swapped behind the existing listener |
+| `limit.read_timeout`, `limit.write_timeout`, `limit.idle_timeout`, `limit.read_header_timeout`, `limit.stall_timeout` | http.Server is swapped behind the existing listener |
 | `tor.*` | Only the Tor child process is restarted, in-process, while the server keeps serving ("Tor Restart Triggers") |
 
 **Requires Restart:**
@@ -18697,6 +18699,8 @@ limit:
   read_timeout: 30s
   write_timeout: 30s
   idle_timeout: 120s
+  read_header_timeout: 10s
+  stall_timeout: 60s
 ```
 
 | Setting | Description | Default |
@@ -18706,8 +18710,29 @@ limit:
 | `read_timeout` | Read timeout | 30s |
 | `write_timeout` | Write timeout | 30s |
 | `idle_timeout` | Idle connection timeout | 120s |
+| `read_header_timeout` | Time allowed for the request headers | 10s |
+| `stall_timeout` | Longest pause in a transfer | 60s |
 
 The keys are `limit.*` in the merged configuration (`server.yml` or a `server.d/` drop-in). `max_active_requests` is an optional integer from 1 through 65,536; when omitted, use `max(32, min(4096, logical CPUs × 64))`. An omitted override is normal and uses the CPU-scaled default without a warning. A present but malformed, zero, negative, or out-of-range override is invalid, uses that default, and emits one warning. Count executing handlers, not open idle connections. At the limit, reject new work with `503 Service Unavailable` and `Retry-After: 1`; do not create an unbounded waiting queue. The override is project configuration and is independent of limits in other projects. Each timeout is a duration with a unit (`30s`, `2m`) greater than zero and `max_body_size` is a size with a unit; an invalid value follows the general rule (PART 5 "Unset, empty and invalid values"): ignored with one warning naming the key, the next lower layer applies, and the documented default is that rule's last step. **A user-facing archive-import UPLOAD (a route that receives the archive bytes in its body) is the one exception to `max_body_size`, and exists only when IDEA.md declares that feature; a route that takes a server-side path, a URL or a DSN is not an upload and keeps `max_body_size` ("Archive Extraction Safety" → Input kinds)** ("Archive Extraction Safety"; the template defines no such route, the project lists it in the `### API routes` of IDEA.md): that route is capped by `import.max_archive_size` (default `1G`) instead, so a 1G archive is not rejected by the 10MB general cap. A project without the feature has no exception, no import route and no `import.*` keys. The request middleware reads the limit from the route (every other route keeps `max_body_size`), the body is streamed to a temporary file under the run directory and never held in memory, and a body above its own route's limit answers `413`. All five settings (`max_active_requests`, `max_body_size`, `read_timeout`, `write_timeout`, `idle_timeout`) apply by a graceful reload of the HTTP server (no restart, no downtime).
+
+### Timeouts Follow the Request's Class
+
+No single timeout fits every request: a 16 GB upload, a page, an event stream and a scrape all differ. Every route has a class, declared in its route definition (`standard` when none is). `limit.read_timeout`, `limit.write_timeout` and `limit.max_body_size` apply to `standard` only.
+
+| Class | For | Deadline | Body size |
+|-------|-----|----------|-----------|
+| `standard` | pages, forms, ordinary API calls | `limit.read_timeout` and `limit.write_timeout` | `limit.max_body_size` |
+| `upload` | file and archive uploads | no total deadline; aborted (`408`) when no byte arrives for `limit.stall_timeout` | the route's own limit from IDEA.md (`import.*` for archives); streamed to disk, never held in memory |
+| `download` | large files, exports, backups | no total deadline; closed when the client accepts no byte for `limit.stall_timeout` | standard |
+| `stream` | server-sent events, WebSocket, tailing | no total deadline; heartbeat or ping, closed after missed answers | per message |
+| `job` | work that outlasts a request (scrape, report, build) | the request answers `202` with a status URL; the work has the deadline of its own task | standard |
+
+- `limit.read_header_timeout` applies to every class, so a slow header cannot hold a connection.
+- The server has no whole-server read or write timeout: each request's deadline is set from its class (a global one would cut a long transfer off).
+- `upload`, `download` and `stream` requests count toward `limit.max_active_requests` and have a per-client concurrency limit.
+- A reverse proxy in front must allow the same: the body size, and no buffering or read timeout on `upload`, `download` and `stream` routes.
+- Outbound calls follow their purpose too: an API call has a total deadline (30s by default); a file or feed download has a stall timeout and a size cap instead; scraping has a per-page deadline inside its job's deadline.
+- CLI and agent clients: `server.timeout` bounds connecting and waiting for the answer of an ordinary call; a transfer uses the stall timeout, never a total deadline.
 
 ## Response Compression
 
@@ -20411,7 +20436,7 @@ type StatsInfo struct {
 |------|-----------|--------|
 | **GeoIP** | `geoip_{database}` (e.g. `geoip_country`, `geoip_city_ipv4`, `geoip_city_ipv6`, `geoip_asn`); City IPv4 and IPv6 are separate checks | One check per GeoIP database file the app loads |
 | **Blocklists** | `blocklist_{id}` | One check per blocklist (IP, domain, user-agent, ...) the app loads or fetches |
-| **Data files** | `data_{id}` | One check per JSON (or other structured) data file — both embedded files (`src/data`, loaded via `embed`) and external files (downloaded, updated, or operator-supplied) |
+| **Data files** | `data_{id}` | One check per data set (a structured data file, or a directory of many files such as `man/`) — both embedded files (`src/data`, loaded via `embed`) and external files (downloaded, updated, or operator-supplied) |
 | **Other dependencies** | `{kind}_{id}` | Anything else the app loads and cannot run correctly without (certificates, lookup tables, rule sets, templates fetched at runtime). The vulnerability databases are this kind: `cve_nvd` and `trivy_db`, never `data_{id}` |
 
 | Rule | Detail |
@@ -28908,6 +28933,8 @@ type Route struct {
     Message string
     // Non-empty: the route answers with this binary media type (an image, a file) and skips text and JSON negotiation
     Binary string
+    // standard (empty), upload, download, stream or job: which deadlines apply ("Timeouts Follow the Request's Class")
+    Class string
     Handler http.HandlerFunc
 }
 ```
@@ -53691,7 +53718,7 @@ func resolveYamlExtension(path string) string {
 |-----|---------|------|-------------|-------------|
 | `server.primary` | `""` | `--server` | `{PROJECT_NAME}_SERVER_PRIMARY`, `DOMAIN` + `PORT` | The server URL ("Server Address Resolution"); the flag saves it only while the key is empty or invalid ("Server Address Resolution") |
 | `server.api_version` | `v1` | - | - | API version prefix; must match the server |
-| `server.timeout` | `30s` | - | `{PROJECT_NAME}_SERVER_TIMEOUT` | Request timeout |
+| `server.timeout` | `30s` | - | `{PROJECT_NAME}_SERVER_TIMEOUT` | Connect and answer wait of an ordinary call; a transfer uses the stall timeout ("Timeouts Follow the Request's Class") |
 | `server.retry` | `3` | - | - | Retries after the first attempt (`3` means at most 4 attempts) of an idempotent request that failed with a network error or `408`, `429`, `502`, `503`, `504` ("Retry scope", PART 9); a non-idempotent `POST` only when it provably never reached the peer (DNS failure, connection refused, TLS failure before the request is written) |
 | `server.retry_delay` | `1s` | - | - | Base of the exponential backoff: the wait before retry n is the delay times 2^(n-1), capped at 30 seconds, with jitter; a `Retry-After` header wins ("Retry scope", PART 9) |
 | `auth.token` | `""` | `--token` | `{PROJECT_NAME}_TOKEN`, `TOKEN` | API token; the flag saves it only under "Token validity and replacement" ("Authentication"), and an environment token is never saved |
