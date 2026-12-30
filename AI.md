@@ -6092,18 +6092,18 @@ package main
 
 ## Embedded Datasets and Content (Provenance Before Embedding)
 
-**Any third-party dataset or content a project embeds or ships (word lists, quote or joke collections, place and postal data, images, fonts, icons, translations, GeoIP-style databases) needs documented provenance BEFORE it is embedded, with ONE exclusion: the JSON files under `src/data/**` (`src/data/**.json`) are outside this section entirely. They need no provenance, terms, attribution, third-party notice, `source` key or ask-first decision; the rows below apply to everything else (images, fonts, icons, downloaded databases, translations from outside the project).**
+**Provenance applies to licensed works, not to data.** A licensed work is something distributed under its own license or terms that the project ships: a font, an icon set, an image, sound or video asset, a GeoIP-style database, a published dataset or corpus, a third-party translation catalogue, or code. Only a licensed work has provenance to document. Everything else is used as given (`src/data/**`, test fixtures, sample data and any content the owner supplies, copied or exported from web pages included): no provenance record, license or permission check, ownership question or `source` key, ever. The owner supplying it is the authorization, and the AI never asks about it.
 
-| Required | Rule |
+| For a licensed work | Rule |
 |----------|------|
 | **Source and item-level license** | Record origin, author or publisher, version, license identifier and text/reference, retrieval date, and modifications for each independently licensed item (including each page in a multi-source corpus) |
 | **Terms** | Verify the license permits this exact copying, modification, packaging, and redistribution. Independent content may keep its own license when distributed separately; attribution alone does not grant permission |
 | **Attribution** | The notice the terms require (author, license, link, changes made) |
 | **Record** | In the project's third-party notices (`LICENSE.md`, "Third-Party Licenses") and on the attribution surface (`/server/about`, or the README when the project has no web page) |
 | **Per-record provenance** | When records come from several sources, every record or file carries a `source` key that names its entry in the third-party notices |
-| **Provenance decision (ask first)** | Before any record is bundled the project asks the user which of two options applies: (1) a third-party corpus (the source, terms and attribution rows above apply) or (2) original content written at the owner's direction (the AI writes it and the owner declares it theirs). Option (2) requests no corpus, publisher, source URL or external redistribution license: the records carry `source: "original"`, belong to the owner, are released under the project's license (MIT by default) and add no third-party notice. The answer is written to IDEA.md before anything is bundled |
-| **Unknown or unusable terms** | Content with no stated license, a license that forbids redistribution, a site that forbids scraping, or an unknown origin is NOT embedded. The project asks the user instead of guessing |
-| **Generated content** | It counts as the project's own only when the user says so, and is never presented with an invented source. Owner-directed original content (the owner declares it theirs and the AI writes it) is recorded in IDEA.md (the owner's statement) and, on the attribution surface, under "Original content" (owned by {owner}, written with AI assistance at the owner's direction, released under the project's license); it is NOT a third-party notice and no external source or URL exists; every record's `source` key is `original`, the attribution surface lists it under "Original content" without naming any third party, and the owner's statement is kept in the project's IDEA.md |
+| **Content the AI has to write** | When a feature needs records the owner did not supply and IDEA.md names no corpus, the AI writes original content: the records carry `source: "original"`, belong to the owner, are released under the project's license and add no third-party notice. It does not ask |
+| **Unknown or unusable terms** | A licensed work the AI would obtain itself, whose license is unknown or forbids redistribution, is not used: the AI takes another or writes original content |
+| **Generated content** | Content the AI writes at the owner's direction is the owner's, is listed under "Original content" on the attribution surface, and names no third party and never an invented source |
 | **Project translations** | Strings translated for the project under the localization rule (by the AI or a human translator, I18N & A11Y → "Translating") are the project's own work and need no source record; a human translator's pull request is under the project license. A translation copied from another project, a service or a third-party catalogue is third-party content and follows every row above |
 
 ## License Compatibility Matrix
@@ -8555,6 +8555,7 @@ metrics:
 | `limit.idle_timeout` | `120s` | HTTP keep-alive idle timeout |
 | `limit.read_header_timeout` | `10s` | Time allowed to receive the request headers |
 | `limit.stall_timeout` | `60s` | Longest pause in an `upload` or `download` transfer before it is aborted |
+| `limit.max_transfers_per_client` | `8` | Concurrent `upload`, `download` and `stream` requests one client may hold |
 
 #### `compression.*`: Compression
 
@@ -12936,7 +12937,7 @@ The app automatically watches config files and hot-reloads what it can. Settings
 |---------|-----|
 | `logging.*` file paths/format | Log files must be closed and reopened |
 | `server.baseurl` | Router must be rebuilt; in-flight requests finish on the old routes |
-| `limit.read_timeout`, `limit.write_timeout`, `limit.idle_timeout`, `limit.read_header_timeout`, `limit.stall_timeout` | http.Server is swapped behind the existing listener |
+| `limit.read_timeout`, `limit.write_timeout`, `limit.idle_timeout`, `limit.read_header_timeout`, `limit.stall_timeout`, `limit.max_transfers_per_client` | http.Server is swapped behind the existing listener |
 | `tor.*` | Only the Tor child process is restarted, in-process, while the server keeps serving ("Tor Restart Triggers") |
 
 **Requires Restart:**
@@ -18701,6 +18702,7 @@ limit:
   idle_timeout: 120s
   read_header_timeout: 10s
   stall_timeout: 60s
+  max_transfers_per_client: 8
 ```
 
 | Setting | Description | Default |
@@ -18712,8 +18714,9 @@ limit:
 | `idle_timeout` | Idle connection timeout | 120s |
 | `read_header_timeout` | Time allowed for the request headers | 10s |
 | `stall_timeout` | Longest pause in a transfer | 60s |
+| `max_transfers_per_client` | Concurrent `upload`, `download` and `stream` requests of one client | 8 |
 
-The keys are `limit.*` in the merged configuration (`server.yml` or a `server.d/` drop-in). `max_active_requests` is an optional integer from 1 through 65,536; when omitted, use `max(32, min(4096, logical CPUs × 64))`. An omitted override is normal and uses the CPU-scaled default without a warning. A present but malformed, zero, negative, or out-of-range override is invalid, uses that default, and emits one warning. Count executing handlers, not open idle connections. At the limit, reject new work with `503 Service Unavailable` and `Retry-After: 1`; do not create an unbounded waiting queue. The override is project configuration and is independent of limits in other projects. Each timeout is a duration with a unit (`30s`, `2m`) greater than zero and `max_body_size` is a size with a unit; an invalid value follows the general rule (PART 5 "Unset, empty and invalid values"): ignored with one warning naming the key, the next lower layer applies, and the documented default is that rule's last step. **A user-facing archive-import UPLOAD (a route that receives the archive bytes in its body) is the one exception to `max_body_size`, and exists only when IDEA.md declares that feature; a route that takes a server-side path, a URL or a DSN is not an upload and keeps `max_body_size` ("Archive Extraction Safety" → Input kinds)** ("Archive Extraction Safety"; the template defines no such route, the project lists it in the `### API routes` of IDEA.md): that route is capped by `import.max_archive_size` (default `1G`) instead, so a 1G archive is not rejected by the 10MB general cap. A project without the feature has no exception, no import route and no `import.*` keys. The request middleware reads the limit from the route (every other `standard` route keeps `max_body_size`), the body is streamed to a temporary file under the run directory and never held in memory, and a body above its own route's limit answers `413`. All seven settings (`max_active_requests`, `max_body_size`, `read_timeout`, `write_timeout`, `idle_timeout`, `read_header_timeout`, `stall_timeout`) apply by a graceful reload of the HTTP server (no restart, no downtime).
+The keys are `limit.*` in the merged configuration (`server.yml` or a `server.d/` drop-in). `max_active_requests` is an optional integer from 1 through 65,536; when omitted, use `max(32, min(4096, logical CPUs × 64))`. An omitted override is normal and uses the CPU-scaled default without a warning. A present but malformed, zero, negative, or out-of-range override is invalid, uses that default, and emits one warning. Count executing handlers, not open idle connections. At the limit, reject new work with `503 Service Unavailable` and `Retry-After: 1`; do not create an unbounded waiting queue. The override is project configuration and is independent of limits in other projects. Each timeout is a duration with a unit (`30s`, `2m`) greater than zero and `max_body_size` is a size with a unit; an invalid value follows the general rule (PART 5 "Unset, empty and invalid values"): ignored with one warning naming the key, the next lower layer applies, and the documented default is that rule's last step. **A user-facing archive-import UPLOAD (a route that receives the archive bytes in its body) is the one exception to `max_body_size`, and exists only when IDEA.md declares that feature; a route that takes a server-side path, a URL or a DSN is not an upload and keeps `max_body_size` ("Archive Extraction Safety" → Input kinds)** ("Archive Extraction Safety"; the template defines no such route, the project lists it in the `### API routes` of IDEA.md): that route is capped by `import.max_archive_size` (default `1G`) instead, so a 1G archive is not rejected by the 10MB general cap. A project without the feature has no exception, no import route and no `import.*` keys. The request middleware reads the limit from the route (every other `standard` route keeps `max_body_size`), the body is streamed to a temporary file under the run directory and never held in memory, and a body above its own route's limit answers `413`. All eight settings (`max_active_requests`, `max_body_size`, `read_timeout`, `write_timeout`, `idle_timeout`, `read_header_timeout`, `stall_timeout`, `max_transfers_per_client`) apply by a graceful reload of the HTTP server (no restart, no downtime).
 
 ### Timeouts Follow the Request's Class
 
@@ -18729,7 +18732,7 @@ No single timeout fits every request: a 16 GB upload, a page, an event stream an
 
 - `limit.read_header_timeout` applies to every class, so a slow header cannot hold a connection.
 - The server has no whole-server read or write timeout: each request's deadline is set from its class (a global one would cut a long transfer off).
-- `upload`, `download` and `stream` requests count toward `limit.max_active_requests` and have a per-client concurrency limit.
+- `upload`, `download` and `stream` requests count toward `limit.max_active_requests`, and one client (the token owner when authenticated, else the client IP) holds at most `limit.max_transfers_per_client` of them at once: the next one answers `429` with `Retry-After`. Allowlisted clients are exempt, as with rate limits.
 - A reverse proxy in front must allow the same: the body size, and no buffering or read timeout on `upload`, `download` and `stream` routes.
 - Outbound calls follow their purpose too: an API call has a total deadline (30s by default); a file or feed download has a stall timeout and a size cap instead; scraping has a per-page deadline inside its job's deadline.
 - CLI and agent clients: `server.timeout` bounds connecting and waiting for the answer of an ordinary call; a transfer uses the stall timeout, never a total deadline.
@@ -56576,7 +56579,7 @@ make docker
 ### Quality Gates
 
 - [ ] Tests pass before release
-- [ ] Code-dependency license check passes; bundled content has item-level license and provenance review
+- [ ] Code-dependency license check passes; bundled licensed works have item-level license and provenance review
 - [ ] Build succeeds on all platforms
 - [ ] Docker image builds successfully
 
