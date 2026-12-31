@@ -1,4 +1,4 @@
-# {PROJECT_NAME} GO API Specification - 0.0.202612310835
+# {PROJECT_NAME} GO API Specification - 0.0.202612310845
 
 **Name**: {project_name}
 
@@ -8875,6 +8875,7 @@ These values are constants in code, never settings. A key of this name in a conf
 **This specification carries no migrations.** There is no legacy key name, legacy column, legacy table or renamed-file upgrade, and none is added until the user declares that migrations start at a named specification version.
 
 - **Existing migrations are removed.** A project that carries migration code deletes all of it: migration files, directories, tools and commands; data conversions and backfills; handling of legacy keys, columns, tables, paths and formats; table rebuilds and their snapshots; and the tests and documentation for them. Every table is written in its final form in its `CREATE TABLE` statement and every key under its current name. A guarded `ADD COLUMN` stays only for a column added after the reset cutoff.
+- **Verifying an older password hash is not a migration.** A stored bcrypt hash is verified and replaced with Argon2id at the next successful sign-in, at every version and with migrations off (PART 11). It matters only for an install that is not reset; a reset install holds no old hash. New hashes are always Argon2id.
 - The title line of this specification ends with its version, `{major}.{minor}.{%Y%m%d%H%M}`.
 - The **reset cutoff** is `202612310712`. It moves only when a change to this specification alters a setting or the database schema. It is never later than the timestamp of the title line, so an install made from this version is never below it.
 - At first run the server records the title line's `%Y%m%d%H%M` as `server.template_version` in `server.yml` and in the `server_state` table of `server.db` (`srv_server_state` in a remote database).
