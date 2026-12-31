@@ -1,4 +1,4 @@
-# {PROJECT_NAME} GO API Specification - 0.0.202612310949
+# {PROJECT_NAME} GO API Specification - 0.0.202612311001
 
 **Name**: {project_name}
 
@@ -14655,6 +14655,8 @@ In doubt, do not delete: report the wrong type. The reverse never applies: a dir
 | **Validate writable** | Not being able to read and write an app directory is a major bug: fail fast. The one exception is `{backup_dir}`, which may be remote: the server starts and backups go to `{data_dir}/backup/` until it is back ("Backup Directory Fallback", PART 21) |
 | **Log on create** | Log directory creation at INFO level |
 | **Every start** | Creation, ownership and modes are checked and repaired on EVERY start (PART 8 startup steps 8a-8d, or step 9 in user mode), recursively on every app path except `{backup_dir}`, whose directory alone is handled; only an entry whose owner or mode differs is changed, and each repair is logged at INFO with the path and the old and new values |
+| **Mount roots and parents** | A directory above the app's own (`/config` and `/data` in a container; `/etc/{internal_org}`, `/var/lib/{internal_org}` on a host) is shared and is NEVER chmod'ed or chown'ed: when missing it is created `0755`; when present its owner and mode stay as they are, whatever they are. A volume mounted there belongs to the operator or the runtime. A test starts the server with `/config` and `/data` owned by another uid and in another mode, and asserts that both are unchanged and the start succeeds |
+| **Refused chmod or chown** | A mode or ownership change the system refuses (`EPERM`, `EACCES`, `EROFS`: a mounted volume owned by another uid, NFS root squash, a rootless container, CIFS) is never a startup failure by itself, on any path: ONE warning per start naming the path, and startup continues when the service can use it. It stops the start only when the service cannot write where it must ("Validate writable") or a private path is open to group or others and cannot be fixed |
 | **Never world-writable** | The only modes the app uses are `0700`/`0600` (private and user mode), `0755`/`0644` (general paths in system mode) and `2750`/`0640` (the audit log group, PART 8 step 8d3). No path the app owns is ever group- or world-writable (`0777`, `0666`, `0775`, `0664`, sticky `1777` included); such a bit is removed at the next start |
 
 ### Symlinked App Paths
