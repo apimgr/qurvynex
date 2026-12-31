@@ -1,4 +1,4 @@
-# {PROJECT_NAME} GO API Specification - 0.0.202612310712
+# {PROJECT_NAME} GO API Specification - 0.0.202612310719
 
 **Name**: {project_name}
 
@@ -1806,7 +1806,7 @@ Purpose:
 - Full spec: `AI.md` (a long file: search it by heading, never read it whole) ← **SOURCE OF TRUTH**
 
 ## Progress
-No progress or date-specific state lives in this file or in AI.md: the loader stays project-neutral. Current task, status and the PARTs in play are tracked in `TODO.AI.md` or `PLAN.AI.md`.
+No progress or date-specific state lives in this file or in AI.md: the loader stays project-neutral. The one exception is the reset cutoff the loader was generated for ("No Migrations"). Current task, status and the PARTs in play are tracked in `TODO.AI.md` or `PLAN.AI.md`.
 ```
 
 **Rules:**
@@ -8877,11 +8877,14 @@ These values are constants in code, never settings. A key of this name in a conf
 - **Existing migrations are removed.** A project that carries migration code deletes all of it: migration files, directories, tools and commands; data conversions and backfills; handling of legacy keys, columns, tables, paths and formats; table rebuilds and their snapshots; and the tests and documentation for them. Every table is written in its final form in its `CREATE TABLE` statement and every key under its current name. A guarded `ADD COLUMN` stays only for a column added after the reset cutoff.
 - The title line of this specification ends with its version, `{major}.{minor}.{%Y%m%d%H%M}`.
 - The **reset cutoff** is `202612310712`. It moves only when a change to this specification alters a setting or the database schema. It is never later than the timestamp of the title line, so an install made from this version is never below it.
-- At first run the server records the version's `%Y%m%d%H%M` as `server.template_version` in `server.yml` and in the `server_state` table of `server.db` (`srv_server_state` in a remote database). That row is the record: it is read before the schema step (a missing table or row means nothing is recorded), and `server.yml` carries the value only while there is no database yet, so a `server.yml` a reset cannot rewrite never causes a second reset.
-- At start, an install whose recorded value is missing or older than the cutoff, and that has configuration files or a database, is **reset**: the configuration files and databases are recreated with defaults, as on a first run, and the operator sets the application up again. One WARN names the recorded and required versions.
+- At first run the server records the title line's `%Y%m%d%H%M` as `server.template_version` in `server.yml` and in the `server_state` table of `server.db` (`srv_server_state` in a remote database).
+- **Reset is step 0 of startup, then startup runs as normal.** `app_reset` is true when the install has configuration files or a database and its record is missing or older than the cutoff (with a remote database the record there decides, else the one in `server.db` or `server.yml`). When it is true, one WARN names the recorded and required versions, and:
+  1. With a remote database, every table of the application is dropped; the database itself, and tables that are not the application's, stay. Its cache keys are removed.
+  2. The contents of the config, data, database and cache directories are deleted. The backup and log directories are kept, also where they sit inside one of those. A symbolic link is removed and never followed.
+- Nothing after step 0 knows that a reset happened: an empty install is an ordinary first run, and the operator sets the application up again.
+- When a remote database is configured and cannot be reached, step 0 deletes nothing and the next start tries again.
 - An install at or after the cutoff is never reset.
-- **A newer reset cutoff also regenerates the project's Markdown.** The AI reads and does everything in PARTS 0–4 again: every Markdown file this specification has the project generate (loaders, `.claude/rules/`, README, license notices) is regenerated from the current `AI.md`, and generated rules and files it no longer defines are removed; a hand-written document is brought up to date, not deleted. `AI.md`, `SPEC.md` and `IDEA.md` are inputs and are never regenerated, and `TODO.AI.md` keeps only items that still apply. The regenerated `CLAUDE.md` records the cutoff, so this happens once per cutoff.
-- A reset never writes through or removes a symbolic link: a symlinked configuration file and its target stay as they are, its known keys still apply and its unknown keys are ignored.
+- **A newer reset cutoff also regenerates the project's Markdown.** The AI reads and does everything in PARTS 0–4 again: every Markdown file this specification has the project generate (loaders, `.claude/rules/`, README, license notices) is regenerated from the current `AI.md`, and generated rules and files it no longer defines are removed; a hand-written document is brought up to date, not deleted. `AI.md` is never changed by this. `IDEA.md` is not regenerated but is updated wherever it relies on a rule, key, name or feature of an older `AI.md`, without changing the product it describes. `SPEC.md` is checked against the current `AI.md`: an entry that is now covered or contradicted is removed or corrected. `TODO.AI.md` keeps only items that still apply. The regenerated `CLAUDE.md` records the cutoff, so this happens once per cutoff.
 - Changing the database type and moving an existing code base onto this specification are features, not migrations, and keep their own procedures. The database-type switch (SQLite to remote, remote to SQLite, the export when a node leaves) copies rows between databases that both have the current schema; it never converts an older schema, and a reset below the cutoff happens before it. So is moving a hand-written credential (a URL token included) into `secrets.yml`.
 
 **Scheduler tasks.** A built-in task an operator may turn off has the keys `scheduler.{id}.enabled` and, where listed, `scheduler.{id}.schedule`; every other built-in task has no key. A project task `scheduler.{id}` declared in IDEA.md has `enabled` and `schedule`. A task's deadline is the smaller of 1 hour and half the gap between runs ("Task deadline"); the lock lease is twice that with a 10-minute minimum ("Task Locking"). Backup retention lives only in `backup.retention`. A task's description is built-in metadata, never a key.
@@ -11728,6 +11731,9 @@ PHASE 4: Handle update commands (NO startup)
 
 PHASE 5: Server startup (actual server start)
 ─────────────────────────────────────────────
+0. Reset check, before anything creates or changes state: it resolves the run context and paths as step 6 does,
+   reads the configuration only to find the record and the database, and when `app_reset` is true drops the
+   application's remote tables and empties its directories ("No Migrations"); startup then continues as normal
 6. Determine run context:
    ├─ Root vs user (UID == 0?)
    ├─ Container vs local (/.dockerenv exists? container env var?)
@@ -12778,6 +12784,7 @@ Every project supports two database modes, one at a time: local SQLite (the defa
 | `server.db` | `server_state` | Non-secret persistent server state, including owner-cookie name migration deadlines |
 | `server.db` | `scheduler_tasks` | Background task definitions |
 | `server.db` | `scheduler_history` | Task run history |
+| `server.db` | `server_state` | Values the server records about itself |
 | `server.db` | `backups` | Backup metadata and history |
 
 **`server_state` schema** (the primary database; values the server records about itself, never configuration):
@@ -15369,7 +15376,7 @@ Table names and their stores are listed in **Full Database Schema Summary** (PAR
 
 ### Schema Updates (Idempotent Approach)
 
-**No migration files. No version tracking. All schema changes are idempotent and run on every startup.**
+**No migration files. No schema version tracking. All schema changes are idempotent and run on every startup.**
 
 ```go
 // EnsureSchema runs on startup: three phases, always in this order, each idempotent
