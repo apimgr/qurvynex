@@ -1,4 +1,4 @@
-# {PROJECT_NAME} GO API Specification - 0.0.202612310727
+# {PROJECT_NAME} GO API Specification - 0.0.202612310735
 
 **Name**: {project_name}
 
@@ -8878,11 +8878,15 @@ These values are constants in code, never settings. A key of this name in a conf
 - The title line of this specification ends with its version, `{major}.{minor}.{%Y%m%d%H%M}`.
 - The **reset cutoff** is `202612310712`. It moves only when a change to this specification alters a setting or the database schema. It is never later than the timestamp of the title line, so an install made from this version is never below it.
 - At first run the server records the title line's `%Y%m%d%H%M` as `server.template_version` in `server.yml` and in the `server_state` table of `server.db` (`srv_server_state` in a remote database).
-- **Reset is step 0 of startup, then startup runs as normal.** `app_reset` is true when the install has configuration files or a database and its record is missing or older than the cutoff (with a remote database the record there decides, else the one in `server.db` or `server.yml`). When it is true, one WARN names the recorded and required versions, and:
-  1. With a remote database, every table of the application is dropped; the database itself, and tables that are not the application's, stay. Its cache keys are removed.
-  2. Everything else in the config, data, database, cache, log and backup directories is deleted, backups and mirror or sync state included. **Kept, when they exist:** `{config_dir}/ssl/`, the `tor/` and `i2p/` directories of the config and data directories, and the audit log (`audit.log`, its `.anchor` and `{log_dir}/audit/`). A symbolic link is removed and never followed.
-- Nothing after step 0 knows that a reset happened: an empty install is an ordinary first run, and the operator sets the application up again.
-- When a remote database is configured and cannot be reached, step 0 deletes nothing and the next start tries again.
+- **Reset is step 0 of startup, then startup runs as normal.** Only a server start runs it, never `--help`, `--version`, `--status`, `--service`, `--maintenance` or `--update`. It runs in exactly this order, and each step uses only what the earlier ones produced:
+  1. **Run context and paths.** Resolve root or user, container or host, and every app directory. When another instance of this server is running, stop here as a normal start does; nothing is touched.
+  2. **Read the configuration, read-only.** `server.yml`, `server.d/`, `secrets.yml` and, when nothing is saved, the init-only `DATABASE_URL`, `DB_*`, `CACHE_URL` and `CACHE_*`, with `${NAME}` references expanded. Current key names only. Nothing is written, generated or defaulted to disk.
+  3. **Connect to the database.** Open the database named by `db.url` or `db.driver`, with the TLS files the configuration names; without a remote database, open `server.db` read-only. When a configured remote database, the primary or any member, cannot be reached, delete nothing: startup continues into `maintenance` and the next start tries again.
+  4. **Read the two records.** The database's, `server_state`, and the node's own, `server.template_version` in its `server.yml`. An install that has run has a record or a database (the local mirror counts); a configuration written by hand for a first start has neither and is never wiped. `app_reset` is true for a store whose record is missing or older than the cutoff. When both are current, close the connections and go to normal startup.
+  5. **Reset the database**, when its record is old: remove the application's cache keys (an unreachable cache is one WARN), then drop every table of the application, on the primary, dependent tables first and `server_state` last, so an interrupted drop runs again. The database itself, and tables that are not the application's, stay.
+  6. **Wipe the directories**, when the node's record is old, and only after step 5 has succeeded where it applies, because this removes the connection settings the database reset needs (on any failure in step 5 nothing is deleted): everything in the config, data, database, cache, log and backup directories is deleted, backups and mirror or sync state included, `server.yml` last, so an interrupted wipe runs again. **Kept, when they exist:** `{config_dir}/ssl/`, the `tor/` and `i2p/` directories of the config and data directories, and the audit log (`audit.log`, its `.anchor` and `{log_dir}/audit/`). A symbolic link is removed and never followed.
+  7. **Continue as normal.** Close every connection, discard the loaded configuration, log one WARN naming the recorded and required versions, and go on with the next startup step. Nothing after step 0 knows that a reset happened: an empty install is an ordinary first run, and the operator sets the application up again.
+- **A database connected later is checked the same way.** Whenever the server connects to a database that holds the application's tables and whose record is missing or older than the cutoff (setup, a changed `db.url`), step 5 runs on it before the schema step.
 - An install at or after the cutoff is never reset.
 - **The reset is destructive and asks for no confirmation.** It overrides the confirmation rules for destructive actions. The project's README and documentation say so plainly: what is deleted, what is kept, and that there is no backup to restore afterwards.
 - This reset exists only while migrations are off. When the user reinstates migrations, step 0 is removed.
@@ -11733,9 +11737,8 @@ PHASE 4: Handle update commands (NO startup)
 
 PHASE 5: Server startup (actual server start)
 ─────────────────────────────────────────────
-0. Reset check, before anything creates or changes state: it resolves the run context and paths as step 6 does,
-   reads the configuration only to find the record and the database, and when `app_reset` is true drops the
-   application's remote tables and wipes its directories ("No Migrations"); startup then continues as normal
+0. Reset check, before anything creates or changes state, in the order of "No Migrations" (paths, read the
+   configuration, connect, read the records, drop tables, wipe directories); startup then continues as normal
 6. Determine run context:
    ├─ Root vs user (UID == 0?)
    ├─ Container vs local (/.dockerenv exists? container env var?)
