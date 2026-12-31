@@ -1,4 +1,4 @@
-# {PROJECT_NAME} GO API Specification - 0.0.202612310719
+# {PROJECT_NAME} GO API Specification - 0.0.202612310727
 
 **Name**: {project_name}
 
@@ -8880,10 +8880,12 @@ These values are constants in code, never settings. A key of this name in a conf
 - At first run the server records the title line's `%Y%m%d%H%M` as `server.template_version` in `server.yml` and in the `server_state` table of `server.db` (`srv_server_state` in a remote database).
 - **Reset is step 0 of startup, then startup runs as normal.** `app_reset` is true when the install has configuration files or a database and its record is missing or older than the cutoff (with a remote database the record there decides, else the one in `server.db` or `server.yml`). When it is true, one WARN names the recorded and required versions, and:
   1. With a remote database, every table of the application is dropped; the database itself, and tables that are not the application's, stay. Its cache keys are removed.
-  2. The contents of the config, data, database and cache directories are deleted. The backup and log directories are kept, also where they sit inside one of those. A symbolic link is removed and never followed.
+  2. Everything else in the config, data, database, cache, log and backup directories is deleted, backups and mirror or sync state included. **Kept, when they exist:** `{config_dir}/ssl/`, the `tor/` and `i2p/` directories of the config and data directories, and the audit log (`audit.log`, its `.anchor` and `{log_dir}/audit/`). A symbolic link is removed and never followed.
 - Nothing after step 0 knows that a reset happened: an empty install is an ordinary first run, and the operator sets the application up again.
 - When a remote database is configured and cannot be reached, step 0 deletes nothing and the next start tries again.
 - An install at or after the cutoff is never reset.
+- **The reset is destructive and asks for no confirmation.** It overrides the confirmation rules for destructive actions. The project's README and documentation say so plainly: what is deleted, what is kept, and that there is no backup to restore afterwards.
+- This reset exists only while migrations are off. When the user reinstates migrations, step 0 is removed.
 - **A newer reset cutoff also regenerates the project's Markdown.** The AI reads and does everything in PARTS 0–4 again: every Markdown file this specification has the project generate (loaders, `.claude/rules/`, README, license notices) is regenerated from the current `AI.md`, and generated rules and files it no longer defines are removed; a hand-written document is brought up to date, not deleted. `AI.md` is never changed by this. `IDEA.md` is not regenerated but is updated wherever it relies on a rule, key, name or feature of an older `AI.md`, without changing the product it describes. `SPEC.md` is checked against the current `AI.md`: an entry that is now covered or contradicted is removed or corrected. `TODO.AI.md` keeps only items that still apply. The regenerated `CLAUDE.md` records the cutoff, so this happens once per cutoff.
 - Changing the database type and moving an existing code base onto this specification are features, not migrations, and keep their own procedures. The database-type switch (SQLite to remote, remote to SQLite, the export when a node leaves) copies rows between databases that both have the current schema; it never converts an older schema, and a reset below the cutoff happens before it. So is moving a hand-written credential (a URL token included) into `secrets.yml`.
 
@@ -11733,7 +11735,7 @@ PHASE 5: Server startup (actual server start)
 ─────────────────────────────────────────────
 0. Reset check, before anything creates or changes state: it resolves the run context and paths as step 6 does,
    reads the configuration only to find the record and the database, and when `app_reset` is true drops the
-   application's remote tables and empties its directories ("No Migrations"); startup then continues as normal
+   application's remote tables and wipes its directories ("No Migrations"); startup then continues as normal
 6. Determine run context:
    ├─ Root vs user (UID == 0?)
    ├─ Container vs local (/.dockerenv exists? container env var?)
