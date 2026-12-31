@@ -1,4 +1,4 @@
-# {PROJECT_NAME} GO API Specification - 0.0.202612311410
+# {PROJECT_NAME} GO API Specification - 0.0.202612311429
 
 **Name**: {project_name}
 
@@ -933,7 +933,7 @@ Go projects have no `build-toolchain.yml` by default — `casjaysdev/go:latest` 
 - `ko` — build container images from Go source without a Dockerfile
 - `air` — live-reload dev server
 - `buf` — protobuf toolchain; `protoc-gen-go`, `protoc-gen-go-grpc`
-- `goose` — DB migration runner (in the image, not used: no project carries migrations, "No Migrations")
+- `goose` — DB migration runner (in the image; not used while there are no migrations, "No Migrations")
 - `wire` — compile-time dependency injection
 - `mockgen` (uber/mock) — interface mock generator
 - `stringer` — `String()` method generator for iota types
@@ -8873,14 +8873,15 @@ These values are constants in code, never settings. A key of this name in a conf
 
 ### No Migrations
 
-**This specification carries no migrations.** There is no legacy key name, legacy column, legacy table or renamed-file upgrade, and none is added until the user declares that migrations start at a named specification version.
+**This specification carries migration support and, for now, no migrations.** No migration step, legacy key name, legacy column, legacy table or renamed-file upgrade exists, and none is added until the user declares that migrations start at a named specification version, which is when the reset is turned off.
 
-- **Existing migrations are removed.** A project that carries migration code deletes all of it: migration files, directories, tools and commands; data conversions and backfills; handling of legacy keys, columns, tables, paths and formats; table rebuilds and their snapshots; and the tests and documentation for them. Every table is written in its final form in its `CREATE TABLE` statement and every key under its current name. A column added after the reset cutoff is in that statement and also has a guarded `ADD COLUMN`, so an install at or above the cutoff gains it without a reset (PART 10); that is the only schema statement that changes an existing table. Creating a missing table, index, view or trigger is not a change to one, and the schema step does it at every start (PART 10).
+- **Every project supports migrations.** It carries an ordered list of migration steps, each with the specification version it belongs to, a runner that at startup, after the schema step, applies the steps newer than the install's record, and a test that runs a fixture step. The list is empty while migrations are off, and the runner then does nothing and writes nothing.
+- **Actual migrations are removed.** A project that carries any deletes them: migration steps, files, tools and commands; data conversions and backfills; handling of legacy keys, columns, tables, paths and formats; table rebuilds and their snapshots; and the tests and documentation for them. The list, the runner and its test stay. Every table is written in its final form in its `CREATE TABLE` statement and every key under its current name. A column added after the reset cutoff is in that statement and also has a guarded `ADD COLUMN`, so an install at or above the cutoff gains it without a reset (PART 10); that is the only schema statement that changes an existing table. Creating a missing table, index, view or trigger is not a change to one, and the schema step does it at every start (PART 10).
 - **Verifying an older password hash is not a migration.** A stored bcrypt hash is verified and replaced with Argon2id at the next successful sign-in, at every version and with migrations off (PART 11). It matters only for an install that is not reset; a reset install holds no old hash. New hashes are always Argon2id.
 - **Handling what an operator writes today is not a migration.** Moving a credential written in `server.yml` or a drop-in (a URL token included) into `secrets.yml`, and encrypting a credential written in plain text, are current features that run at every version ("Secrets File").
 - The title line of this specification ends with its version, `{major}.{minor}.{%Y%m%d%H%M}`.
 - The **reset cutoff** is `202612311211`. It moves only when a change to this specification alters a setting or the database schema. This specification's cutoff is never later than the timestamp of its title line, so an install made from this version is never below it; a project's `reset_cutoff` may be later, a future time included.
-- At first run the server records the title line's `%Y%m%d%H%M` as `server.spec_version` in `server.yml` and in the `server_state` table of `server.db` (`srv_server_state` in a remote database). The value is the build constant `{PROJECT_NAME}_SPEC_VERSION`, and a test fails when it disagrees with the title line of `AI.md`. The value actually written is the later of it and a `reset_cutoff` of `SPEC.md` that has been reached; like every use of that line, it counts only while `app_reset` is truthy. A first run is a start that finds neither a record nor a database; it writes the record whether or not `app_reset` is on. An install that already exists gets a record written only by a reset, so with the reset off a missing or older record stays as it is and a later enabled reset still finds it.
+- At first run the server records the title line's `%Y%m%d%H%M` as `server.spec_version` in `server.yml` and in the `server_state` table of `server.db` (`srv_server_state` in a remote database). The value is the build constant `{PROJECT_NAME}_SPEC_VERSION`, and a test fails when it disagrees with the title line of `AI.md`. The value actually written is the later of it and a `reset_cutoff` of `SPEC.md` that has been reached; like every use of that line, it counts only while `app_reset` is truthy. A first run is a start that finds neither a record nor anything the application stored before (a database, or a file in its data directory); a missing config file alone does not make it one; it writes the record whether or not `app_reset` is on. An install that already exists gets a record written only by a reset, so with the reset off a missing or older record stays as it is and a later enabled reset still finds it.
 - **The reset is off unless `SPEC.md` turns it on (NON-NEGOTIABLE).** These rules delete data, so they apply to a project only when its `SPEC.md` holds this override, and never otherwise:
 
   ```markdown
@@ -8980,7 +8981,7 @@ These values are constants in code, never settings. A key of this name in a conf
 | **Driver** | The scheme (or a native connection string's own form) selects the driver ("Accepted forms"). When `DB_TYPE` disagrees with it, the connection string wins, with one warning |
 | **Native forms** | Besides URLs, each driver's OWN documented connection-string form is accepted and parsed into the same fields: SQL Server ADO.NET (`Server=myServerAddress;Database=myDataBase;User Id=myUsername;Password=myPassword;Encrypt=True;TrustServerCertificate=True`: `;`-separated `Key=Value` pairs, keys case-insensitive, `Server=host,port` for a port, a value holding `;` written in braces `{...}`; `Encrypt=True` turns TLS on, `TrustServerCertificate=True` leaves the certificate unverified ("require") and `False` verifies it ("verify-full")) and PostgreSQL libpq key-value (`host=mydbserver port=5432 dbname=mydb user=root password=secret sslmode=require`: space-separated, a value holding spaces in single quotes). A native string is stored as given and follows every rule of this table (a `Password`/`password` in it makes it a secret, and it is shown redacted) |
 | **Not accepted** | `jdbc:` URLs and a key-value form of any other driver. The server reports one error that names the key and says "use the URL form or the driver's native form", never the value. The "Invalid → default" rule does NOT apply to a connection URL: a rejected database URL is never replaced by another database (not even SQLite) and is reported exactly like an unreachable database: the process still starts, enters maintenance mode with the database-connection reason ("Maintenance Mode"), and serves the maintenance page and the health endpoint. Like every `db.*` setting, a corrected URL is restart-required ("Smart Config Reload"): it applies at the next start, which `--service restart` triggers; the running process never swaps its active database. Self-healing ("Maintenance Mode") only reconnects to the connection the process started with, during an outage or otherwise; no recovery path applies a changed URL to a running server, so the restart rule has no exception. It is the one configuration value with no default substitute, and it never stops startup |
-| **Encoding** | The user does NOT have to encode a password. The userinfo ends at the LAST `@` before the host (a host name cannot contain `@`), and the user name is split from the password at the FIRST `:`, so a password may hold `@`, `:`, `/`, `?`, `#`, `[`, `]` and spaces as typed. A valid `%XX` is read as already encoded and decoded; a `%` that is not followed by two hex digits is a literal. A password that literally contains something like `%41` is ambiguous: put it in the separate `password` field (raw value) or write the percent sign as `%25`. Query values are left as written. The server never rewrites a URL it was given; a URL it builds itself (for example from the setup wizard fields) is percent-encoded per RFC 3986. In a Docker Compose file a `$` in the value must be written `$$` (Compose's own rule) |
+| **Encoding** | The user does NOT have to encode a password. The userinfo ends at the LAST `@` before the host (a host name cannot contain `@`), and the user name is split from the password at the FIRST `:`, so a password may hold `@`, `:`, `/`, `?`, `#`, `[`, `]` and spaces as typed. A valid `%XX` is read as already encoded and decoded; a `%` that is not followed by two hex digits is a literal. A password that literally contains something like `%41` is ambiguous: put it in the separate `password` field (raw value) or write the percent sign as `%25`. Query values are left as written. The server never rewrites a URL it was given, with the one libSQL exception of "Query options"; a URL it builds itself (for example from the setup wizard fields) is percent-encoded per RFC 3986. In a Docker Compose file a `$` in the value must be written `$$` (Compose's own rule) |
 | **Password only** | A cache URL may carry only a password: `valkey://:{password}@host:6379/0` (empty user name), or `valkey://{password}@host:6379/0` (no colon: the whole userinfo is the password) |
 | **Query options** | Driver options in the query (`sslmode`, `database`, `encrypt`, `tls`, ...) are read and passed to the driver; the TLS ones are mapped as in "TLS" below. An option in the URL wins over the matching separate field. Exception, libSQL: its driver accepts NO query option in the URL (it refuses `tls`, the token names and every parameter it does not know), so a libSQL URL is used without a query: a token in it (`authToken`, `auth_token`, `jwt`) is moved to the `token` key ("libSQL token in a URL"), and any other parameter is removed from the saved URL with one warning that names it |
 | **Credentials** | A URL that carries a password or a token (in the userinfo, or as a `password`, `pwd`, `token` or `authToken` query value), or a native string with a `Password`/`password` key, is a secret: it lives in `secrets.yml` under the same key (`db.url`, `db.cache.url`) and the server moves it there from `server.yml` or a drop-in at the next start ("Secrets File"). A URL with no credential (`valkey://cache:6379`) stays in `server.yml` |
@@ -15396,7 +15397,7 @@ Table names and their stores are listed in **Full Database Schema Summary** (PAR
 
 ### Schema Updates (Idempotent Approach)
 
-**No migration files. No schema version tracking. All schema changes are idempotent and run on every startup.**
+**The schema step needs no migration files and no schema version tracking: all schema changes are idempotent and run on every startup.**
 
 ```go
 // EnsureSchema runs on startup: three phases, always in this order, each idempotent
@@ -55335,7 +55336,7 @@ make docker
 - [ ] SQLite default for local
 - [ ] libsql/Turso for remote
 - [ ] CREATE TABLE IF NOT EXISTS pattern
-- [ ] Idempotent schema step on startup; no migrations
+- [ ] Idempotent schema step on startup; no migration steps
 - [ ] No manual schema creation required
 - [ ] Connection pooling configured
 - [ ] Prepared statements used (no SQL injection)
@@ -55653,7 +55654,7 @@ make docker
 
 ## NO MIGRATIONS, RESET & DATABASE CHECKLIST
 
-- [ ] No migration code exists: no migration files, tools, conversions, backfills or legacy key handling ("No Migrations")
+- [ ] The migration list and its runner exist, with a fixture test, and the list is empty: no migration step, conversion, backfill or legacy key handling ("No Migrations")
 - [ ] Every table is written in its final form; no `ADD COLUMN` older than the reset cutoff
 - [ ] The version is recorded at first run as `spec_version`
 - [ ] The reset exists only when `SPEC.md` sets `app_reset` truthy; `AppReset` and `AppResetCutoff` are build-time constants and a test fails when they disagree with `SPEC.md`
@@ -56417,7 +56418,7 @@ After each significant change:
 **If project has existing database:**
 
 1. Write every table in its final form in `CREATE TABLE IF NOT EXISTS` (PART 10, "Schema Updates")
-2. Delete the `migration/` directory, migration tools, SQL migration files, version tracking and data conversions
+2. Delete the existing migration files, tools, version tracking and data conversions; the empty list and its runner replace them
 3. An existing install is not converted: its databases are recreated ("No Migrations")
 4. Test the schema step on an empty database, twice, so the second run changes nothing
 
@@ -56491,7 +56492,7 @@ Before starting integration:
 - [ ] Replace config.json handling with server.yml
 - [ ] Add environment variable support
 - [ ] Add CLI flag overrides
-- [ ] Delete existing migration code
+- [ ] Delete existing migration steps and files; add the empty list and its runner
 
 ### API
 - [ ] Add Swagger/OpenAPI support (NEW)
