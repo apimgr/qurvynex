@@ -1,4 +1,4 @@
-# {PROJECT_NAME} GO API Specification - 0.0.202612310920
+# {PROJECT_NAME} GO API Specification - 0.0.202612310943
 
 **Name**: {project_name}
 
@@ -1528,7 +1528,7 @@ For complete details, see AI.md PART 0, 1, 33
 
 **Example Rules File Content (frontend-rules.md):**
 
-```markdown
+````markdown
 # Frontend Rules (PART 16)
 
 ⚠️ **These rules are NON-NEGOTIABLE. Violations are bugs.** ⚠️
@@ -1607,7 +1607,7 @@ Apply to: IPv6, API tokens, hashes, UUIDs, Base64 — values with no adjacent co
 
 ---
 For complete details, see AI.md PART 16
-```
+````
 
 **Claude Code Project Memory (.claude/memory/):**
 
@@ -3228,7 +3228,7 @@ Getting code correct on the first try is much harder than iterating with feedbac
 | Frontend / UI change | Run the built binary in a container, open the page in a browser, exercise the feature; if a design was provided, visually compare and iterate |
 | Performance change | Measure before AND after — don't assume parallelism, caching, or "lighter" code is faster |
 | Bug fix | Reproduce the bug FIRST so you have a failing signal, then verify the fix makes the signal disappear; add a regression test where feasible |
-| Schema / migration | Run forward and rollback against a real DB copy; check row counts and constraints; verify the app boots cleanly against the new schema |
+| Schema | Run the schema step on an empty real database and again on the result; check row counts and constraints; verify the app boots cleanly against the new schema |
 | Configuration / settings | Start the binary with the new config; verify defaults; verify validation rejects bad input with a useful error |
 | Docker / container build | Build the image; run the container; smoke-test at least one endpoint or command to confirm the image actually starts and serves |
 | CI/CD workflow | Run the workflow on a branch (or via `act`/equivalent dry-run); verify each job's exit status, not just YAML validity |
@@ -5334,7 +5334,7 @@ if cfg.Server.Healthz.Root.Enabled {
 
 **Use the appropriate badges and URLs for your platform (see above).**
 
-```markdown
+````markdown
 # {project_name}
 
 {PLATFORM_BUILD_BADGE}
@@ -5489,7 +5489,7 @@ make test
 
 ### Project Structure
 
-```
+````
 src/           # Source code
 tests/         # Test files
 $PROJECT_TMP_DIR/go/bin/  # Local build output (outside checkout)
@@ -6906,7 +6906,7 @@ require modernc.org/sqlite {version}
 
 **Self-hosted sqld.** sqld answers queries over plain HTTP by default, so a self-hosted target uses one of two forms. (1) `https://`: sqld behind a TLS-terminating reverse proxy (or with its own TLS); the certificate is verified against the system trust store, which is where a private CA goes ("Private CA" below; `db.tls.ca` does not apply to libSQL). (2) `http://`: a deliberately restricted local mode, accepted only when the host is loopback (`127.0.0.0/8`, `::1`) or a private address, where a host name counts only when EVERY address it resolves to is in those ranges (RFC 1918 and IPv6 unique-local `fc00::/7`); any other `http://` host is rejected at configuration validation with a clear error, so a credential never crosses a public network unencrypted. `libsql://` always means TLS.
 
-**libSQL token in a URL.** A libSQL URL that arrives with a token in its query (`authToken`, `auth_token` or `jwt`, for example from `DATABASE_URL` or an older `server.yml`) is normalized when the configuration is loaded: the value moves to `db.token` in `secrets.yml` (when that key is empty; a different existing token wins and the URL's copy is dropped with one warning that names the key, never the value), and the parameter is removed from the saved URL. The token never appears in a log, an error or the admin panel. **Private CA:** the pure-Go driver has no per-connection trust setting, so the database key `db.tls.ca` ("Connection Strings" → TLS; `db.cache.tls.ca` is the cache's key and is unaffected) does not apply to libSQL, and neither do `db.tls.cert` and `db.tls.key`: a self-hosted sqld behind a private CA needs that CA in the host's system trust store, and any of the three keys set for a libSQL database is simply not used (no error, no warning, "Connection Strings" → TLS).
+**libSQL token in a URL.** A libSQL URL that arrives with a token in its query (`authToken`, `auth_token` or `jwt`, for example from `DATABASE_URL` or a `db.url` the operator wrote) is normalized when the configuration is loaded: the value moves to `db.token` in `secrets.yml` (when that key is empty; a different existing token wins and the URL's copy is dropped with one warning that names the key, never the value), and the parameter is removed from the saved URL. The token never appears in a log, an error or the admin panel. **Private CA:** the pure-Go driver has no per-connection trust setting, so the database key `db.tls.ca` ("Connection Strings" → TLS; `db.cache.tls.ca` is the cache's key and is unaffected) does not apply to libSQL, and neither do `db.tls.cert` and `db.tls.key`: a self-hosted sqld behind a private CA needs that CA in the host's system trust store, and any of the three keys set for a libSQL database is simply not used (no error, no warning, "Connection Strings" → TLS).
 
 **Configuration:**
 ```yaml
@@ -8874,7 +8874,7 @@ These values are constants in code, never settings. A key of this name in a conf
 
 **This specification carries no migrations.** There is no legacy key name, legacy column, legacy table or renamed-file upgrade, and none is added until the user declares that migrations start at a named specification version.
 
-- **Existing migrations are removed.** A project that carries migration code deletes all of it: migration files, directories, tools and commands; data conversions and backfills; handling of legacy keys, columns, tables, paths and formats; table rebuilds and their snapshots; and the tests and documentation for them. Every table is written in its final form in its `CREATE TABLE` statement and every key under its current name. A guarded `ADD COLUMN` stays only for a column added after the reset cutoff.
+- **Existing migrations are removed.** A project that carries migration code deletes all of it: migration files, directories, tools and commands; data conversions and backfills; handling of legacy keys, columns, tables, paths and formats; table rebuilds and their snapshots; and the tests and documentation for them. Every table is written in its final form in its `CREATE TABLE` statement and every key under its current name. A column added after the reset cutoff is in that statement and also has a guarded `ADD COLUMN`, so an install at or above the cutoff gains it without a reset (PART 10); that is the only schema statement an existing table ever gets.
 - **Verifying an older password hash is not a migration.** A stored bcrypt hash is verified and replaced with Argon2id at the next successful sign-in, at every version and with migrations off (PART 11). It matters only for an install that is not reset; a reset install holds no old hash. New hashes are always Argon2id.
 - The title line of this specification ends with its version, `{major}.{minor}.{%Y%m%d%H%M}`.
 - The **reset cutoff** is `202612310712`. It moves only when a change to this specification alters a setting or the database schema. It is never later than the timestamp of the title line, so an install made from this version is never below it.
@@ -13140,12 +13140,6 @@ CREATE INDEX IF NOT EXISTS idx_api_tokens_active   ON api_tokens(revoked_at) WHE
 
 ```
 
-**Existing resource tables (upgrades).** A table created by this specification carries `owner_id TEXT NOT NULL REFERENCES owners(id)`. A resource table that already exists without the column gains `owner_id TEXT REFERENCES owners(id)` through `ADD COLUMN`: nullable with a NULL default, because SQLite only allows an added `REFERENCES` column to default to NULL and a table is never rebuilt ("Schema Update Rules"). The same migration step backfills every existing row with the reserved `system` owner in one statement, and from then on the code treats `owner_id` as required: it never writes NULL and a NULL read is a defect, so `NOT NULL` is enforced by the application for such a table.
-
-**Legacy `owner_id` of another type (upgrades).** A resource table that already has an `owner_id` of another type (for example INTEGER) is not rebuilt: it keeps that column, gains the canonical `owner_ref TEXT REFERENCES owners(id)` through `ADD COLUMN`, and is backfilled by the project's one-time pre-start adoption migration (written in SPEC.md); every query, token and export uses `owner_ref` from then on. Fresh databases use `owner_id TEXT` as defined above.
-
-**Legacy integer token key (upgrades).** A database created with an integer `api_tokens.id` keeps that column as its internal key (a primary key is never converted and the table is never rebuilt). The migration adds `public_id TEXT` (nullable) with a unique index, fills it with a UUID v7 for every row, and from then on every URL, JSON body, log line and audit event uses `public_id` only: the integer is never exposed, never accepted from a client and never logged. New rows of such a database get both values. A fresh database has the canonical `id` as UUID v7 and no `public_id`.
-
 **`audit_log` is a queryable mirror, `audit.log` is the authoritative record ("Audit Logging"):** every event is appended to the append-only `audit.log` FIRST (ULID `id`, hash chain, fsync), then inserted into `audit_log` on a best-effort basis; the entry's ULID is kept inside `details` as `audit_id` and the table `id` is only a local row number. A failed insert is logged (`audit.mirror_failed`) and never blocks or drops the event. The file is never edited from the table. When the two disagree the file wins; the table may be dropped at any time and refills from new events. **Mirror retention:** the daily `security_cleanup` task deletes mirror rows older than one horizon, which is not a separate key: `logging.audit_log.retention` when it is an age (`Nd`, `Nw`, `Nm`), 90 days when it is `none` or a file count `N` (the mirror is a query convenience: the file is the record), and never when it is `forever`; the horizon is never shorter than the strictest minimum of the enabled compliance standards (the "Audit log retention (min)" row of the compliance matrix).
 
 
@@ -17078,12 +17072,8 @@ CREATE TABLE IF NOT EXISTS security_thanks (
 );
 ```
 
-**Researcher-language schema upgrade:** If an existing `security_reports` table lacks `researcher_language`, add it as `VARCHAR(255) NOT NULL DEFAULT 'en'` in the idempotent schema transaction. Existing rows use `en` because their request language was not persisted; new rows store the canonical supported locale resolved at submission. This is additive and requires no table rebuild.
-
 **`contact_enc` is NOT NULL.** The researcher's email is a required field of the form, so every new row stores `contact_enc`. A a row of it whose `contact_enc` is NULL has no researcher address, so no acknowledgment or status email is sent for it and key rotation has no `contact_enc` to re-encrypt there (its `body_enc` is still re-encrypted).
 
-
-**Legacy schema upgrade:** if an existing `security_reports` table lacks `id_window`, add it as a nullable `BIGINT` and backfill each row in the same schema-upgrade transaction with `floor(unix_seconds(created_at) / 172800)`, interpreting the stored `created_at` timestamp as UTC. If the column already exists as `NOT NULL` from an earlier schema version, preserve that constraint: fresh and migrated rows always have a computable window, so no table rebuild or destructive alteration is needed. The report's creation time is the successful submission time, so it identifies the validated 48-hour window. Never attempt to reverse the truncated HMAC in a legacy `security_id_used` value. If an existing row has no parseable `created_at`, do not guess its window: leave the migration incomplete, log the schema error, and start in degraded (`maintenance`) mode per PART 10. Fresh rows always write a non-null `id_window`; no table rebuild or data deletion is permitted.
 
 | Field | Rule |
 |-------|------|
@@ -33728,8 +33718,6 @@ Task state is stored in `server.db`, in the `scheduler_tasks` table (PART 10); t
 
 **`interrupted` is a persisted `last_status` value.** It is written when the server stops (timeout) or crashes while a task was `running`; at the next start every row still `running` whose lock is this node's own, free or stale (a `cli:{pid}` holder whose process no longer exists on this host, or a lease past its limit) is set to `interrupted` first, and a row locked by another live node is left alone with its lease, and an interrupted task runs again at the start. An interruption is not a failure: it does not change `fail_count` or `last_error`.
 
-**Legacy `last_status` normalization.** At startup, after checking lock ownership, map any non-NULL value outside `success`, `failed`, `running`, `skipped` and `interrupted` to `interrupted` when the row is unlocked, locked by this node, or stale. Leave a row held by another live node untouched until its lease is released or expires. Unknown historical states are never treated as success; normalization does not increment `fail_count` or replace `last_error`.
-
 ### Startup Behavior
 
 ```
@@ -47195,7 +47183,7 @@ pymdown-extensions>=10.0
 
 ### docs/index.md
 
-```markdown
+````markdown
 # {PROJECT_NAME}
 
 {Brief project description}
@@ -47239,11 +47227,11 @@ Documentation is hosted away from the running server, so a root-relative `/serve
 ## License
 
 Source: MIT. Binaries: GPL-3.0-or-later. See [LICENSE.md]({PLATFORM_REPO_URL}/blob/main/LICENSE.md)
-```
+````
 
 ### docs/installation.md
 
-```markdown
+````markdown
 # Installation
 
 ## Docker (Recommended)
@@ -47280,7 +47268,7 @@ sudo systemctl enable {project_name}
 ## Configuration
 
 See [Configuration](configuration.md) for all options.
-```
+````
 
 ### docs/configuration.md
 
@@ -47324,7 +47312,7 @@ PORT=8080 DOMAIN=example.com {project_name}
 
 ### docs/api.md
 
-```markdown
+````markdown
 # API Reference
 
 ## REST API
@@ -47356,7 +47344,7 @@ GraphiQL route: `/server/docs/graphql` (link only when an explicit deployment UR
 ```graphql
 # ... (GraphQL schema)
 ```
-```
+````
 
 ### docs/security.md
 
@@ -47421,7 +47409,7 @@ GraphiQL route: `/server/docs/graphql` (link only when an explicit deployment UR
 
 ### docs/development.md
 
-```markdown
+````markdown
 # Development Guide
 
 ## Prerequisites
@@ -47466,7 +47454,7 @@ make test
 - Follow Go standard formatting
 - Add tests for new features
 - Update documentation
-```
+````
 
 ---
 
