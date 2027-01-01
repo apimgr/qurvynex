@@ -1,4 +1,4 @@
-# {PROJECT_NAME} GO API Specification - 0.0.202701010029
+# {PROJECT_NAME} GO API Specification - 0.0.202701010041
 
 **Name**: {project_name}
 
@@ -56282,7 +56282,7 @@ After each significant change:
 **If project has existing database:**
 
 1. Write every table in its final form in `CREATE TABLE IF NOT EXISTS` (PART 10, "Schema Updates")
-2. Delete the existing migration files, tools, version tracking and data conversions; the empty list and its runner replace them
+2. Delete the existing migration files, tools, schema version tracking (`spec_version` stays, "No Migrations") and data conversions; the empty list and its runner replace them
 3. An existing install is not converted: its databases are recreated ("No Migrations")
 4. Test the schema step on an empty database, twice, so the second run changes nothing
 
